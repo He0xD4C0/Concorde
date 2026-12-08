@@ -1,12 +1,17 @@
 import { describe, expect, test } from "bun:test"
-import path from "path"
 import { parse } from "../src/highlights"
 
 describe("highlights", () => {
-  test("parses the v2.0.27 release notes", async () => {
-    const changelog = await Bun.file(path.resolve(import.meta.dir, "../../../CHANGELOG.md")).text()
-    const notes = changelog.split(/^## v2\.0\.27 .*$/m)[1].split(/^## /m)[0]
-    const result = parse(notes)
+  test("parses release highlights with inline code, emphasis and pull request links", () => {
+    const result = parse([
+      "### Highlights",
+      "",
+      "- **Built-In Worktree Tools**: Use `worktree_create` to create an isolated worktree. ([#12](https://github.com/example/project/pull/12))",
+      "- **Safer Remote Pairing**: Remote pairing requires confirmation.",
+      "- **Installable Web App**: Use the browser’s **Install** button to install the app.",
+      "- **Clear Session Failures**: The timeline shows execution errors.",
+      "- **Automatic Project Cleanup**: Missing directories are hidden.",
+    ].join("\n"))
 
     expect(result.problems).toEqual([])
     expect(result.items.map((item) => item.title)).toEqual([
@@ -17,12 +22,10 @@ describe("highlights", () => {
       "Automatic Project Cleanup",
     ])
     expect(result.items[0].body).toBe(
-      "Ask OpenCode to use `worktree_create`, `worktree_list`, and `worktree_remove` in Code Mode. You can create " +
-        "isolated worktrees, move sessions into them, and remove them with normal edit approval.",
+      "Use `worktree_create` to create an isolated worktree.",
     )
     expect(result.items[2].body).toBe(
-      "Use Chrome or Edge’s Install button to install the OpenCode web app, including when it runs behind an " +
-        "authenticating proxy.",
+      "Use the browser’s Install button to install the app.",
     )
     expect(result.items.some((item) => item.body.includes("github.com") || item.body.includes("(["))).toBe(false)
   })

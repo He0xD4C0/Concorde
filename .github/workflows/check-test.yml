@@ -57,7 +57,13 @@ jobs:
           bun run build:product windows
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $installer = "dist/desktop/Concorde-win-x64-$version.exe"
-          ./script/test-windows-installer.ps1 -Installer $installer -Version $version
+          $env:CONCORDE_PRODUCT_OUTPUT = Join-Path $env:RUNNER_TEMP 'upgrade-fixture'
+          $env:OPENCODE_VERSION = "$(($version -split '[-+]')[0])-ci.0"
+          if ($env:OPENCODE_VERSION -eq $version) { throw 'Product version matches the upgrade fixture' }
+          bun run build:product windows
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $previous = Join-Path $env:CONCORDE_PRODUCT_OUTPUT "desktop/Concorde-win-x64-$env:OPENCODE_VERSION.exe"
+          ./script/test-windows-installer.ps1 -Installer $installer -Version $version -PreviousInstaller $previous
           $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $installer).Hash.ToLowerInvariant()
           "$sha  $(Split-Path -Leaf $installer)" | Set-Content -Encoding ascii dist/desktop/SHA256SUMS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

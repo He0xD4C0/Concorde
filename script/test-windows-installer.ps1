@@ -1,4 +1,8 @@
-param([Parameter(Mandatory)][string] $Installer, [Parameter(Mandatory)][string] $Version)
+param(
+    [Parameter(Mandatory)][string] $Installer,
+    [Parameter(Mandatory)][string] $Version,
+    [string] $PreviousInstaller
+)
 $ErrorActionPreference = 'Stop'
 $Installer = (Resolve-Path -LiteralPath $Installer).Path
 $protocol = 'HKCU:\Software\Classes\concorde\shell\open\command'
@@ -19,6 +23,14 @@ function Start-Installer([string] $Path) {
 $desktop = $null
 $core = $null
 try {
+    if ($PreviousInstaller) {
+        Start-Installer (Resolve-Path -LiteralPath $PreviousInstaller).Path
+        $previousCommand = (Get-Item -LiteralPath $protocol).GetValue('')
+        if ($previousCommand -notmatch '^"([^"]+\.exe)"') { throw 'Previous installer did not register Concorde' }
+        $previousResources = Join-Path (Split-Path -Parent $Matches[1]) 'resources'
+        $previousVersion = (Get-Content -Raw -LiteralPath (Join-Path $previousResources 'opencode-cli.version')).Trim()
+        if ($previousVersion -eq $Version) { throw 'Upgrade fixture must have another version' }
+    }
     Start-Installer $Installer
     $command = (Get-Item -LiteralPath $protocol).GetValue('')
     if ($command -notmatch '^"([^"]+\.exe)"') { throw 'Missing Concorde protocol command' }

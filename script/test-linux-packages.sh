@@ -79,8 +79,15 @@ runuser -u concorde-ci -- xvfb-run -a bash -euc '
     "$1" "$2" &
     pid=$!
     trap "kill -TERM $pid 2>/dev/null || true" EXIT
-    timeout 60 xdotool search --sync --onlyvisible --class app.concorde
+    window=$(timeout 60 xdotool search --sync --onlyvisible --class app.concorde | head -n 1)
+    xdotool windowfocus --sync "$window"
+    for _ in {1..15}; do
+        kill -0 "$pid"
+        xdotool key Return
+        sleep 1
+    done
 ' bash "$launcher" "$pair_url"
+api "$url/api/pair/clients" | python3 -c 'import json,sys; assert len(json.load(sys.stdin)) == 1, "Desktop did not complete pairing"'
 test "$(systemctl show --property MainPID --value concorde.service)" = "$MAIN_PID"
 "${remove[@]}" concorde-desktop
 systemctl is-active --quiet concorde.service

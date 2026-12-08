@@ -389,14 +389,19 @@ const layer = Layer.effect(
       yield* operation("reset", repository.worktree, ["reset", "--hard", revision])
     })
 
-    const repositoryArgs = (repository: Repository, args: string[]) => [
-      ...(process.platform === "win32" ? ["-c", "core.longpaths=true"] : []),
-      "--git-dir",
-      repository.gitDirectory,
-      "--work-tree",
-      repository.worktree,
-      ...args,
-    ]
+    const repositoryArgs = (repository: Repository, args: string[]) => {
+      const windows = process.platform === "win32"
+      // Git for Windows also limits the length of --git-dir before applying core.longpaths.
+      const relative = windows ? path.relative(repository.worktree, repository.gitDirectory) || "." : undefined
+      return [
+        ...(windows ? ["-c", "core.longpaths=true"] : []),
+        "--git-dir",
+        relative && relative.length < repository.gitDirectory.length ? relative : repository.gitDirectory,
+        "--work-tree",
+        repository.worktree,
+        ...args,
+      ]
+    }
 
     const repositoryRun = (
       operationName: OperationError["operation"],

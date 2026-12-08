@@ -390,6 +390,7 @@ const layer = Layer.effect(
     })
 
     const repositoryArgs = (repository: Repository, args: string[]) => [
+      ...(process.platform === "win32" ? ["-c", "core.longpaths=true"] : []),
       "--git-dir",
       repository.gitDirectory,
       "--work-tree",

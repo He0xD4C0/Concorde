@@ -129,6 +129,7 @@ jobs:
           echo "CONCORDE_UPGRADE_FIXTURE_DIR=$RUNNER_TEMP/concorde-upgrade-fixtures" >> "$GITHUB_ENV"
       - run: bun install --frozen-lockfile
       - name: Build Linux DEB and RPM installers
+        id: linux-packages
         run: bash script/build-linux-packages.sh
       - name: Install and verify with apt on Debian 12
         run: |
@@ -137,6 +138,7 @@ jobs:
             2fc43c1c977c4e1d81aef0789b410e3d2b663aec32bc6b9340e102669b822311608aa93aa5fb9d98b585902134fb850a09e5aeaadfaf43be271d462b938c9397 \
             "$(bun script/product-version.ts)"
       - name: Install and verify with dnf on Fedora 45
+        if: ${{ !cancelled() && steps.linux-packages.conclusion == 'success' }}
         run: |
           bash script/test-linux-package-vm.sh rpm \
             https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2 \

@@ -356,7 +356,8 @@ const layer = Layer.effect(
             let probe: string = target.absolute
             for (;;) {
               const entry = await lstat(probe).catch((e: NodeJS.ErrnoException) => {
-                if (e.code !== "ENOENT") throw e
+                // A patch can remove an existing file and create a directory at that path in the same operation.
+                if (e.code !== "ENOENT" && e.code !== "ENOTDIR") throw e
                 return undefined
               })
               if (entry) return FSUtil.contains(root, await realpath(probe))

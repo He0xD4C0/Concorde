@@ -19,10 +19,18 @@
 
 !macro customUnInstall
   ${IfNot} ${isUpdated}
-    nsExec::ExecToLog /TIMEOUT=20000 '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\resources\stop-desktop-core.ps1" -AppId "${APP_ID}"'
+    nsExec::ExecToStack /TIMEOUT=60000 '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\resources\stop-desktop-core.ps1" -AppId "${APP_ID}"'
     Pop $0
+    Pop $1
     ${If} $0 != 0
-      SetErrorLevel 2
+      DetailPrint "Unable to stop the Concorde Core (status $0): $1"
+      ${If} $0 == "timeout"
+        SetErrorLevel 3
+      ${ElseIf} $0 == "error"
+        SetErrorLevel 4
+      ${Else}
+        SetErrorLevel 2
+      ${EndIf}
       Abort "Unable to stop the Concorde Core."
     ${EndIf}
     !insertmacro removeOwnedConcordeProtocol "concorde"

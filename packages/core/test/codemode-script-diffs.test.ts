@@ -25,7 +25,10 @@ import { location } from "./fixture/location"
 import { withTempDir } from "./fixture/tmpdir"
 import { testEffect } from "./lib/effect"
 import { permissionLayer } from "./lib/permission"
-import { registerToolPlugin, toolIdentity } from "./lib/tool"
+import { fileToolSessions, registerToolPlugin, toolIdentity } from "./lib/tool"
+import { pluginOperationTools } from "./plugin/fixture"
+
+const sessionID = Session.ID.make("ses_script_diffs")
 
 // The real write, edit and patch tools, called from a script: their own results are what the script records, so this
 // pins the shape and wording each returns.
@@ -74,7 +77,7 @@ const run = (directory: string, code: string) =>
     const registry = yield* Tool.Service
     const snapshot = yield* registry.snapshot()
     return yield* snapshot.execute({
-      sessionID: Session.ID.make("ses_script_diffs"),
+      sessionID,
       ...toolIdentity,
       call: { type: "tool-call", id: "call-execute", name: "execute", input: { code } },
     })
@@ -92,6 +95,8 @@ const run = (directory: string, code: string) =>
         ]),
         [
           Environment.node.replace(hostEnvironmentLayer),
+          fileToolSessions(sessionID, directory, "executor", "full"),
+          pluginOperationTools,
           Location.node.replace(
             Layer.succeed(Location.Service, Location.Service.of(location({ directory: AbsolutePath.make(directory) }))),
           ),

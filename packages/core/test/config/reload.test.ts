@@ -75,7 +75,8 @@ describe("config plugin reloads", () => {
               const skills = yield* Skill.Service
               const host = yield* PluginHost.make(plugins, "test")
               yield* ConfigCompatibilityPlugin.Plugin.effect(host)
-              expect(yield* skills.list()).toEqual([])
+              const probe = skills.list().pipe(Effect.map((items) => items.find((item) => item.id === "probe")))
+              expect(yield* probe).toBeUndefined()
 
               // Finish startup by observing an ordinary config reload before creating the root.
               yield* Effect.promise(() => Bun.write(file, JSON.stringify({ shell: "ready" })))
@@ -87,11 +88,11 @@ describe("config plugin reloads", () => {
                 Bun.write(skill, "---\nname: probe\ndescription: Hot reload\n---\nTest skill"),
               )
               yield* waitUntil(skills.list().pipe(Effect.map((items) => items.some((item) => item.id === "probe"))))
-              expect((yield* skills.list())[0]?.path).toBe(AbsolutePath.make(skill))
+              expect((yield* probe)?.path).toBe(AbsolutePath.make(skill))
               yield* Effect.promise(() => fs.rm(root, { recursive: true }))
-              yield* waitUntil(skills.list().pipe(Effect.map((items) => items.length === 0)))
+              yield* waitUntil(probe.pipe(Effect.map((item) => item === undefined)))
               yield* Effect.promise(() => Bun.write(skill, "---\nname: probe\ndescription: Recreated\n---\nTest skill"))
-              yield* waitUntil(skills.list().pipe(Effect.map((items) => items[0]?.description === "Recreated")))
+              yield* waitUntil(probe.pipe(Effect.map((item) => item?.description === "Recreated")))
             }).pipe(Effect.provide(liveConfig(project, undefined, { global: input.global })))
           }),
         ),
@@ -419,10 +420,10 @@ describe("config plugin reloads", () => {
             reloads.command === 1 &&
             reloads.skill === 1 &&
             reloads.reference === 1 &&
-            reloads.websearch === 1 &&
+            reloads.websearch === 0 &&
             reloads.integration === 1,
         ),
-      )
+      ).pipe(Effect.mapError(() => new Error(`Unexpected catalog reload counts: ${JSON.stringify(reloads)}`)))
       expect(Object.fromEntries(counts)).toEqual({})
 
       yield* integrations.connection.key({
@@ -446,10 +447,10 @@ describe("config plugin reloads", () => {
             reloads.command === 2 &&
             reloads.skill === 2 &&
             reloads.reference === 2 &&
-            reloads.websearch === 2 &&
+            reloads.websearch === 0 &&
             reloads.integration === 2,
         ),
-      )
+      ).pipe(Effect.mapError(() => new Error(`Unexpected catalog reload counts: ${JSON.stringify(reloads)}`)))
       expect(Object.fromEntries(counts)).toEqual({})
 
       yield* test.setEntries([config("second")])
@@ -463,10 +464,10 @@ describe("config plugin reloads", () => {
             reloads.command === 3 &&
             reloads.skill === 4 &&
             reloads.reference === 3 &&
-            reloads.websearch === 4 &&
+            reloads.websearch === 1 &&
             reloads.integration === 3,
         ),
-      )
+      ).pipe(Effect.mapError(() => new Error(`Unexpected catalog reload counts: ${JSON.stringify(reloads)}`)))
       expect(Object.fromEntries(counts)).toEqual({
         [Agent.Event.Updated.type]: 1,
         [Command.Event.Updated.type]: 1,

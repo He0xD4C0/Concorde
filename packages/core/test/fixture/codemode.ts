@@ -11,9 +11,11 @@ import { Location } from "@opencode/core/location"
 import { Machines } from "@opencode/core/machine/machines"
 import { Permission } from "@opencode/core/permission"
 import { AbsolutePath } from "@opencode/core/schema"
+import { Session } from "@opencode/core/session"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Effect, Layer } from "effect"
 import { permissionLayer } from "../lib/permission"
+import { fileToolSessions } from "../lib/tool"
 import { type EnvironmentFilesTransform, hostEnvironmentLayer, transformEnvironmentFiles } from "./environment"
 import { location } from "./location"
 
@@ -56,6 +58,7 @@ export const codeModeServices = (
               }),
             ),
             Permission.node.replace(permissionLayer(permission)),
+            fileToolSessions(Session.ID.make("ses_execute"), directory, "executor", "full"),
           ],
         ),
       ),

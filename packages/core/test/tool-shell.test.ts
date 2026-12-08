@@ -638,6 +638,7 @@ describe("ShellTool", () => {
   it.live("asks for malformed syntax across channels without partial execution", () =>
     Effect.gen(function* () {
       if (isWindows) return
+      const tmp = yield* tmpdirScoped()
       for (const channel of ["local", "dev", "latest"] as const) {
         const channelSupervisor = makeLocationNode({
           name: `test/shell-plugins-${channel}`,
@@ -663,31 +664,29 @@ describe("ShellTool", () => {
             Tool.node,
           ],
         })
-        yield* withTempDir((tmp) =>
-          Effect.gen(function* () {
-            reset()
-            denyAction = "shell"
-            const command = 'printf hello > marker\necho "'
-            const settled = yield* withSession(tmp.path, (registry) =>
-              Effect.gen(function* () {
-                const selection = yield* ShellSelect.Service
-                yield* selection.transform((editor) => editor.configure("sh"))
-                return yield* executeTool(registry, call({ command }, `call-channel-${channel}`))
-              }),
-              "workspace",
-            )
-            expect(settled).toMatchObject({
-              status: "error",
-              error: { message: expect.stringContaining("Permission denied: shell") },
-            })
-            expect(assertions).toMatchObject([
-              { action: "shell", resources: [command], metadata: { concordeApproval: "command" } },
-            ])
-            expect(yield* Effect.promise(() => Bun.file(path.join(tmp.path, "marker")).exists())).toBe(false)
-          }).pipe(
-            Effect.provide(
-              AppNodeBuilder.build(nodes, [...replacements, PluginSupervisor.node.replace(channelSupervisor)]),
-            ),
+        yield* Effect.gen(function* () {
+          reset()
+          denyAction = "shell"
+          const command = 'printf hello > marker\necho "'
+          const settled = yield* withSession(tmp.path, (registry) =>
+            Effect.gen(function* () {
+              const selection = yield* ShellSelect.Service
+              yield* selection.transform((editor) => editor.configure("sh"))
+              return yield* executeTool(registry, call({ command }, `call-channel-${channel}`))
+            }),
+            "workspace",
+          )
+          expect(settled).toMatchObject({
+            status: "error",
+            error: { message: expect.stringContaining("Permission denied: shell") },
+          })
+          expect(assertions).toMatchObject([
+            { action: "shell", resources: [command], metadata: { concordeApproval: "command" } },
+          ])
+          expect(yield* Effect.promise(() => Bun.file(path.join(tmp.path, "marker")).exists())).toBe(false)
+        }).pipe(
+          Effect.provide(
+            AppNodeBuilder.build(nodes, [...replacements, PluginSupervisor.node.replace(channelSupervisor)]),
           ),
         )
       }

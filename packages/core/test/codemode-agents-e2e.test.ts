@@ -43,6 +43,7 @@ import { offlineModels } from "./fixture/models"
 import { tmpdirScoped } from "./fixture/tmpdir"
 import { testEffect } from "./lib/effect"
 import { registerToolPlugin } from "./lib/tool"
+import { pluginOperationTools } from "./plugin/fixture"
 
 const e2e = testEffect(Layer.empty)
 
@@ -115,7 +116,7 @@ const script = (responses: Record<string, ReadonlyArray<Response>>) => {
     queues.get(request.model.id)?.shift() ?? TestLLM.text("unexpected request", "unexpected")
 }
 
-const harness = Effect.fnUntraced(function* () {
+const harness = Effect.fnUntraced(function* (permissions?: Parameters<Session.Interface["create"]>[0]["permissions"]) {
   const dir = yield* tmpdirScoped()
   yield* Effect.promise(() =>
     Bun.write(path.join(dir.path, "opencode.json"), JSON.stringify({ experimental: { codemode_agents: true } })),
@@ -133,6 +134,7 @@ const harness = Effect.fnUntraced(function* () {
       Global.node.replace(Layer.succeedContext(global)),
       offlineModels,
       PluginSupervisor.node.replace(pluginSupervisor),
+      pluginOperationTools,
       LayerNodePlatform.llmClient.replace(Layer.succeedContext(llmContext as Context.Context<LLMClientService>)),
       SessionRunnerModel.node.replace(modelLayer),
     ]),
@@ -159,6 +161,7 @@ const harness = Effect.fnUntraced(function* () {
   const parent = yield* sessions.create({
     location,
     model: Model.Ref.make({ id: Model.ID.make("build"), providerID: Provider.ID.make("test") }),
+    permissions,
   })
   const llm = Context.get(llmContext, TestLLM.Test)
   // Runs `code` as the parent's execute call and returns what the script returned, as the model reads it.
@@ -230,9 +233,9 @@ describe("agent()", () => {
     }),
   )
 
-  e2e.live("lets a deny-by-default subagent (like explore) call structured_output", () =>
+  e2e.live("a deny-by-default subagent can return structured output with an inherited grant", () =>
     Effect.gen(function* () {
-      const h = yield* harness()
+      const h = yield* harness([{ action: CodeModeAgents.OUTPUT_TOOL, resource: "*", effect: "allow" }])
       const result = yield* h.run(
         `return await agent("Check auth", { agent: "readonly", schema: { type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"], additionalProperties: false } })`,
         {

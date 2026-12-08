@@ -399,7 +399,7 @@ describe("Bun", () => {
     ])
   })
 
-  test("Bun asks the permissions the file tools ask", async () => {
+  test("Bun checks read and edit permissions in full access mode", async () => {
     await using tmp = await tmpdir()
     await using outside = await tmpdir()
     await Bun.write(path.join(tmp.path, "notes.txt"), "old\n")
@@ -423,7 +423,6 @@ describe("Bun", () => {
     expect(asked.map((input) => [input.action, input.resources])).toEqual([
       ["read", ["notes.txt"]],
       ["edit", ["notes.txt"]],
-      ["external_directory", [path.posix.join(path.posix.dirname(resource), "*")]],
       ["read", [resource]],
       ["read", ["."]],
     ])

@@ -42,7 +42,7 @@ try {
     $exe = $Matches[1]
     $dir = Split-Path -Parent $exe
     $resources = Join-Path $dir 'resources'
-    foreach ($file in @('app.asar', 'opencode-cli.exe', 'sandbox/wxc-exec.exe', 'sandbox/mxc_ffi.dll')) {
+    foreach ($file in @('app.asar', 'opencode-cli.exe', 'sandbox/wxc-exec.exe', 'sandbox/mxc_ffi.dll', 'stop-desktop-core.ps1')) {
         if ((Get-Item -LiteralPath (Join-Path $resources $file)).Length -eq 0) { throw "Empty package file $file" }
     }
     $expected = (Get-Content -Raw -LiteralPath (Join-Path $resources 'opencode-cli.sha256')).Trim()
@@ -72,6 +72,9 @@ try {
     if ($unauthorized.StatusCode -ne 401) { throw 'Installed Core accepted an unauthenticated request' }
     $info = Invoke-RestMethod "$url/api/info" -Headers $headers -TimeoutSec 10
     if ($info.version -ne $Version) { throw 'Installed Core version differs from the build version' }
+    $html = (Invoke-WebRequest "$url/" -UseBasicParsing -TimeoutSec 10).Content
+    if ($html -notmatch 'src="([^"]+\.js)"') { throw 'Embedded Web entry script missing' }
+    Invoke-WebRequest ([Uri]::new([Uri]$url, $Matches[1])) -UseBasicParsing -TimeoutSec 10 | Out-Null
     $project = Join-Path $state 'project'
     New-Item -ItemType Directory -Path $project | Out-Null
     $body = @{ title = 'Installed package test'; location = @{ directory = $project } } | ConvertTo-Json
@@ -85,9 +88,6 @@ try {
         $summary = $messages.data | Where-Object type -EQ shell | Select-Object status,exit,output | ConvertTo-Json -Depth 4 -Compress
         throw "Windows sandbox command did not write the marker. Shell records $summary"
     }
-    $html = (Invoke-WebRequest "$url/" -UseBasicParsing -TimeoutSec 10).Content
-    if ($html -notmatch 'src="([^"]+\.js)"') { throw 'Embedded Web entry script missing' }
-    Invoke-WebRequest ([Uri]::new([Uri]$url, $Matches[1])) -UseBasicParsing -TimeoutSec 10 | Out-Null
 } catch {
     $failure = $_
 } finally {
@@ -105,6 +105,10 @@ try {
             if ($remaining) { throw "Uninstall left $($remaining -join ', ')" }
             if ($service.pid -and (Get-Process -Id $service.pid -ErrorAction SilentlyContinue)) { throw 'Uninstall left the managed Core running' }
         } catch {
+            if ($service.pid) {
+                $managed = Get-CimInstance Win32_Process -Filter "ProcessId = $($service.pid)" -ErrorAction SilentlyContinue
+                if ($managed) { Write-Warning "Managed Core still running from $($managed.ExecutablePath)" }
+            }
             if (!$failure) { $failure = $_ } else { Write-Warning $_ }
         }
     }

@@ -96,6 +96,11 @@ runuser -u concorde-ci -- env LANG=C.UTF-8 dbus-run-session -- xvfb-run -a \
     python3 "$PWD/test-linux-desktop.py" "$launcher" "$pair_url" "$url" "$MAIN_PID"
 api "$url/api/pair/clients" | python3 -c 'import json,sys; assert len(json.load(sys.stdin)) == 1, "Desktop did not complete pairing"'
 test "$(systemctl show --property MainPID --value concorde.service)" = "$MAIN_PID"
+systemctl stop concorde.service
+runuser -u concorde-ci -- env LANG=C.UTF-8 dbus-run-session -- xvfb-run -a \
+    python3 "$PWD/test-linux-desktop.py" "$launcher"
+systemctl start concorde.service
+ready
 "${remove[@]}" concorde-desktop
 systemctl is-active --quiet concorde.service
 api "$url/api/session/$session" >/dev/null

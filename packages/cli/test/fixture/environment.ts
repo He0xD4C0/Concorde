@@ -4,7 +4,8 @@ import { fileURLToPath } from "node:url"
 
 // Each isolated home gets its own XDG_CACHE_HOME, where Bun would otherwise keep its transpiler cache,
 // so every spawned CLI process would transpile the source from scratch. Share one cache instead.
-export const transpilerCache = path.join(os.tmpdir(), "opencode-test-transpiler-cache")
+export const transpilerCache =
+  process.env.BUN_RUNTIME_TRANSPILER_CACHE_PATH ?? path.join(os.tmpdir(), "opencode-test-transpiler-cache")
 
 // Run from a temporary project while loading the workspace's installed Solid preload.
 export const cliCommand = [

@@ -22,7 +22,13 @@ for (const file of [...manifests].sort()) {
   try {
     const test = Bun.spawn([process.execPath, "run", "test"], {
       cwd: path.join(root, path.dirname(file)),
-      env: { ...process.env, TMP: temporary, TEMP: temporary, TMPDIR: temporary },
+      env: {
+        ...process.env,
+        TMP: temporary,
+        TEMP: temporary,
+        TMPDIR: temporary,
+        BUN_RUNTIME_TRANSPILER_CACHE_PATH: path.join(temporary, "bun-transpiler-cache"),
+      },
       stdin: "ignore",
       stdout: "inherit",
       stderr: "inherit",

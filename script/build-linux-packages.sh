@@ -13,8 +13,8 @@ OPENCODE_TARGET=linux-x64 bun run --cwd packages/desktop pack
 
 output=dist/installers/linux
 mkdir -p "$output"
-mv dist/desktop/Concorde-linux-x64.deb "$output/concorde-desktop_${OPENCODE_VERSION}-${CONCORDE_PACKAGE_REVISION}_amd64.deb"
-mv dist/desktop/Concorde-linux-x64.rpm "$output/concorde-desktop-${OPENCODE_VERSION}-${CONCORDE_PACKAGE_REVISION}.x86_64.rpm"
+cp dist/desktop/Concorde-linux-amd64.deb "$output/concorde-desktop_${OPENCODE_VERSION}-${CONCORDE_PACKAGE_REVISION}_amd64.deb"
+cp dist/desktop/Concorde-linux-x86_64.rpm "$output/concorde-desktop-${OPENCODE_VERSION}-${CONCORDE_PACKAGE_REVISION}.x86_64.rpm"
 nfpm package -f packaging/linux/server-package.yaml -p deb -t "$output/"
 nfpm package -f packaging/linux/server-package.yaml -p rpm -t "$output/"
 

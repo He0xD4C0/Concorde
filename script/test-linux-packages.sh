@@ -10,7 +10,7 @@ diagnose() {
     if [[ $format == rpm ]] && command -v bwrap >/dev/null; then
         ls -lZ /usr/bin/bwrap /usr/libexec/concorde/sandbox/lxc-exec >&2 || true
         if [[ -r /var/log/audit/audit.log ]]; then
-            grep -E 'type=(AVC|USER_AVC).*comm="(bwrap|bwrap-probe|lxc-exec|concorde)"' /var/log/audit/audit.log | tail -20 >&2 || true
+            grep -E 'type=(AVC|USER_AVC).*comm="(bwrap|bwrap-probe|lxc-exec|concorde|dbus[^" ]*|at-spi[^" ]*)"' /var/log/audit/audit.log | tail -20 >&2 || true
         fi
         runuser -u concorde -- /usr/bin/bwrap --version >&2 || true
         systemd-run --quiet --wait --collect --pipe -p User=concorde -p PrivateTmp=yes /usr/bin/bwrap --version >&2 || true
@@ -102,8 +102,26 @@ ready
 if [[ $format == deb ]]; then
     "${install[@]}" xvfb xauth dbus-daemon at-spi2-core python3-pyatspi
 else
-    "${install[@]}" xorg-x11-server-Xvfb dbus-daemon at-spi2-core gobject-introspection gsettings-desktop-schemas python3-pyatspi
+    "${install[@]}" xorg-x11-server-Xvfb dbus-broker at-spi2-core gobject-introspection gsettings-desktop-schemas python3-pyatspi
+    desktop_uid=$(id -u concorde-ci)
+    systemctl start "user@$desktop_uid.service"
+    desktop_runtime=/run/user/$desktop_uid
+    test -S "$desktop_runtime/bus"
 fi
+desktop_test() {
+    if [[ $format == deb ]]; then
+        runuser -u concorde-ci -- env LANG=C.UTF-8 dbus-run-session -- xvfb-run -a \
+            python3 "$PWD/test-linux-desktop.py" "$@"
+    else
+        # Use the Fedora user manager to activate the accessibility bus under SELinux.
+        runuser -u concorde-ci -- env LANG=C.UTF-8 XDG_RUNTIME_DIR="$desktop_runtime" \
+            DBUS_SESSION_BUS_ADDRESS="unix:path=$desktop_runtime/bus" xvfb-run -a bash -ec '
+                systemctl --user import-environment DISPLAY XAUTHORITY
+                systemctl --user restart at-spi-dbus-bus.service
+                exec python3 "$@"
+            ' bash "$PWD/test-linux-desktop.py" "$@"
+    fi
+}
 desktop_entry=$(find /usr/share/applications -maxdepth 1 -name 'app.concorde.desktop.desktop' -print -quit)
 test -f "$desktop_entry"
 launcher=$(python3 - "$desktop_entry" <<'PY'
@@ -120,13 +138,11 @@ test -x "$launcher"
 pair_url=$(CONCORDE_PASSWORD="$credential" concorde pair --server "$url" --url "$url" |
     sed -n 's/^ *\(concorde:\/\/pair[^ ]*\).*$/\1/p' | head -n 1)
 [[ -n $pair_url ]]
-runuser -u concorde-ci -- env LANG=C.UTF-8 dbus-run-session -- xvfb-run -a \
-    python3 "$PWD/test-linux-desktop.py" "$launcher" "$pair_url" "$url" "$MAIN_PID"
+desktop_test "$launcher" "$pair_url" "$url" "$MAIN_PID"
 api "$url/api/pair/clients" | python3 -c 'import json,sys; assert len(json.load(sys.stdin)) == 1, "Desktop did not complete pairing"'
 test "$(systemctl show --property MainPID --value concorde.service)" = "$MAIN_PID"
 systemctl stop concorde.service
-runuser -u concorde-ci -- env LANG=C.UTF-8 dbus-run-session -- xvfb-run -a \
-    python3 "$PWD/test-linux-desktop.py" "$launcher"
+desktop_test "$launcher"
 systemctl start concorde.service
 ready
 "${remove[@]}" concorde-desktop

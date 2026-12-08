@@ -217,11 +217,17 @@ export const nativeLayer = Layer.effect(
               }))
             : []
           return Effect.try({
-            try: () =>
-              watch(directory, { recursive }, (event, file) => {
+            try: () => {
+              const subscription = watch(directory, { recursive }, (event, file) => {
                 if (recursive) {
                   const target = file ? path.resolve(directory, file) : directory
                   if (!FSUtil.contains(directory, target) || isIgnored(directory, target, ignored)) return
+                  // Bun repeatedly reports a root rename until the handle to the removed directory is closed.
+                  if (event === "rename" && !path.relative(directory, target) && (file || !existsSync(directory))) {
+                    subscription.close()
+                    input.publish({ path: directory, type: "delete" })
+                    return
+                  }
                   const type = file && event === "rename" ? (existsSync(target) ? "create" : "delete") : "update"
                   input.publish({ path: target, type })
                   return
@@ -230,7 +236,9 @@ export const nativeLayer = Layer.effect(
                 for (const name of file ? [file] : names) {
                   input.publish({ path: path.join(directory, name), type: "update" })
                 }
-              }),
+              })
+              return subscription
+            },
             catch: (error) => error,
           }).pipe(
             Effect.map((subscription): Subscription => {

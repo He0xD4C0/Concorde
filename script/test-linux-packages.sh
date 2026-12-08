@@ -10,7 +10,10 @@ case "$format" in
 esac
 
 export DEBIAN_FRONTEND=noninteractive
-if [[ $format == deb ]]; then apt-get update; fi
+if [[ $format == deb ]]; then
+    apt-get update
+    apt-get install -y curl python3
+fi
 server=(./concorde-server*."$format")
 desktop=(./concorde-desktop*."$format")
 [[ ${#server[@]} == 1 && ${#desktop[@]} == 1 ]]

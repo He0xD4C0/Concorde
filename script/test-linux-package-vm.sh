@@ -17,7 +17,6 @@ cat > "$scratch/user-data" <<EOF
 #cloud-config
 users:
   - name: concorde-ci
-    groups: [sudo]
     shell: /bin/bash
     sudo: ALL=(ALL) NOPASSWD:ALL
     ssh_authorized_keys:

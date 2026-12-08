@@ -24,7 +24,10 @@ if [[ -f ${previous[0]} ]]; then
 else
     "${install[@]}" "${server[0]}"
 fi
-! systemctl is-active --quiet concorde.service
+if systemctl is-active --quiet concorde.service; then
+    echo "The package started the service before the administrator enabled it" >&2
+    exit 1
+fi
 systemctl enable --now concorde.service
 set -a
 source /etc/concorde/server.env
@@ -67,7 +70,10 @@ systemctl restart concorde.service
 ready
 api "$url/api/session/$session" >/dev/null
 systemctl stop concorde.service
-! curl --silent --max-time 2 "$url/api/info"
+if curl --silent --max-time 2 "$url/api/info" >/dev/null; then
+    echo "The service still accepts connections after systemctl stop" >&2
+    exit 1
+fi
 systemctl start concorde.service
 ready
 
@@ -102,9 +108,15 @@ runuser -u concorde-ci -- env LANG=C.UTF-8 dbus-run-session -- xvfb-run -a \
 systemctl start concorde.service
 ready
 "${remove[@]}" concorde-desktop
+test ! -e "$launcher"
+test ! -e "$desktop_entry"
 systemctl is-active --quiet concorde.service
 api "$url/api/session/$session" >/dev/null
 "${remove[@]}" concorde-server
-! curl --silent --max-time 2 "$url/api/info"
+test "$(systemctl show --property LoadState --value concorde.service)" = not-found
+if curl --silent --max-time 2 "$url/api/info" >/dev/null; then
+    echo "Core still accepts connections after uninstall" >&2
+    exit 1
+fi
 test -s /etc/concorde/server.env
 test -d /var/lib/concorde/projects

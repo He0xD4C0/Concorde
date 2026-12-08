@@ -92,14 +92,13 @@ jobs:
           $previous = Join-Path $env:CONCORDE_PRODUCT_OUTPUT "desktop/Concorde-win-x64-$env:OPENCODE_VERSION.exe"
           ./script/test-windows-installer.ps1 -Installer $installer -Version $version -PreviousInstaller $previous
           $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $installer).Hash.ToLowerInvariant()
-          "$sha  $(Split-Path -Leaf $installer)" | Set-Content -Encoding ascii dist/desktop/SHA256SUMS
+          [IO.File]::WriteAllText((Join-Path $PWD 'dist/desktop/SHA256SUMS'), "$sha  $(Split-Path -Leaf $installer)`n")
       - name: Identify verified Windows payload
         id: stage
         run: '"cache-key=concorde-windows-${{ github.run_id }}-${{ github.run_attempt }}" >> $env:GITHUB_OUTPUT'
       - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           key: ${{ steps.stage.outputs.cache-key }}
-          enableCrossOsArchive: true
           path: |
             dist/desktop/Concorde-win-x64-*.exe
             dist/desktop/SHA256SUMS
@@ -156,28 +155,28 @@ jobs:
           key: ${{ steps.stage.outputs.cache-key }}
           path: dist/installers/linux/
 
-  installer-artifacts:
+  windows-artifact:
     needs: [check, windows-installer, linux-installers]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CONCORDE_WINDOWS_RUNNER || 'windows-2025' }}
     timeout-minutes: 15
     steps:
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           key: ${{ needs.windows-installer.outputs.installer-cache }}
-          enableCrossOsArchive: true
           fail-on-cache-miss: true
           path: |
             dist/desktop/Concorde-win-x64-*.exe
             dist/desktop/SHA256SUMS
-      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          key: ${{ needs.linux-installers.outputs.installer-cache }}
-          fail-on-cache-miss: true
-          path: dist/installers/linux/
-      - name: Verify restored installers
+      - name: Verify restored Windows installer
+        shell: pwsh
+        working-directory: dist/desktop
         run: |
-          (cd dist/desktop && sha256sum --strict -c SHA256SUMS)
-          (cd dist/installers/linux && sha256sum --strict -c SHA256SUMS)
+          $installer = @(Get-ChildItem -File -Filter 'Concorde-win-x64-*.exe')
+          if ($installer.Count -ne 1) { throw 'Expected one verified Windows installer' }
+          $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $installer[0].FullName).Hash.ToLowerInvariant()
+          if ((Get-Content -LiteralPath SHA256SUMS -Raw).Trim() -cne "$sha  $($installer[0].Name)") {
+            throw 'Restored Windows installer checksum mismatch'
+          }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Concorde-Windows-x64
@@ -186,6 +185,20 @@ jobs:
           path: |
             dist/desktop/Concorde-win-x64-*.exe
             dist/desktop/SHA256SUMS
+
+  linux-artifact:
+    needs: [check, windows-installer, linux-installers]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          key: ${{ needs.linux-installers.outputs.installer-cache }}
+          fail-on-cache-miss: true
+          path: dist/installers/linux/
+      - name: Verify restored Linux installers
+        working-directory: dist/installers/linux
+        run: sha256sum --strict -c SHA256SUMS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Concorde-Linux-x64

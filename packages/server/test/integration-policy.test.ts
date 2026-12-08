@@ -1,4 +1,5 @@
 import { expect } from "bun:test"
+import path from "node:path"
 import { Context, Effect, Layer } from "effect"
 import { HttpEffect, HttpRouter, HttpServer } from "effect/http"
 import { tmpdirScoped } from "../../core/test/fixture/tmpdir"
@@ -9,6 +10,9 @@ import { pluginsLoaded } from "./fixture/routes"
 it.live("integration policy filters /connect and blocks denied integrations and providers", () =>
   Effect.gen(function* () {
     const tmp = yield* tmpdirScoped("opencode-integration-policy-")
+    yield* Effect.promise(() => Bun.write(path.join(tmp.path, "opencode.json"),
+      JSON.stringify({ mcp: { servers: { wiki: { type: "remote", url: "http://127.0.0.1:9/mcp" } } } }),
+    ))
     const context = yield* Layer.build(
       createRoutes({
         password: "secret",
@@ -27,7 +31,6 @@ it.live("integration policy filters /connect and blocks denied integrations and 
                 models: { chat: {} },
               },
             },
-            mcp: { servers: { wiki: { type: "remote", url: "http://127.0.0.1:9/mcp" } } },
             policies: [
               { action: "integration.connect", resource: "*", effect: "deny" },
               { action: "integration.connect", resource: "opencode", effect: "allow" },

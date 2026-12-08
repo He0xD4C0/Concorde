@@ -14,6 +14,7 @@ import { Plugin } from "@opencode/plugin/effect"
 import { Context, Deferred, Effect, Exit, Layer, Schema, Scope } from "effect"
 import { tmpdirScoped } from "../../core/test/fixture/tmpdir"
 import { testEffect } from "../../core/test/lib/effect"
+import { pluginOperationTools } from "../../core/test/plugin/fixture"
 import { AbsolutePath, Agent, Location, OpenCode } from "../src/effect"
 
 const it = testEffect(Layer.empty)
@@ -101,6 +102,7 @@ it.live(
       }
       const embed = {
         overrides: [
+          pluginOperationTools,
           llmClient.replace(Layer.succeed(LLMClient.Service, llm)),
           SessionRunnerModel.node.replace(
             Layer.succeed(SessionRunnerModel.Service, {

@@ -2,38 +2,56 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import { expect } from "bun:test"
 import { Effect, Schedule } from "effect"
+import { echoMcpHandler } from "../../core/test/fixture/mcp-echo"
 import { tmpdirScoped } from "../../core/test/fixture/tmpdir"
 import { it } from "../../core/test/lib/effect"
 import { startServer } from "./fixture/server"
 
 it.live(
-  "browsing parents and siblings reuses the current Location and its MCP process",
+  "browsing parents and siblings reuses the current Location and its MCP connection",
   () =>
     Effect.gen(function* () {
       const tmp = yield* tmpdirScoped()
       const current = path.join(tmp.path, "root", "current")
-      const starts = path.join(tmp.path, "starts")
+      const config = path.join(tmp.path, "config")
+      const mcp = echoMcpHandler()
+      let starts = 0
+      const endpoint = yield* Effect.acquireRelease(
+        Effect.sync(() => Bun.serve({
+          hostname: "127.0.0.1",
+          port: 0,
+          async fetch(request) {
+            if (request.method === "POST" && (await request.clone().json()).method === "server/discover") starts++
+            return mcp.fetch(request)
+          },
+        })),
+        (server) => Effect.promise(async () => {
+          await server.stop(true)
+          await mcp.close()
+        }),
+      )
       yield* Effect.promise(async () => {
         await fs.mkdir(current, { recursive: true })
         await fs.mkdir(path.join(tmp.path, "root", ".git"))
         await fs.mkdir(path.join(tmp.path, "root", "sibling", "nested"), { recursive: true })
         await fs.writeFile(path.join(tmp.path, "root", "sibling", "file.txt"), "outside")
-        await fs.writeFile(starts, "")
+        await fs.mkdir(config)
         await fs.writeFile(
-          path.join(tmp.path, "root", "opencode.json"),
+          path.join(config, "opencode.json"),
           JSON.stringify({
             mcp: {
               servers: {
                 filesystem: {
-                  type: "local",
-                  command: [process.execPath, path.join(import.meta.dir, "fixture", "mcp-starts.cjs"), starts],
+                    type: "remote",
+                    url: new URL("/mcp", endpoint.url).href,
+                    oauth: false,
                 },
               },
             },
           }),
         )
       })
-      const server = yield* startServer(path.join(tmp.path, "config"))
+      const server = yield* startServer(config)
       const list = (directory: string) =>
         Effect.promise(async () => {
           const url = new URL("/api/fs/list", server.base)
@@ -50,9 +68,7 @@ it.live(
         expect(response.status).toBe(200)
         return response.json()
       })
-      const count = Effect.promise(
-        async () => (await fs.readFile(starts, "utf8")).trim().split("\n").filter(Boolean).length,
-      )
+      const count = Effect.sync(() => starts)
 
       yield* list(".")
       expect(yield* loaded).toEqual([{ directory: current }])

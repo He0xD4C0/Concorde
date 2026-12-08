@@ -1,7 +1,7 @@
 export * as McpStdio from "./stdio.js"
 
 import { deserializeMessage, serializeMessage, type JSONRPCMessage, type Transport } from "@modelcontextprotocol/client"
-import { Cause, Duration, Effect, Fiber, Option, Queue, Result, Scope, Stream } from "effect"
+import { Cause, Context, Duration, Effect, Fiber, Option, Queue, Result, Scope, Stream } from "effect"
 import { ChildProcess } from "effect/process"
 import type { ChildProcessHandle } from "effect/process/ChildProcessSpawner"
 import { Environment } from "../environment/index.js"
@@ -18,6 +18,11 @@ const MAX_FRAME_BYTES = 16 * 1024 * 1024
 // An unexpected exit is reported with its exit code and the end of stderr, which usually names the cause.
 const EXIT_WAIT = Duration.seconds(1)
 const STDERR_TAIL = 1_000
+
+export const WorkspaceLauncher = Context.Reference<typeof workspaceCommand>(
+  "@opencode/McpStdio/WorkspaceLauncher",
+  { defaultValue: () => workspaceCommand },
+)
 
 export interface Options {
   readonly workspace?: { readonly directory: string; readonly writable: boolean }
@@ -55,6 +60,7 @@ export const resolveCwd = (directory: string, cwd: string | undefined) =>
  */
 export const make = Effect.fnUntraced(function* (options: Options) {
   const environment = yield* Environment.Service
+  const launchWorkspace = yield* WorkspaceLauncher
   const scope = yield* Effect.scope
   // SDK transport methods run outside any fiber; keep the caller's logger, log level, and clock.
   const runPromise = Effect.runPromiseWith(yield* Effect.context())
@@ -107,7 +113,7 @@ export const make = Effect.fnUntraced(function* (options: Options) {
           const boundary = options.workspace
           if (boundary && !environment.local) return yield* Effect.fail(new Error("Local MCP requires a Core filesystem"))
           const launch = boundary ? yield* Effect.acquireRelease(
-            Effect.tryPromise(() => workspaceCommand(boundary.directory, options.cwd, {
+            Effect.tryPromise(() => launchWorkspace(boundary.directory, options.cwd, {
               program: options.command, args: options.args, env: options.environment, writable: boundary.writable,
             })),
             (execution) => Effect.promise(execution.dispose),

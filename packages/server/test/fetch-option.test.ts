@@ -1,4 +1,5 @@
 import { expect } from "bun:test"
+import path from "node:path"
 import { Location } from "@opencode/core/location"
 import { LocationServiceMap } from "@opencode/core/location-service-map"
 import { Mcp } from "@opencode/core/mcp/index"
@@ -21,6 +22,9 @@ it.live("sends Console config and remote MCP requests through the embedder's fet
     const methods: string[] = []
     const mcp = echoMcpHandler()
     yield* Effect.addFinalizer(() => Effect.promise(() => mcp.close()))
+    yield* Effect.promise(() => Bun.write(path.join(tmp.path, "opencode.json"),
+      JSON.stringify({ mcp: { servers: { gateway: { type: "remote", url: mcpServer, oauth: false } } } }),
+    ))
     const fetch = async (input: Request | string | URL, init?: RequestInit) => {
       const request = new Request(input, init)
       const url = new URL(request.url)
@@ -42,7 +46,6 @@ it.live("sends Console config and remote MCP requests through the embedder's fet
         config: {
           directory: tmp.path,
           project: false,
-          content: JSON.stringify({ mcp: { servers: { gateway: { type: "remote", url: mcpServer, oauth: false } } } }),
         },
       }).pipe(Layer.provide(HttpServer.layerServices)),
     )

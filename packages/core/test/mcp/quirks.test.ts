@@ -341,7 +341,7 @@ describe("MCP protocol quirks", () => {
       const place = yield* (yield* world).open({ environment, servers: { fixture: stdio({ era: "modern" }) } })
       expect(yield* place.settled("fixture")).toEqual({
         status: "failed",
-        error: expect.stringContaining("no execution plane"),
+        error: expect.stringContaining("Local MCP requires a Core filesystem"),
       })
     }),
   )

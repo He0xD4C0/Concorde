@@ -28,6 +28,7 @@ import { TestLLM } from "../../ai/src/testing"
 import { tempGlobalLayer } from "../../core/test/fixture/global"
 import { tmpdirScoped } from "../../core/test/fixture/tmpdir"
 import { it } from "../../core/test/lib/effect"
+import { pluginOperationTools } from "../../core/test/plugin/fixture"
 import { createEmbeddedRoutes } from "../src/routes"
 
 it.live(
@@ -53,6 +54,7 @@ it.live(
       )
       // Host and private instances must reuse the same global layer identities.
       const replacements: LayerNode.Replacements = [
+        pluginOperationTools,
         Global.node.replace(tempGlobalLayer),
         Database.node.replace(Database.node),
         Bus.node.replace(Bus.node),

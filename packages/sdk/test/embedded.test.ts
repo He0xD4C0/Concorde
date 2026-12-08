@@ -656,12 +656,14 @@ it.live(
           },
         )
         const workspaceID = yield* opencode.workspace.create({ provider: "fake" })
-        const session = yield* opencode.sessions.create({
+        const parent = yield* opencode.sessions.create({
           location: fixture.sdk.Location.Ref.make({
             directory: fixture.sdk.AbsolutePath.make(fixture.directory),
             workspaceID,
           }),
+          concorde: { access: "full" },
         })
+        const session = yield* opencode.sessions.create({ parentID: parent.id })
         expect(calls).toEqual([])
 
         yield* opencode.sessions.prompt({ sessionID: session.id, text: "Run echo" })

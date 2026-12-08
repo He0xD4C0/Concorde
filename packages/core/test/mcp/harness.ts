@@ -15,6 +15,7 @@ import { Integration } from "@opencode/core/integration"
 import { Location } from "@opencode/core/location"
 import { Mcp } from "@opencode/core/mcp/index"
 import { McpPool } from "@opencode/core/mcp/pool"
+import { McpStdio } from "@opencode/core/mcp/stdio"
 import { CommandPlugin } from "@opencode/core/plugin/command"
 import { McpSkillPlugin } from "@opencode/core/plugin/mcp-skill"
 import { AbsolutePath } from "@opencode/core/schema"
@@ -39,6 +40,19 @@ import { TestDatabase } from "../lib/database"
 import { eventually } from "../lib/eventually"
 import { host } from "../plugin/host"
 import type { StdioSpec } from "./fixture/server"
+
+// The protocol fixture imports workspace dependencies and records its PIDs.
+// Test the real stdio transport with an ordinary child process.
+const fixtureLauncher: typeof McpStdio.WorkspaceLauncher.Service = async (_root, cwd, command) => {
+  if (typeof command === "string") throw new Error("Expected an MCP fixture process")
+  return {
+    program: command.program,
+    args: [...command.args],
+    cwd,
+    env: { ...process.env, ...command.env },
+    dispose: async () => {},
+  }
+}
 
 /** Waits up to 10 seconds of real time for `predicate`, failing with `label` and the last value. */
 export const until = <A, E, R>(label: string, effect: Effect.Effect<A, E, R>, predicate: (value: A) => boolean) =>
@@ -175,7 +189,7 @@ export interface Open extends Configuration {
 export const world = Effect.gen(function* () {
   const shared = yield* Layer.build(
     AppNodeBuilder.build(LayerNode.group([Bus.node, Credential.node, McpPool.node]), [TestDatabase.replacement]),
-  )
+  ).pipe(Effect.provideService(McpStdio.WorkspaceLauncher, fixtureLauncher))
   const bus = Context.get(shared, Bus.Service)
   const credentials = Context.get(shared, Credential.Service)
   const pool = Context.get(shared, McpPool.Service)
@@ -222,7 +236,7 @@ export const world = Effect.gen(function* () {
         ],
       ),
       scope,
-    )
+    ).pipe(Effect.provideService(McpStdio.WorkspaceLauncher, fixtureLauncher))
     const run = <A, E>(effect: Effect.Effect<A, E, Location.Service>) =>
       effect.pipe(Effect.provideService(Location.Service, Context.get(context, Location.Service)))
     // Every event this Location sees, in order.

@@ -42,7 +42,14 @@ if (process.env.CONCORDE_BROWSER_EXECUTABLE) {
         (value) => Effect.promise(() => value.stop(true)),
       )
       yield* registerToolPlugin(ExecutorBrowser.Plugin, { event: { subscribe: () => Stream.never } }).pipe(
-        Effect.provide(Layer.mock(Session.Service, { get: () => Effect.succeed(executor) })),
+        Effect.provide(Layer.mock(Session.Service, {
+          get: () => Effect.succeed(executor),
+          revert: {
+            stage: () => Effect.die("Unexpected session revert"),
+            clear: () => Effect.die("Unexpected session revert"),
+            commit: () => Effect.die("Unexpected session revert"),
+          },
+        })),
       )
       const registry = yield* Tool.Service
       const call = (input: Record<string, unknown>) => executeTool(registry, {

@@ -24,8 +24,7 @@ it.live("returns LocationNotFoundError for a missing folder and recovers once it
     const config = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-directory-errors-")))
     const directory = path.join(config.path, "project")
     const handler = yield* ServerFetch.make({ ...options, config: { directory: config.path } })
-    // Session creation only resolves its placement; it does not boot the Location graph.
-    const created = yield* Effect.promise(() =>
+    const create = () => Effect.promise(() =>
       handler(
         new Request("http://opencode.local/api/session", {
           method: "POST",
@@ -34,10 +33,14 @@ it.live("returns LocationNotFoundError for a missing folder and recovers once it
         }),
       ),
     )
+    expect((yield* create()).status).toBe(400)
+    yield* Effect.promise(() => fs.mkdir(directory))
+    const created = yield* create()
     expect(created.status).toBe(200)
     const session = Schema.decodeUnknownSync(Schema.Struct({ data: Session.Info }))(
       yield* Effect.promise(() => created.json()),
     ).data
+    yield* Effect.promise(() => fs.rmdir(directory))
     const endpoints = [
       "/api/model",
       "/api/integration",
@@ -222,7 +225,7 @@ it.live("serves the HttpApi and enforces Basic auth like the Node server", () =>
       Effect.flatMap(Schema.decodeUnknownEffect(ServerInfo)),
     )
     expect(body.version).toBe("test-version")
-    expect(body.paths.tmp).toEndWith("opencode")
+    expect(body.paths.tmp).toEndWith("concorde")
     expect(body.capabilities?.persistentPty).toBe(true)
   }),
 )

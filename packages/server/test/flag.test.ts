@@ -20,7 +20,7 @@ const request = (input: { channel: "dev" | "latest"; overrides?: string; project
     const handler = yield* ServerFetch.make({
       app: { channel: input.channel, version: "test" },
       database: { path: ":memory:" },
-      config: { directory: global, claude: false },
+      config: { directory: global, claude: false, project: input.project !== undefined },
       fs: { filewatcher: false },
       models: { fetch: false },
     }).pipe(Effect.provideService(Flag.Overrides, input.overrides))

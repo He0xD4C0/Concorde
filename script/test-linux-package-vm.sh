@@ -23,7 +23,13 @@ users:
       - $(cat "$scratch/key.pub")
 EOF
 cloud-localds "$scratch/seed.iso" "$scratch/user-data"
-if [[ -r /dev/kvm && -w /dev/kvm ]]; then accel=(-enable-kvm -cpu host); else accel=(-cpu max); fi
+if [[ -r /dev/kvm && -w /dev/kvm ]]; then
+    echo 'Using KVM hardware acceleration'
+    accel=(-enable-kvm -cpu host)
+else
+    echo 'Using QEMU software emulation'
+    accel=(-cpu max)
+fi
 qemu-system-x86_64 "${accel[@]}" -m 4096 -smp 4 -display none -serial "file:$scratch/console.log" \
     -drive "file=$scratch/guest.qcow2,if=virtio" -drive "file=$scratch/seed.iso,format=raw,if=virtio" \
     -nic 'user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:22022-:22' &

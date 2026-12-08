@@ -23,11 +23,14 @@ users:
       - $(cat "$scratch/key.pub")
 EOF
 cloud-localds "$scratch/seed.iso" "$scratch/user-data"
+if [[ ${GITHUB_ACTIONS:-} == true && -c /dev/kvm && ( ! -r /dev/kvm || ! -w /dev/kvm ) ]]; then
+    sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+fi
 if [[ -r /dev/kvm && -w /dev/kvm ]]; then
     echo 'Using KVM hardware acceleration'
     accel=(-enable-kvm -cpu host)
 else
-    echo 'Using QEMU software emulation'
+    echo 'Using QEMU software emulation because /dev/kvm is unavailable to the runner'
     accel=(-cpu max)
 fi
 qemu-system-x86_64 "${accel[@]}" -m 4096 -smp 4 -display none -serial "file:$scratch/console.log" \

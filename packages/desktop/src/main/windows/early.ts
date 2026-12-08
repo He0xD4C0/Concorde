@@ -16,6 +16,7 @@ import {
 } from "./early-machine"
 import { cancelRendererAssetsServed, registerRendererProtocol } from "./protocol"
 import { persistedWindowIDs } from "./registry"
+import { createRevealDriver } from "./reveal-machine"
 import { loadWindow } from "./scheme"
 import { allowRendererPermissions, wireNavigationPolicy, wireRendererHeaders } from "./security"
 import {
@@ -30,7 +31,7 @@ export type EarlyWindow = {
   readonly id: string
   readonly win: BrowserWindow
   readonly state: WindowState
-  readonly shownAt: number
+  readonly shownAt: number | undefined
 }
 
 const current = { state: initialEarlyWindowState<EarlyWindow>() }
@@ -72,21 +73,19 @@ const displays = {
   matching: (bounds: Electron.Rectangle) => screen.getDisplayMatching(bounds).bounds,
 }
 
-// Creates and shows the first restored window the moment Electron is ready, before the rest of the
-// main process has loaded. The frame options mirror windowAppearance(); the persisted background
-// colour stands in for the theme until the renderer applies it, so the window is on screen while the
-// bundle, the layers and the renderer boot. restoreWindows() adopts it through restoreEarlyWindow().
+// Creates the first restored window before the rest of the main process loads.
+// restoreWindows() adopts it through restoreEarlyWindow().
 export function createEarlyWindow() {
   const id = persistedWindowIDs(getStore().get(WINDOW_IDS_KEY))[0] ?? randomUUID()
   const root = path.dirname(fileURLToPath(import.meta.url))
   const file = path.join(app.getPath("userData"), windowStateFile(id))
   const state = resolveWindowState(readWindowState(file), { width: 1280, height: 800 }, displays)
   const zoom = storedZoomLevel()
-  const icons = app.isPackaged ? path.join(process.resourcesPath, "icons") : path.join(root, "../../resources/icons")
+  const icons = app.isPackaged ? path.join(process.resourcesPath, "icons") : path.join(root, "../../icons/concorde")
 
-  // On Windows, maximize() on a hidden window shows it with SW_SHOWMAXIMIZED, so it never paints at
-  // its normal bounds first. macOS does not reliably enter fullscreen while hidden, so it shows first.
-  const deferReveal = process.platform === "win32" && state.isMaximized
+  // Showing the Windows overlay frame before Chromium's first paint can leave its client area
+  // blank until the user resizes it. Maximizing a hidden Windows window also shows it.
+  const deferReveal = process.platform === "win32"
 
   const win = new BrowserWindow({
     x: state.x,
@@ -95,7 +94,7 @@ export function createEarlyWindow() {
     height: state.height,
     show: !deferReveal,
     autoHideMenuBar: true,
-    title: "OpenCode",
+    title: "Concorde",
     icon: path.join(icons, `icon.${process.platform === "win32" ? "ico" : "png"}`),
     backgroundColor: storedBackgroundColor(),
     ...platformFrame(tone(), zoom),
@@ -110,11 +109,36 @@ export function createEarlyWindow() {
     },
   })
 
-  manageWindowState(win, file, state, displays)
+  let shownAt = win.isVisible() ? Date.now() : undefined
+  win.once("show", () => {
+    shownAt = Date.now()
+  })
 
-  if (deferReveal) win.show()
+  if (deferReveal) {
+    const reveal = createRevealDriver({
+      early: false,
+      show: () => {
+        if (win.isDestroyed()) return
+        manageWindowState(win, file, state, displays)
+        win.show()
+      },
+    })
+    // The initial theme is already set from the persisted background and overlay.
+    reveal.dispatch({ type: "theme.ready" })
+    win.once("ready-to-show", () => reveal.dispatch({ type: "content.ready" }))
+    win.once("closed", () => reveal.dispatch({ type: "window.closed" }))
+  } else {
+    manageWindowState(win, file, state, displays)
+  }
 
-  const entry: EarlyWindow = { id, win, state, shownAt: Date.now() }
+  const entry: EarlyWindow = {
+    id,
+    win,
+    state,
+    get shownAt() {
+      return shownAt
+    },
+  }
 
   dispatch({ type: "early.created", id, entry })
   win.once("closed", () => dispatch({ type: "early.closed", entry }))

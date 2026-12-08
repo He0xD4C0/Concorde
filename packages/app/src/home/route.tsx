@@ -1,13 +1,10 @@
 import { ScrollView } from "@opencode/ui/scroll-view"
 import { createMediaQuery } from "@solid-primitives/media"
 import { useNavigate } from "@solidjs/router"
-import { createMemo, onMount, Show } from "solid-js"
+import { onMount, Show } from "solid-js"
 import { useLayout } from "@/shell/state/layout"
 import { useSettings } from "@/settings/model"
 import { useProjectNavigation } from "@/shell/project-navigation"
-import { createProviderTip, ProviderTip } from "@/providers/connect/tip"
-import { ServerProvider } from "@/runtime/server/current"
-import { useServers } from "@/runtime/server/registry"
 import { ProjectLanding } from "./projects/landing"
 import { createHomeController } from "./model"
 import { createHomeProjectsController } from "./projects/controller"
@@ -59,7 +56,6 @@ function HomeOverview() {
       // The sidebar already lists sessions in side tabs and List, so Home drops its project column there and picks
       // the project from the search field instead. Top tabs have no sidebar and keep Home's column.
       projectScope={settings.appearance.navigationPrototype() && settings.appearance.tabLayout() === "vertical"}
-      providerTip
     />
   )
 }
@@ -72,7 +68,6 @@ export function HomeView(props: {
   projectScope?: boolean
   /** Search filters the list in place rather than opening a results panel. */
   searchInline?: boolean
-  providerTip?: boolean
 }) {
   const mobile = createMediaQuery("(max-width: 767px)")
   // Between md and lg the projects column has no room beside the sessions, so the picker moves into the search field.
@@ -135,9 +130,6 @@ export function HomeView(props: {
             />
           </div>
         </ScrollView>
-        <Show when={props.providerTip}>
-          <HomeProviderTip />
-        </Show>
       </div>
       <div class="hidden shrink-0 px-3 py-2 md:block lg:hidden" classList={{ "!hidden": props.projectScope }}>
         <HomeUtilityNav
@@ -152,33 +144,3 @@ export function HomeView(props: {
   )
 }
 
-// Home sits outside any server's context, so the tip reads the current server's default Location.
-function HomeProviderTip() {
-  const servers = useServers()
-  const server = createMemo(() => servers.list.find(servers.current))
-
-  return (
-    <Show when={server()} keyed>
-      {(conn) => (
-        <ServerProvider conn={conn}>
-          <HomeProviderTipContent />
-        </ServerProvider>
-      )}
-    </Show>
-  )
-}
-
-function HomeProviderTipContent() {
-  const tip = createProviderTip(() => undefined)
-
-  return (
-    <>
-      <div
-        aria-hidden="true"
-        data-visible={tip.visible()}
-        class="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-v2-background-bg-base from-40% to-transparent opacity-0 transition-opacity duration-[250ms] ease-[cubic-bezier(0.215,0.61,0.355,1)] data-[visible=true]:opacity-100 motion-reduce:transition-none"
-      />
-      <ProviderTip tip={tip} />
-    </>
-  )
-}

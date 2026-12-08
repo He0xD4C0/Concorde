@@ -7,8 +7,8 @@ import { randomBytes } from "node:crypto"
 const TTL = Duration.minutes(5)
 
 export interface Interface {
-  readonly issue: () => Effect.Effect<{ readonly code: string; readonly expires_in: number }>
-  readonly consume: (code: string) => Effect.Effect<boolean>
+  readonly issue: (issuer?: string) => Effect.Effect<{ readonly code: string; readonly expires_in: number }>
+  readonly consume: (code: string, issuer?: string) => Effect.Effect<boolean>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/ServerPairing") {}
@@ -21,13 +21,13 @@ const layer = Layer.effect(
   Effect.gen(function* () {
     const cache = yield* Cache.make<string, true>({ capacity: 1_000, lookup: noLookup, timeToLive: TTL })
     return Service.of({
-      issue: Effect.fn("ServerPairing.issue")(function* () {
+      issue: Effect.fn("ServerPairing.issue")(function* (issuer = "embedded") {
         const code = randomBytes(16).toString("base64url")
-        yield* Cache.set(cache, code, true)
+        yield* Cache.set(cache, JSON.stringify([issuer, code]), true)
         return { code, expires_in: Duration.toSeconds(TTL) }
       }),
-      consume: Effect.fn("ServerPairing.consume")(function* (code) {
-        return yield* Cache.invalidateWhen(cache, code, () => true)
+      consume: Effect.fn("ServerPairing.consume")(function* (code, issuer = "embedded") {
+        return yield* Cache.invalidateWhen(cache, JSON.stringify([issuer, code]), () => true)
       }),
     })
   }),

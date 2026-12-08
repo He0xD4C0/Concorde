@@ -12,14 +12,14 @@ Returns: `{ data: Automation.Info[] }`
 
 ## POST /api/experimental/automation (experimental)
 
-Create an automation that sends a prompt, runs a Code Mode program, or runs a shell command at a time, every interval, or on a cron. Creating an MCP event watch requires the automation_create tool in a local session; a session ID over HTTP is not a watch authorization.
+Schedule a prompt for a specific time, a repeating interval, or a cron schedule. To create an automation triggered by MCP events, call automation_create from a local session.
 
 Body:
 - `sessionID?: string`
 - `directory?: string` Where it runs when there is no Session. Defaults to the server user's home folder.
 - `name: string` A short label shown in lists.
 - `trigger: Automation.Trigger`
-- `action: Automation.ActionInput`
+- `action: Automation.PromptActionInput`
 - `expires?: string`
 
 Returns: `{ data: Automation.Info }`
@@ -50,11 +50,8 @@ Returns: `{ data: Automation.Info }`
 
 ## Types
 
-- `Automation.ActionInput`: `Automation.PromptActionInput | Automation.CodeActionInput | Automation.ShellActionInput` What it does: { type: "prompt", prompt, to? } sends a prompt; { type: "code", code, args? } runs Code Mode; { type: "shell", command } runs a fixed shell command.
-- `Automation.CodeActionInput`: `{ type: "code"; code: string; args?: unknown }`
 - `Automation.Info`: `{ id, name, projectID, sessionID, directory, trigger, tz, action, expires, status, nextDueAt, runCount, lastRunAt, lastOutcome, lastOutput, state, time }`
-- `Automation.PromptActionInput`: `{ type: "prompt"; prompt: string; to?: Automation.Target }`
-- `Automation.ShellActionInput`: `{ type: "shell"; command: string }`
+- `Automation.PromptActionInput`: `{ type: "prompt"; prompt: string; to?: Automation.Target }` Sends a prompt to the owning primary session or a direct executor.
 - `Automation.Target`: `{ session: string; subagent?: unknown } | { subagent: string; session?: unknown }`
 - `Automation.Trigger`: `Automation.Trigger.At | Automation.Trigger.Every | Automation.Trigger.Cron | Automation.Trigger.Event` When it runs: { type: "at", at: "in 20 minutes" | "2026-10-27T09:00" }, { type: "every", every: "1 hour" } or { type: "cron", cron: "0 9 * * 1-5" }, each with an optional tz. Or { type: "event", server, event, args? } for a connected MCP server advertising push delivery.
 - `Automation.Trigger.At`: `{ type: "at"; at: string; tz?: string }`

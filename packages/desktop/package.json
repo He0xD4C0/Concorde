@@ -4,11 +4,8 @@
   "version": "2.4.3",
   "type": "module",
   "license": "MIT",
-  "homepage": "https://opencode.ai",
-  "author": {
-    "name": "OpenCode",
-    "email": "hello@opencode.ai"
-  },
+  "description": "Concorde desktop workspace for supervised agent sessions",
+  "author": "Concorde contributors",
   "scripts": {
     "typecheck": "bun check --no-script -b",
     "typecheck:tsc": "tsc -b",
@@ -17,7 +14,7 @@
     "migration": "bun run script/migration.ts",
     "build": "bun run script/build.ts",
     "pack": "bun run script/pack.ts",
-    "preview": "electron-vite preview"
+    "preview": "bun run script/build.ts --preview"
   },
   "main": "./out/main/index.js",
   "dependencies": {

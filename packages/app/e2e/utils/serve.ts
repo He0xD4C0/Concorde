@@ -7,7 +7,9 @@ import { parseArgs } from "node:util"
 // 3000-file _assets directory makes that the bottleneck for every page load across all workers.
 const options = parseArgs({ options: { host: { type: "string" }, port: { type: "string" } } }).values
 
-const dist = path.resolve(import.meta.dirname, "../../dist")
+const dist = process.env.PLAYWRIGHT_DIST_DIR
+  ? path.resolve(process.env.PLAYWRIGHT_DIST_DIR)
+  : path.resolve(import.meta.dirname, "../../dist")
 
 // Sent as text like vite's index.html middleware, so a media Range request that falls back gets a plain 200.
 const index = await Bun.file(path.join(dist, "index.html")).text()

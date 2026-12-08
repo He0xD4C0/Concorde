@@ -1,6 +1,6 @@
 import type { SessionMessageAssistant } from "@opencode/client/promise"
 import { Effect, Option, Schema } from "effect"
-import type { TurnErrorInfo } from "../timeline/turn-phase-machine"
+import { isProviderUpgradeRequired, type TurnErrorInfo } from "../timeline/turn-phase-machine"
 
 const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown))
 
@@ -21,8 +21,10 @@ const decodeErrorDetails = Schema.decodeUnknownOption(
 
 /** What a failed step or turn shows: its message, and when a usage limit or budget comes back. */
 export function errorInfo(message: Parameters<typeof usageLimit>[0]): TurnErrorInfo {
+  const text = unwrapErrorMessage(message.error?.message ?? "")
+  if (isProviderUpgradeRequired(message.error)) return { text, kind: "upgrade-required" }
   return {
-    text: unwrapErrorMessage(message.error?.message ?? ""),
+    text,
     ...usageLimit(message),
     ...budgetLimit(message),
   }

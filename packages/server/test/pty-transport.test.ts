@@ -7,8 +7,30 @@ import path from "node:path"
 import { OpenCode } from "../../client/src/promise/index"
 import { it } from "../../core/test/lib/effect"
 import { ServerProcess } from "../src/process"
+import { tmpdir } from "../../core/test/fixture/tmpdir"
+import { startServer } from "./fixture/server"
 
 const live = process.platform === "win32" ? it.live.skip : it.live
+
+live("applies the configured shell on cold and warm PTY requests", () =>
+  Effect.gen(function* () {
+    const root = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("concorde-pty-config-")))
+    const global = path.join(root.path, "config")
+    const projects = ["first", "second"].map((name) => path.join(root.path, name))
+    yield* Effect.promise(() => Promise.all([global, ...projects].map((directory) => fs.mkdir(directory))))
+    const server = yield* startServer(global)
+    const client = OpenCode.make({ baseUrl: server.base, headers: server.headers })
+    for (const shell of ["/bin/sh", "/bin/bash"]) {
+      yield* Effect.promise(() => client.experimental.config.update({ shell }))
+      for (const directory of projects) {
+        const location = { directory }
+        const terminal = yield* Effect.promise(() => client.pty.create({ location }))
+        expect(terminal.data.command).toBe(shell)
+        yield* Effect.promise(() => client.pty.remove({ location, ptyID: terminal.data.id }))
+      }
+    }
+  }),
+)
 
 live(
   "PTY websocket preserves replay, text and binary input, resize, reconnect, and exit",

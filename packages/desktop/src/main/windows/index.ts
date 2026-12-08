@@ -199,8 +199,12 @@ export const mainWindows = Effect.fn("Window.make")(function* (input: {
     wireZoom(win)
 
     if (early) {
-      focusForTests()
-      runFork(Effect.logInfo("main window visible", { window: id, shownAt: early.shownAt }))
+      const visible = () => {
+        focusForTests()
+        runFork(Effect.logInfo("main window visible", { window: id, shownAt: early.shownAt }))
+      }
+      if (win.isVisible()) visible()
+      else win.once("show", visible)
     }
 
     const contentReady = () => reveal.dispatch({ type: "content.ready" })

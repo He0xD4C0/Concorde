@@ -2,18 +2,22 @@ import { describe, expect } from "bun:test"
 import { $ } from "bun"
 import fs from "fs/promises"
 import path from "path"
-import { Effect, Layer, Stream } from "effect"
+import { Effect, Stream } from "effect"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Bus } from "@opencode/core/bus"
 import { Database } from "@opencode/core/database/database"
 import { Project } from "@opencode/core/project"
 import { ProjectSchema } from "@opencode/core/project/schema"
-import { ProjectTable } from "@opencode/core/project/sql"
+import { canonicalProjectID, ProjectTable } from "@opencode/core/project/sql"
+import { PermissionTable } from "@opencode/core/permission/sql"
+import { PermissionSaved } from "@opencode/schema/permission-saved"
+import { SessionTable } from "@opencode/core/session/sql"
+import { Session } from "@opencode/schema/session"
+import { WorktreeTable } from "@opencode/core/worktree/sql"
 import { AbsolutePath } from "@opencode/core/schema"
 import { Hash } from "@opencode/util/hash"
 import { initGit } from "./fixture/git"
-import { countingSpawner } from "./fixture/spawn"
 import { tmpdirScoped } from "./fixture/tmpdir"
 import { testEffect } from "./lib/effect"
 
@@ -214,7 +218,7 @@ describe("Project archiving", () => {
     }),
   )
 
-  it.live("moves the canonical directory to a surviving clone instead of archiving", () =>
+  it.live("archives a missing checkout independently of surviving clones", () =>
     Effect.gen(function* () {
       const tmp = yield* tmpdirScoped()
       const main = path.join(tmp.path, "repo")
@@ -236,9 +240,9 @@ describe("Project archiving", () => {
       yield* Effect.promise(() => fs.rm(main, { recursive: true }))
       yield* project.sweep()
 
-      const info = (yield* project.list()).find((item) => item.id === initial.id)
-      expect(info?.canonical).toBe(yield* real(clone))
-      expect(info?.time.archived).toBeUndefined()
+      const all = yield* project.list({ archived: true })
+      expect(all.find(item => item.id === initial.id)?.time.archived).toBeDefined()
+      expect((yield* project.resolve(abs(clone))).id).not.toBe(initial.id)
     }),
   )
 
@@ -309,10 +313,6 @@ const idle = Effect.fn(function* () {
   yield* db.update(ProjectTable).set({ time_updated: 1, time_active: 1 }).run()
 })
 
-function remoteID(remote: string) {
-  return Project.ID.make(Hash.fast(`git-remote:${remote}`))
-}
-
 function abs(value: string) {
   return AbsolutePath.make(value)
 }
@@ -327,11 +327,64 @@ async function initRepo(dir: string, opts?: { commit?: boolean; remote?: string 
   if (opts?.remote) await $`git remote add origin ${opts.remote}`.cwd(dir).quiet()
 }
 
-async function rootCommit(dir: string) {
-  return (await $`git rev-list --max-parents=0 HEAD`.cwd(dir).text()).trim()
-}
-
 describe("Project.resolve", () => {
+  if (process.platform === "win32") it.live("merges proven duplicate directory projects without widening grants", () =>
+    Effect.gen(function* () {
+      const tmp = yield* tmpdirScoped()
+      const directory = abs(path.join(tmp.path, "MergedProject"))
+      yield* Effect.promise(() => fs.mkdir(directory))
+      const [left, right] = [abs(directory.toLowerCase()), abs(directory.toUpperCase())]
+      const ids = [left, right].map((spelling) => Project.ID.make(Hash.fast(`directory:${spelling}`)))
+      const { db } = yield* Database.Service
+      yield* db.insert(ProjectTable).values([left, right].map((worktree, index) => ({
+        id: ids[index]!,
+        worktree,
+        sandboxes: [],
+        commands: { start: String(index) },
+      }))).run()
+      for (const id of ids) yield* db.insert(PermissionTable).values(["shared", id].map((resource) => ({
+        id: PermissionSaved.ID.create(),
+        project_id: id,
+        action: "read",
+        resource,
+      }))).run()
+      const checkout = abs(path.join(directory, "checkout"))
+      yield* db.insert(WorktreeTable).values({ project_id: ids[1]!, directory: checkout }).run()
+      const sessionID = Session.ID.create()
+      yield* db.insert(SessionTable).values({
+        id: sessionID,
+        project_id: ids[1]!,
+        slug: "merge-test",
+        directory,
+        version: "test",
+      }).run()
+      const projects = yield* Project.Service
+      const resolved = yield* projects.resolve(directory)
+      const old = ids.find((id) => id !== resolved.id)!
+      expect(yield* canonicalProjectID(db, old)).toBe(resolved.id)
+      expect(yield* projects.update({ projectID: old, name: "Renamed" })).toMatchObject({ id: resolved.id, name: "Renamed" })
+      expect((yield* projects.list()).find((item) => item.id === resolved.id)?.commands).toBeUndefined()
+      expect(yield* db.select().from(PermissionTable).all()).toMatchObject([{ project_id: resolved.id, resource: "shared" }])
+      expect(yield* db.select().from(WorktreeTable).all()).toMatchObject([{ project_id: resolved.id, directory: checkout }])
+      expect(yield* db.select().from(SessionTable).all()).toMatchObject([{ id: sessionID, project_id: resolved.id }])
+    }),
+  )
+  if (process.platform === "win32") it.live("preserves an existing directory project ID across path spellings", () =>
+    Effect.gen(function* () {
+      const tmp = yield* tmpdirScoped()
+      const directory = abs(path.join(tmp.path, "MixedCaseProject"))
+      yield* Effect.promise(() => fs.mkdir(directory))
+      const legacy = abs(directory.toUpperCase())
+      const id = Project.ID.make(Hash.fast(`directory:${legacy}`))
+      const { db } = yield* Database.Service
+      yield* db.insert(ProjectTable).values({ id, worktree: legacy, sandboxes: [] }).run()
+      const projects = yield* Project.Service
+      expect((yield* projects.resolve(directory)).id).toBe(id)
+      expect((yield* projects.resolve(abs(directory.toLowerCase()))).id).toBe(id)
+      expect((yield* projects.list()).filter((project) => project.id !== Project.ID.global).map((project) => project.id))
+        .toEqual([id])
+    }),
+  )
   it.live("creates distinct deterministic projects for exact markerless directories", () =>
     Effect.gen(function* () {
       const tmp = yield* tmpdirScoped()
@@ -354,7 +407,7 @@ describe("Project.resolve", () => {
     }),
   )
 
-  it.live("repository markers override markerless directory projects", () =>
+  it.live("adding Git metadata preserves the selected folder identity", () =>
     Effect.gen(function* () {
       const tmp = yield* tmpdirScoped()
       const nested = path.join(tmp.path, "packages", "app")
@@ -368,8 +421,8 @@ describe("Project.resolve", () => {
 
       expect(root.id).not.toBe(child.id)
       expect(repository.id).not.toBe(root.id)
-      expect(repository.id).not.toBe(child.id)
-      expect(repository.directory).toBe(yield* real(tmp.path))
+      expect(repository.id).toBe(child.id)
+      expect(repository.directory).toBe(yield* real(nested))
       expect(repository.vcs?.type).toBe("git")
     }),
   )
@@ -388,74 +441,6 @@ describe("Project.resolve", () => {
 
       yield* project.resolve(abs(tmp.path))
       yield* project.resolve(abs(tmp.path))
-      yield* Effect.yieldNow
-
-      expect(updates).toEqual([])
-    }),
-  )
-
-  it.live("publishes preserved project metadata when its canonical directory is renamed", () =>
-    Effect.gen(function* () {
-      const tmp = yield* tmpdirScoped()
-      const before = path.join(tmp.path, "before")
-      const after = path.join(tmp.path, "after")
-      yield* Effect.promise(() => fs.mkdir(before))
-      yield* Effect.promise(() => initRepo(before, { commit: true, remote: "git@github.com:owner/repo.git" }))
-      const project = yield* Project.Service
-      const bus = yield* Bus.Service
-      const initial = yield* project.resolve(abs(before))
-      yield* project.update({ projectID: initial.id, name: "Preserved name" })
-      const updates: Project.Info[] = []
-      yield* bus.subscribe(ProjectSchema.Event.Updated).pipe(
-        Stream.runForEach((event) => Effect.sync(() => updates.push(event.data))),
-        Effect.forkScoped({ startImmediately: true }),
-      )
-
-      yield* Effect.promise(() => fs.rename(before, after))
-      const renamed = yield* project.resolve(abs(after))
-      yield* Effect.yieldNow
-
-      expect(renamed.id).toBe(initial.id)
-      expect(renamed.canonical).toBe(yield* real(after))
-      expect(updates).toHaveLength(1)
-      expect(updates).toEqual((yield* project.list()).filter((item) => item.id === initial.id))
-      expect(updates[0]).toMatchObject({
-        id: initial.id,
-        canonical: yield* real(after),
-        name: "Preserved name",
-      })
-    }),
-  )
-
-  it.live("keeps the canonical project directory when opening another clone", () =>
-    Effect.gen(function* () {
-      const tmp = yield* tmpdirScoped()
-      const main = path.join(tmp.path, "repo")
-      const clone = path.join(tmp.path, "other-clone")
-      const linked = path.join(tmp.path, "linked")
-      yield* Effect.promise(async () => {
-        await fs.mkdir(main)
-        await initRepo(main, { commit: true, remote: "git@github.com:owner/repo.git" })
-        await $`git clone --no-hardlinks ${main} ${clone}`.quiet()
-        await $`git remote set-url origin https://github.com/owner/repo.git`.cwd(clone).quiet()
-        await $`git worktree add ${linked} -b linked`.cwd(main).quiet()
-      })
-      const project = yield* Project.Service
-      const bus = yield* Bus.Service
-      const initial = yield* project.resolve(abs(main))
-      const updates: Project.Info[] = []
-      yield* bus.subscribe(ProjectSchema.Event.Updated).pipe(
-        Stream.runForEach((event) => Effect.sync(() => updates.push(event.data))),
-        Effect.forkScoped({ startImmediately: true }),
-      )
-
-      for (const directory of [clone, linked, main, clone]) {
-        const resolved = yield* project.resolve(abs(directory))
-        expect(resolved.id).toBe(initial.id)
-        expect(resolved.directory).toBe(abs(directory))
-        expect(resolved.canonical).toBe(abs(directory === clone ? clone : main))
-        expect((yield* project.list()).find((item) => item.id === initial.id)?.canonical).toBe(abs(main))
-      }
       yield* Effect.yieldNow
 
       expect(updates).toEqual([])
@@ -494,77 +479,20 @@ describe("Project.resolve", () => {
     }),
   )
 
-  it.live("falls back to root commit when origin is missing and the cached id is corrupt", () =>
+  it.live("retains selected folder identity across origin, revision and legacy cache changes", () =>
     Effect.gen(function* () {
       const tmp = yield* tmpdirScoped()
-      yield* Effect.promise(() => initRepo(tmp.path, { commit: true }))
-      yield* Effect.promise(() => Bun.write(path.join(tmp.path, ".git", "opencode"), "\u0000".repeat(40)))
       const project = yield* Project.Service
-
-      const result = yield* project.resolve(abs(tmp.path))
-
-      expect(result.id).toBe(Project.ID.make(yield* Effect.promise(() => rootCommit(tmp.path))))
-      expect(result.directory).toBe(yield* real(tmp.path))
-      expect(result.canonical).toBe(result.directory)
-      expect(result.previous).toBeUndefined()
-      expect(result.vcs?.type).toBe("git")
-    }),
-  )
-
-  it.live("prefers normalized origin over root commit", () =>
-    Effect.gen(function* () {
-      const tmp = yield* tmpdirScoped()
-      yield* Effect.promise(() => initRepo(tmp.path, { commit: true, remote: "git@github.com:Acme/App.git" }))
-      const project = yield* Project.Service
-
-      const result = yield* project.resolve(abs(tmp.path))
-
-      expect(result.id).toBe(remoteID("github.com/Acme/App"))
-      expect(result.id).not.toBe(Project.ID.make(yield* Effect.promise(() => rootCommit(tmp.path))))
-      expect(result.directory).toBe(yield* real(tmp.path))
-      expect(result.vcs?.type).toBe("git")
-    }),
-  )
-
-  it.live("normalizes ssh and https remotes to the same id", () =>
-    Effect.gen(function* () {
-      const ssh = yield* tmpdirScoped()
-      const https = yield* tmpdirScoped()
-      yield* Effect.promise(() => initRepo(ssh.path, { commit: true, remote: "git@github.com:owner/repo.git" }))
-      yield* Effect.promise(() => initRepo(https.path, { commit: true, remote: "https://github.com/owner/repo.git" }))
-      const project = yield* Project.Service
-
-      const a = yield* project.resolve(abs(ssh.path))
-      const b = yield* project.resolve(abs(https.path))
-
-      expect(a.id).toBe(remoteID("github.com/owner/repo"))
-      expect(b.id).toBe(a.id)
-    }),
-  )
-
-  it.live("ignores file remotes and falls back to root commit", () =>
-    Effect.gen(function* () {
-      const tmp = yield* tmpdirScoped()
-      yield* Effect.promise(() => initRepo(tmp.path, { commit: true, remote: `file://${tmp.path}` }))
-      const project = yield* Project.Service
-
-      const result = yield* project.resolve(abs(tmp.path))
-
-      expect(result.id).toBe(Project.ID.make(yield* Effect.promise(() => rootCommit(tmp.path))))
-    }),
-  )
-
-  it.live("returns previous cached id from common dir", () =>
-    Effect.gen(function* () {
-      const tmp = yield* tmpdirScoped()
-      yield* Effect.promise(() => initRepo(tmp.path, { commit: true, remote: "git@github.com:owner/repo.git" }))
-      yield* Effect.promise(() => Bun.write(path.join(tmp.path, ".git", "opencode"), "old-id"))
-      const project = yield* Project.Service
-
-      const result = yield* project.resolve(abs(tmp.path))
-
-      expect(result.previous).toBe(Project.ID.make("old-id"))
-      expect(result.id).toBe(remoteID("github.com/owner/repo"))
+      yield* Effect.promise(() => initRepo(tmp.path, { commit: true, remote: "https://example.org/one.git" }))
+      const initial = yield* project.resolve(abs(tmp.path))
+      yield* Effect.promise(async () => {
+        await $`git remote set-url origin https://example.org/two.git`.cwd(tmp.path).quiet()
+        await $`git commit --allow-empty -m next`.cwd(tmp.path).quiet()
+        await Bun.write(path.join(tmp.path, ".git", "opencode"), "old-id")
+      })
+      const next = yield* project.resolve(abs(tmp.path))
+      expect(next.id).toBe(initial.id)
+      expect(next.previous).toBeUndefined()
     }),
   )
 
@@ -607,7 +535,7 @@ describe("Project.resolve", () => {
       const result = yield* project.resolve(abs(path.join(nested, "app")))
 
       expect(result.vcs?.type).toBe("hg")
-      expect(result.directory).toBe(yield* real(nested))
+      expect(result.directory).toBe(yield* real(path.join(nested, "app")))
     }),
   )
 
@@ -625,7 +553,7 @@ describe("Project.resolve", () => {
       const result = yield* project.resolve(abs(path.join(nested, "app")))
 
       expect(result.vcs?.type).toBe("git")
-      expect(result.directory).toBe(yield* real(nested))
+      expect(result.directory).toBe(yield* real(path.join(nested, "app")))
     }),
   )
 
@@ -644,130 +572,4 @@ describe("Project.resolve", () => {
     }),
   )
 
-  it.live("linked worktree returns opened worktree directory and previous from common dir", () =>
-    Effect.gen(function* () {
-      const tmp = yield* tmpdirScoped()
-      const worktree = `${tmp.path}-worktree`
-      yield* Effect.addFinalizer(() =>
-        Effect.promise(() => $`rm -rf ${worktree}`.quiet().nothrow()).pipe(Effect.ignore),
-      )
-      yield* Effect.promise(() => initRepo(tmp.path, { commit: true, remote: "git@github.com:owner/repo.git" }))
-      yield* Effect.promise(() => Bun.write(path.join(tmp.path, ".git", "opencode"), "old-id"))
-      yield* Effect.promise(() => $`git worktree add ${worktree} -b test-${Date.now()}`.cwd(tmp.path).quiet())
-      const project = yield* Project.Service
-      const db = (yield* Database.Service).db
-      const id = remoteID("github.com/owner/repo")
-      yield* db
-        .insert(ProjectTable)
-        .values({
-          id,
-          worktree: abs("/stale-worktree"),
-          vcs: "hg",
-          name: "Preserved name",
-          icon_color: "#123456",
-          commands: { start: "bun dev" },
-          sandboxes: [abs("/preserved-sandbox")],
-          time_created: 1,
-          time_updated: 1,
-          time_initialized: 2,
-        })
-        .run()
-
-      const result = yield* project.resolve(abs(worktree))
-
-      expect(result.directory).toBe(yield* real(worktree))
-      expect(result.canonical).toBe(yield* real(tmp.path))
-      expect(result.previous).toBe(Project.ID.make("old-id"))
-      expect(result.id).toBe(id)
-      expect(result.vcs?.type).toBe("git")
-      expect((yield* project.list()).find((item) => item.id === id)).toMatchObject({
-        canonical: yield* real(tmp.path),
-        vcs: "git",
-        name: "Preserved name",
-        icon: { color: "#123456" },
-        commands: { start: "bun dev" },
-        sandboxes: [abs("/preserved-sandbox")],
-        time: { created: 1 },
-      })
-    }),
-  )
-
-  const counted = (fail?: (args: readonly string[]) => boolean) => {
-    const counter = countingSpawner(fail)
-    return {
-      spawns: counter.spawns,
-      layer: AppNodeBuilder.build(LayerNode.group([Project.node, Database.node, Bus.node]), [counter.node]),
-    }
-  }
-
-  testEffect(Layer.empty).live("reuses git discovery until git metadata changes", () =>
-    Effect.gen(function* () {
-      const tmp = yield* tmpdirScoped()
-      const nested = path.join(tmp.path, "packages", "app")
-      yield* Effect.promise(async () => {
-        await initRepo(tmp.path, { commit: true })
-        await fs.mkdir(nested, { recursive: true })
-      })
-      const rootSha = Project.ID.make(yield* Effect.promise(() => rootCommit(tmp.path)))
-      const { layer, spawns } = counted()
-      yield* Effect.gen(function* () {
-        const project = yield* Project.Service
-        expect((yield* project.resolve(abs(nested))).id).toBe(rootSha)
-        expect(spawns()).toBeGreaterThan(0)
-
-        const before = spawns()
-        expect((yield* project.resolve(abs(nested))).id).toBe(rootSha)
-        expect((yield* project.resolve(abs(tmp.path))).id).toBe(rootSha)
-        expect(spawns()).toBe(before)
-
-        yield* Effect.promise(() => $`git remote add origin git@github.com:owner/repo.git`.cwd(tmp.path).quiet())
-        expect((yield* project.resolve(abs(nested))).id).toBe(remoteID("github.com/owner/repo"))
-        expect(spawns()).toBeGreaterThan(before)
-      }).pipe(Effect.provide(layer))
-    }),
-  )
-
-  testEffect(Layer.empty).live("does not cache a transient git failure", () =>
-    Effect.gen(function* () {
-      const tmp = yield* tmpdirScoped()
-      yield* Effect.promise(() => initRepo(tmp.path, { commit: true, remote: "git@github.com:owner/repo.git" }))
-      let failRemote = true
-      const { layer } = counted((args) => {
-        if (!failRemote || !args.includes("remote")) return false
-        failRemote = false
-        return true
-      })
-      yield* Effect.gen(function* () {
-        const project = yield* Project.Service
-        // Falls back like dev: the remote spawn failed, so identity comes from the root commit.
-        expect((yield* project.resolve(abs(tmp.path))).id).toBe(
-          Project.ID.make(yield* Effect.promise(() => rootCommit(tmp.path))),
-        )
-        expect((yield* project.resolve(abs(tmp.path))).id).toBe(remoteID("github.com/owner/repo"))
-      }).pipe(Effect.provide(layer))
-    }),
-  )
-
-  testEffect(Layer.empty).live("sees the first commit in a reftable repository", () =>
-    Effect.gen(function* () {
-      const tmp = yield* tmpdirScoped()
-      const supported = yield* Effect.promise(
-        async () => (await $`git init -q --ref-format=reftable ${tmp.path}`.nothrow().quiet()).exitCode === 0,
-      )
-      if (!supported) return
-      yield* Effect.gen(function* () {
-        const project = yield* Project.Service
-        const expected = yield* real(tmp.path)
-        expect((yield* project.resolve(abs(tmp.path))).id).toBe(Project.ID.make(Hash.fast(`directory:${expected}`)))
-        yield* Effect.promise(() =>
-          $`git -c user.name=Test -c user.email=test@opencode.test -c commit.gpgsign=false commit --allow-empty -qm root`
-            .cwd(tmp.path)
-            .quiet(),
-        )
-        expect((yield* project.resolve(abs(tmp.path))).id).toBe(
-          Project.ID.make(yield* Effect.promise(() => rootCommit(tmp.path))),
-        )
-      }).pipe(Effect.provide(counted().layer))
-    }),
-  )
 })

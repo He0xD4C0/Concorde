@@ -13,53 +13,37 @@ import { SettingsList } from "@/settings/list"
 import { ShellSetting } from "@/settings/general/general"
 import { createServerShellController } from "@/settings/general/controllers"
 import type { SettingsServer } from "./inventory"
-import { serverPagesConnection, unauthorizedHttpServer } from "./machine"
+import { unauthorizedHttpServer } from "./machine"
 import "@/settings/settings.css"
 
-/** The only server's connection and preferences. */
-export const SettingsServerGeneral: Component<{ entry: SettingsServer; onAddServer: () => void }> = (props) => {
+export const SettingsServerGeneral: Component<{ server: ServerConnection.Any; name: string }> = (props) => {
   const language = useLanguage()
 
   return (
     <>
-      <SettingsServersHeader title={language.t("settings.section.server")} onAddServer={props.onAddServer} />
-
-      <div class="settings-tab-body settings-tab-body--sectioned">
-        <section class="settings-section settings-server-connection" data-component="settings-server-connection">
-          <h3 class="settings-section-title">{language.t("settings.server.section.connection")}</h3>
-          <SettingsList>
-            <ServerConnectionRow entry={props.entry} />
-          </SettingsList>
-        </section>
-
-        <Show when={serverPagesConnection(props.entry.availability)} keyed>
-          {(server) => (
-            <section class="settings-section">
-              <h3 class="settings-section-title">{language.t("settings.tab.preferences")}</h3>
-              <SettingsList>
-                <ServerShell server={server} />
-              </SettingsList>
-            </section>
-          )}
-        </Show>
+      <div class="settings-tab-header">
+        <h2 class="settings-tab-title">{language.t("settings.host.general")}</h2>
+        <p class="text-11-regular text-v2-text-text-muted">
+          {language.t("settings.host.generalDescription", { host: props.name })}
+        </p>
+      </div>
+      <div class="settings-tab-body">
+        <SettingsList><ServerShell server={props.server} /></SettingsList>
       </div>
     </>
   )
 }
 
-/** Every server, each with its connection and terminal shell. */
 export const SettingsServerList: Component<{
   servers: readonly SettingsServer[]
-  /** The server whose shell row search results reveal. */
-  selected?: string
   onAddServer: () => void
-  onServerChange: (server: ServerConnection.Any) => void
+  onServerChange: (previous: string, server: ServerConnection.Any) => void
 }> = (props) => {
   const language = useLanguage()
 
   return (
     <>
-      <SettingsServersHeader title={language.t("settings.tab.servers")} onAddServer={props.onAddServer} />
+      <SettingsServersHeader title={language.t("settings.device.connections")} onAddServer={props.onAddServer} />
 
       <div class="settings-tab-body settings-tab-body--sectioned">
         <For each={props.servers}>
@@ -70,12 +54,7 @@ export const SettingsServerList: Component<{
               aria-label={entry.name}
             >
               <SettingsList>
-                <ServerConnectionRow
-                  entry={entry}
-                  onServerChange={props.onServerChange}
-                  shellMenu
-                  action={entry.key === props.selected ? undefined : `settings-shell:${entry.key}`}
-                />
+                <ServerConnectionRow entry={entry} onServerChange={props.onServerChange} />
               </SettingsList>
             </section>
           )}
@@ -105,10 +84,7 @@ function SettingsServersHeader(props: { title: string; onAddServer: () => void }
 
 function ServerConnectionRow(props: {
   entry: SettingsServer
-  onServerChange?: (server: ServerConnection.Any) => void
-  shellMenu?: boolean
-  /** Search reveals the row with the default action; the Servers page names the other servers' rows apart. */
-  action?: string
+  onServerChange: (previous: string, server: ServerConnection.Any) => void
 }) {
   const dialog = useDialog()
   const language = useLanguage()
@@ -116,7 +92,9 @@ function ServerConnectionRow(props: {
   const health = createMemo(() => controller.collection.health()[props.entry.key])
 
   const edit = (server: ServerConnection.Http) =>
-    void dialog.push(() => <DialogServer mode="edit" server={server} onSave={props.onServerChange} />)
+    void dialog.push(() => (
+      <DialogServer mode="edit" server={server} onSave={(next) => props.onServerChange(props.entry.key, next)} />
+    ))
 
   return (
     <Show
@@ -145,21 +123,7 @@ function ServerConnectionRow(props: {
                     </Button>
                   )}
                 </Show>
-                <Show
-                  when={props.shellMenu && serverPagesConnection(props.entry.availability)}
-                  keyed
-                  fallback={<ServerRowMenu server={server()} domain={controller} onEdit={edit} />}
-                >
-                  {(ready) => (
-                    <ServerRowMenu
-                      server={server()}
-                      domain={controller}
-                      onEdit={edit}
-                      shell={createServerShellController(() => ready)}
-                      action={props.action ?? "settings-shell"}
-                    />
-                  )}
-                </Show>
+                <ServerRowMenu server={server()} domain={controller} onEdit={edit} />
               </div>
             </div>
           )}

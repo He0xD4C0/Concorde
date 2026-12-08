@@ -26,6 +26,7 @@ import {
 import {
   IDLE_TURN_PHASE,
   isInterruptedError,
+  isProviderUpgradeRequired,
   sameTurnPhase,
   transitionTurnPhase,
   viewTurnPhase,
@@ -36,6 +37,7 @@ import {
 } from "./turn-phase-machine"
 
 export { TimelineRow, type PartGroup, type PartRef, type TimelineRowMap, type TurnPhase }
+export { isProviderUpgradeRequired }
 
 export type ReasoningMode = "hidden" | "compact" | "full"
 
@@ -771,8 +773,10 @@ function stepEvent(
 }
 
 function errorInfo(message: Parameters<typeof usageLimit>[0]): TurnErrorInfo {
+  const text = unwrapErrorMessage(message.error?.message ?? "")
+  if (isProviderUpgradeRequired(message.error)) return { text, kind: "upgrade-required" }
   return {
-    text: unwrapErrorMessage(message.error?.message ?? ""),
+    text,
     ...usageLimit(message),
     ...budgetLimit(message),
   }

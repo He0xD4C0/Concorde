@@ -16,7 +16,7 @@ type StartTarget =
   | { type: "reconnect" | "add"; connection: ServerConnection.Any; project?: undefined }
   | { type: "new"; connection: ServerConnection.Any; project: Project }
 
-export function useProjectStart() {
+export function useProjectStart(source: "home" | "titlebar" = "titlebar") {
   const layout = useLayout()
 
   const global = useGlobal()
@@ -35,9 +35,9 @@ export function useProjectStart() {
 
   const target = (): StartTarget => {
     if (!tabs.restoreReady() || !layout.ready()) return { type: "loading" }
-    const tab = settings.active() ? tabs.restoreTab(settings.route()) : undefined
+    const tab = source === "titlebar" && settings.active() ? tabs.restoreTab(settings.route()) : undefined
 
-    const last = tabs.lastTarget() ?? layout.home.selection()
+    const last = (source === "titlebar" ? tabs.lastTarget() : undefined) ?? layout.home.selection()
 
     const server = tab?.server ?? last.server
 
@@ -70,6 +70,20 @@ export function useProjectStart() {
     return { type: ctx.sync.project.ready() ? "add" : "loading", connection }
   }
 
+  const addProject = (conn: ServerConnection.Any, draftID?: string) => {
+    const server = ServerConnection.key(conn)
+    picker({
+      server: conn,
+      title: language.t("session.new.project.add"),
+      async onSelect(result) {
+        const directory = Array.isArray(result) ? result[0] : result
+        if (!directory) return
+        const added = await global.serverCtx(server)?.projects.add(directory)
+        if (added && draftID) await tabs.newDraft({ server, directory: added.worktree, draftID })
+      },
+    })
+  }
+
   const start = (draftID: string) => {
     const next = target()
 
@@ -97,18 +111,10 @@ export function useProjectStart() {
       return true
     }
 
-    picker({
-      server: conn,
-      title: language.t("session.new.project.add"),
-      onSelect(result) {
-        const directory = Array.isArray(result) ? result[0] : result
-
-        if (directory) void global.serverCtx(server)?.projects.add(directory)
-      },
-    })
+    addProject(conn, draftID)
 
     return false
   }
 
-  return { target, start }
+  return { target, start, addProject }
 }

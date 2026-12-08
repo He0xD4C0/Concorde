@@ -1,3 +1,4 @@
+import { ConnectionAuthorization } from "../middleware/authorization"
 import { Location } from "@opencode/core/location"
 import { LocationServiceMap } from "@opencode/core/location-service-map"
 import { Mcp } from "@opencode/core/mcp/index"
@@ -84,7 +85,7 @@ export const McpHandler = HttpApiBuilder.group(Api, "server.mcp", (handlers) =>
               mcpClient: ctx.query.name,
               directory: location.directory,
               workspaceID: location.workspaceID,
-            }),
+            }, (yield* ConnectionAuthorization).valid),
           )
         }),
       )
@@ -96,16 +97,15 @@ export const McpHandler = HttpApiBuilder.group(Api, "server.mcp", (handlers) =>
 
           const name = ctx.query.name
           const ref = LocationServiceMap.canonical(requestRef(ctx.request))
-          if (
-            ctx.query.ticket &&
-            !(yield* tickets.consume({
-              ticket: ctx.query.ticket,
-              mcpClient: name,
-              directory: ref.directory,
-              workspaceID: ref.workspaceID,
-            }))
-          )
-            return HttpServerResponse.empty({ status: 403 })
+          const authorization = ctx.query.ticket
+            ? yield* tickets.redeem({
+                ticket: ctx.query.ticket,
+                mcpClient: name,
+                directory: ref.directory,
+                workspaceID: ref.workspaceID,
+              })
+            : yield* ConnectionAuthorization
+          if (!authorization || authorization.valid?.() === false) return HttpServerResponse.empty({ status: 403 })
 
           return yield* Effect.gen(function* () {
             const mcp = yield* Mcp.Service
@@ -142,6 +142,7 @@ export const McpHandler = HttpApiBuilder.group(Api, "server.mcp", (handlers) =>
               Effect.forkScoped,
             )
             yield* runPtySocket({
+              valid: authorization.valid,
               socket,
               outbox,
               // Frames should be text, but binary frames are accepted and decoded as UTF-8.

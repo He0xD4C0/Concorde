@@ -1,6 +1,9 @@
 import type {
   ServerInfoOutput,
   ServerPairOutput,
+  ServerGrantsOutput,
+  ServerRevokeInput,
+  ServerRevokeOutput,
   ServerConnectInput,
   ServerConnectOutput,
   LocationGetInput,
@@ -103,6 +106,8 @@ import type {
   ExperimentalSessionInstructionsEntryRemoveOutput,
   ExperimentalSessionLogInput,
   ExperimentalSessionLogOutput,
+  MessageToolOutputInput,
+  MessageToolOutputOutput,
   MessageListInput,
   MessageListOutput,
   ModelListInput,
@@ -525,7 +530,29 @@ export function make(options: ClientOptions) {
         ),
       pair: (requestOptions?: RequestOptions) =>
         request<ServerPairOutput>(
-          { method: "POST", path: `/api/pair`, successStatus: 200, declaredStatuses: [400, 401], empty: false },
+          { method: "POST", path: `/api/pair`, successStatus: 200, declaredStatuses: [400, 401, 403], empty: false },
+          requestOptions,
+        ),
+      grants: (requestOptions?: RequestOptions) =>
+        request<ServerGrantsOutput>(
+          {
+            method: "GET",
+            path: `/api/pair/clients`,
+            successStatus: 200,
+            declaredStatuses: [400, 401, 403],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      revoke: (input: ServerRevokeInput, requestOptions?: RequestOptions) =>
+        request<ServerRevokeOutput>(
+          {
+            method: "DELETE",
+            path: `/api/pair/clients/${encodeURIComponent(input.id)}`,
+            successStatus: 200,
+            declaredStatuses: [400, 401, 403],
+            empty: false,
+          },
           requestOptions,
         ),
       connect: (input: ServerConnectInput, requestOptions?: RequestOptions) =>
@@ -678,6 +705,7 @@ export function make(options: ClientOptions) {
               agent: input?.["agent"],
               model: input?.["model"],
               location: input?.["location"],
+              concorde: input?.["concorde"],
               metadata: input?.["metadata"],
               permissions: input?.["permissions"],
             },
@@ -763,12 +791,13 @@ export function make(options: ClientOptions) {
             path: `/api/session/${encodeURIComponent(input.sessionID)}`,
             body: {
               title: input["title"],
+              concorde: input["concorde"],
               metadata: input["metadata"],
               permissions: input["permissions"],
               archived: input["archived"],
             },
             successStatus: 204,
-            declaredStatuses: [400, 401, 404],
+            declaredStatuses: [400, 401, 404, 409],
             empty: true,
           },
           requestOptions,
@@ -2095,12 +2124,18 @@ export function make(options: ClientOptions) {
           ),
       },
       config: {
-        update: (input: ExperimentalConfigUpdateInput, requestOptions?: RequestOptions) =>
+        update: (input?: ExperimentalConfigUpdateInput, requestOptions?: RequestOptions) =>
           request<ExperimentalConfigUpdateOutput>(
             {
               method: "PATCH",
               path: `/api/experimental/config`,
-              body: { shell: input["shell"] },
+              body: {
+                compatibleProvider: input?.["compatibleProvider"],
+                shell: input?.["shell"],
+                websearch: input?.["websearch"],
+                mcpTool: input?.["mcpTool"],
+                mcpServer: input?.["mcpServer"],
+              },
               successStatus: 204,
               declaredStatuses: [400, 401, 404],
               empty: true,
@@ -2110,6 +2145,18 @@ export function make(options: ClientOptions) {
       },
     },
     message: {
+      toolOutput: (input: MessageToolOutputInput, requestOptions?: RequestOptions) =>
+        request<MessageToolOutputOutput>(
+          {
+            method: "GET",
+            path: `/api/session/${encodeURIComponent(input.sessionID)}/message/${encodeURIComponent(input.messageID)}/tool/${encodeURIComponent(input.callID)}/output`,
+            query: { offset: input["offset"] },
+            successStatus: 200,
+            declaredStatuses: [400, 401, 404],
+            empty: false,
+          },
+          requestOptions,
+        ),
       list: (input: MessageListInput, requestOptions?: RequestOptions) =>
         request<MessageListOutput>(
           {

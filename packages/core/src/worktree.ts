@@ -19,7 +19,7 @@ import { Worktree } from "@opencode/schema/worktree"
 import { WorktreeTable } from "./worktree/sql.js"
 import { canonical, DirectoryUnavailableError } from "./worktree/directory.js"
 import type { EffectDrizzleSqlite } from "./database/drizzle.js"
-import { ProjectTable } from "./project/sql.js"
+import { canonicalProjectID, ProjectTable } from "./project/sql.js"
 import { AppProcess } from "@opencode/util/process"
 import { ChildProcess } from "effect/process"
 import { EnvironmentHost } from "./environment/host.js"
@@ -115,6 +115,7 @@ const layer = Layer.effect(
     const host = yield* EnvironmentHost.Service
     const local = host.available
     const locations = yield* LocationServiceMap.Service
+    const projects = yield* Project.Service
     const unavailable = () => new Worktree.OperationError({ message: "Worktrees require a local environment" })
     const project = Effect.fnUntraced(function* (projectID: Project.ID) {
       const row = yield* db.select().from(ProjectTable).where(eq(ProjectTable.id, projectID)).get().pipe(Effect.orDie)
@@ -122,14 +123,20 @@ const layer = Layer.effect(
       return row
     })
 
-    const load = Effect.fnUntraced(function* (directory: AbsolutePath, current?: WorktreeStrategies.Interface) {
+    const load = Effect.fnUntraced(function* (
+      row: typeof ProjectTable.$inferSelect,
+      current?: WorktreeStrategies.Interface,
+    ) {
       if (!local) return yield* unavailable()
-      if (!(yield* fs.isDir(directory))) return yield* new DirectoryUnavailableError({ directory })
-      if (current?.directory === directory) return current.get()
+      if (!(yield* fs.isDir(row.worktree))) return yield* new DirectoryUnavailableError({ directory: row.worktree })
+      if (current?.directory === row.worktree) return current.get(row.id)
+      const main = row.vcs === "git" ? (yield* projects.resolve(row.worktree, { persist: false })).vcs?.git?.main : undefined
+      const directory = main && (yield* fs.isDir(main)) ? main : row.worktree
+      if (current?.directory === directory) return current.get(row.id)
       const { Plugin } = yield* Effect.promise(() => import("./plugin.js"))
       const context = yield* locations.contextEffect(Location.Ref.make({ directory }))
       yield* Context.get(context, Plugin.Service).awaitActivation
-      return Context.get(context, WorktreeStrategies.Service).get()
+      return Context.get(context, WorktreeStrategies.Service).get(row.id)
     })
 
     const changed = Effect.fnUntraced(function* (projectID: Project.ID, update: boolean) {
@@ -190,11 +197,14 @@ const layer = Layer.effect(
           ),
     }
 
-    const source = Effect.fnUntraced(function* (projectID: Project.ID, sourceDirectory: AbsolutePath) {
+    const source = Effect.fnUntraced(function* (row: typeof ProjectTable.$inferSelect, sourceDirectory: AbsolutePath) {
       const resolved = yield* canonical(fs, sourceDirectory)
-      if ((yield* ops.find(projectID, resolved)) === undefined)
-        return yield* new SourceDirectoryNotFoundError({ projectID, directory: resolved })
-      return resolved
+      if (yield* ops.find(row.id, resolved)) return resolved
+      if (resolved === row.worktree && row.vcs === "git") {
+        const checkout = (yield* projects.resolve(resolved, { persist: false })).vcs?.git?.checkout
+        if (checkout && (yield* ops.find(row.id, checkout))) return checkout
+      }
+      return yield* new SourceDirectoryNotFoundError({ projectID: row.id, directory: resolved })
     })
 
     const getStrategy = Effect.fnUntraced(function* (
@@ -207,11 +217,12 @@ const layer = Layer.effect(
     })
 
     const create = Effect.fn("Worktree.create")(function* (input: CreateInput, current?: WorktreeStrategies.Interface) {
+      input = { ...input, projectID: yield* canonicalProjectID(db, input.projectID) }
       const row = yield* project(input.projectID)
-      const settings = yield* load(row.worktree, current)
+      const settings = yield* load(row, current)
       const selected = yield* getStrategy(settings.selected, settings.strategies)
       const directory = input.directory ?? settings.directory
-      const sourceDirectory = yield* source(input.projectID, input.from ?? row.worktree)
+      const sourceDirectory = yield* source(row, input.from ?? row.worktree)
       yield* fs.makeDirectory(directory, { recursive: true }).pipe(Effect.orDie)
       const name = input.name ?? Slug.create()
       let suffix = 1
@@ -260,12 +271,13 @@ const layer = Layer.effect(
     }, Effect.scoped)
 
     const remove = Effect.fn("Worktree.remove")(function* (input: RemoveInput, current?: WorktreeStrategies.Interface) {
+      input = { ...input, projectID: yield* canonicalProjectID(db, input.projectID) }
       const row = yield* project(input.projectID)
       if (!local) return yield* unavailable()
       const worktreeDirectory = yield* canonical(fs, input.directory)
       const stored = yield* ops.find(input.projectID, worktreeDirectory)
       if (!stored?.strategy) return yield* new InvalidDirectoryError({ directory: worktreeDirectory })
-      const settings = yield* load(row.worktree, current)
+      const settings = yield* load(row, current)
       const strategy = yield* getStrategy(stored.strategy, settings.strategies)
       yield* strategy
         .remove({
@@ -273,15 +285,32 @@ const layer = Layer.effect(
           force: input.force,
         })
         .pipe(Effect.mapError((error) => operationError(strategy.id, "remove", error)))
-      yield* changed(input.projectID, yield* ops.remove(input.projectID, worktreeDirectory))
+      if (yield* fs.exists(worktreeDirectory).pipe(Effect.orElseSucceed(() => true))) {
+        yield* changed(input.projectID, yield* ops.remove(input.projectID, worktreeDirectory))
+        return
+      }
+      // The worktree can also be open as a project of its own.
+      const removed = yield* db
+        .delete(WorktreeTable)
+        .where(eq(WorktreeTable.directory, worktreeDirectory))
+        .returning({ projectID: WorktreeTable.project_id })
+        .all()
+        .pipe(Effect.orDie)
+      const refs = yield* locations.keys
+      for (const ref of refs) {
+        if (ref.workspaceID === undefined && FSUtil.contains(worktreeDirectory, ref.directory))
+          yield* locations.invalidate(ref)
+      }
+      for (const { projectID } of removed) yield* bus.publish(Event.Updated, { projectID })
     }, Effect.scoped)
 
     const refresh = Effect.fn("Worktree.refresh")(function* (
       input: { projectID: Project.ID },
       current?: WorktreeStrategies.Interface,
     ) {
+      input = { ...input, projectID: yield* canonicalProjectID(db, input.projectID) }
       const row = yield* project(input.projectID)
-      const settings = yield* load(row.worktree, current)
+      const settings = yield* load(row, current)
       const stored = yield* ops.list(input.projectID)
       const checked = yield* Effect.forEach(
         stored,
@@ -334,8 +363,16 @@ const layer = Layer.effect(
 
     return Service.of({
       list: Effect.fn("Worktree.list")(function* (input) {
+        input = { ...input, projectID: yield* canonicalProjectID(db, input.projectID) }
         yield* project(input.projectID)
-        return yield* ops.list(input.projectID)
+        const entries = yield* ops.list(input.projectID)
+        if (!local) return entries
+        // A checkout can disappear outside this process, leaving a saved row behind.
+        return yield* Effect.filter(
+          entries,
+          ({ directory }) => fs.exists(directory).pipe(Effect.orElseSucceed(() => true)),
+          { concurrency: "unbounded" },
+        )
       }),
       create,
       remove,
@@ -347,7 +384,7 @@ const layer = Layer.effect(
 export const node: LayerNode.Provider<Service, never, typeof Node.tags.values.global> = Node.makeGlobalNode({
   service: Service,
   layer,
-  deps: [FSUtil.node, Bus.node, Database.node, AppProcess.node, EnvironmentHost.node, LocationServiceMap.node],
+  deps: [FSUtil.node, Bus.node, Database.node, AppProcess.node, EnvironmentHost.node, LocationServiceMap.node, Project.node],
 })
 
 function operationError(strategy: StrategyID, operation: string, error: unknown) {

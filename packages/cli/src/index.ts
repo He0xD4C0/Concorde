@@ -32,6 +32,7 @@ const noProxy = [
 process.env.NO_PROXY = noProxy
 process.env.no_proxy = noProxy
 
+process.env.OPENCODE_DISABLE_AUTOUPDATE = "1"
 ensurePluginRuntime()
 
 if (process.env.OPENCODE_SSH_ASKPASS_PORT) {
@@ -50,8 +51,6 @@ const loggedArgs = args.map((arg, index) => (index < kept ? arg : "<redacted>"))
 
 const Handlers = Runtime.handlers(Commands, {
   $: () => import("./commands/handlers/default"),
-  upgrade: () => import("./commands/handlers/upgrade"),
-  uninstall: () => import("./commands/handlers/uninstall"),
   acp: () => import("./commands/handlers/acp"),
   api: () => import("./commands/handlers/api"),
   auth: {

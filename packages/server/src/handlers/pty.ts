@@ -1,8 +1,10 @@
+import { ConnectionAuthorization } from "../middleware/authorization"
 import { Pty } from "@opencode/core/pty"
 import { PtyProtocol } from "@opencode/core/pty/protocol"
 import { PtyTicket } from "@opencode/core/pty/ticket"
 import { Location } from "@opencode/core/location"
 import { LocationServiceMap } from "@opencode/core/location-service-map"
+import { Plugin } from "@opencode/core/plugin"
 import { Effect, Queue } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder, HttpApiSchema } from "effect/http-api"
@@ -37,6 +39,7 @@ export const PtyHandler = HttpApiBuilder.group(Api, "server.pty", (handlers) =>
       .handle(
         "pty.create",
         Effect.fn(function* (ctx) {
+          if (!ctx.payload.command) yield* Plugin.awaitActivation
           const pty = yield* Pty.Service
           const location = yield* Location.Service
           return yield* response(
@@ -100,7 +103,7 @@ export const PtyHandler = HttpApiBuilder.group(Api, "server.pty", (handlers) =>
               ptyID: ctx.params.ptyID,
               directory: location.directory,
               workspaceID: location.workspaceID,
-            }),
+            }, (yield* ConnectionAuthorization).valid),
           )
         }),
       )
@@ -113,16 +116,15 @@ export const PtyHandler = HttpApiBuilder.group(Api, "server.pty", (handlers) =>
           const ref = LocationServiceMap.canonical(requestRef(ctx.request))
           const url = new URL(ctx.request.url, "http://localhost")
           const ticket = url.searchParams.get(PTY_CONNECT_TICKET_QUERY)
-          if (
-            ticket &&
-            !(yield* tickets.consume({
-              ticket,
-              ptyID: ctx.params.ptyID,
-              directory: ref.directory,
-              workspaceID: ref.workspaceID,
-            }))
-          )
-            return HttpServerResponse.empty({ status: 403 })
+          const authorization = ticket
+            ? yield* tickets.redeem({
+                ticket,
+                ptyID: ctx.params.ptyID,
+                directory: ref.directory,
+                workspaceID: ref.workspaceID,
+              })
+            : yield* ConnectionAuthorization
+          if (!authorization || authorization.valid?.() === false) return HttpServerResponse.empty({ status: 403 })
 
           return yield* Effect.gen(function* () {
             const pty = yield* Pty.Service
@@ -167,6 +169,7 @@ export const PtyHandler = HttpApiBuilder.group(Api, "server.pty", (handlers) =>
             }
 
             yield* runPtySocket({
+              valid: authorization.valid,
               socket,
               outbox,
               onMessage: (message) =>

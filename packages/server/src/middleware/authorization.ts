@@ -8,9 +8,9 @@ import { MCP_CLIENT_PATH } from "@opencode/protocol/groups/mcp"
 import { BROWSER_TUNNEL_PATH, hasBrowserTunnelUpgrade } from "@opencode/protocol/groups/experimental/browser-tunnel"
 import { isWebSocketUpgrade, MACHINE_LINK_PATH } from "@opencode/protocol/groups/machine"
 import { PAIRING_CONNECT_PATH } from "@opencode/protocol/groups/server"
-import { Effect, Layer, Redacted } from "effect"
+import { Context, Effect, Layer, Redacted, Stream } from "effect"
 import { Base64 } from "effect/encoding"
-import { HttpEffect, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
+import { HttpBody, HttpEffect, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 
 const AUTH_TOKEN_QUERY = "auth_token"
 const WWW_AUTHENTICATE = 'Basic realm="Secure Area"'
@@ -58,10 +58,32 @@ export function unauthorizedResponse(request: HttpServerRequest.HttpServerReques
   )
 }
 
+type Principal = { readonly owner: true } | { readonly token: string }
+
+function requestPrincipal(request: HttpServerRequest.HttpServerRequest, config: ServerAuth.Info): Effect.Effect<Principal | undefined> {
+  const bearer = /^Bearer\s+(\S+)$/i.exec(request.headers.authorization ?? "")
+  if (bearer) return Effect.succeed(ServerAuth.verifySession(bearer[1], config) ? { token: bearer[1] } : undefined)
+  return credentialFromRequest(request).pipe(Effect.map(credential => {
+    if (ServerAuth.isOwner(credential, config)) return { owner: true } as const
+    const token = Redacted.value(credential.password)
+    if (credential.username === config.username && ServerAuth.verifySession(token, config)) return { token }
+    const cookie = request.cookies[ServerAuth.sessionCookieName(request.headers.host)]
+    if (cookie && authorizedSessionCookie(request, config)) return { token: cookie }
+    return undefined
+  }))
+}
+
 export function authorizedRequest(request: HttpServerRequest.HttpServerRequest, config: ServerAuth.Info) {
-  return credentialFromRequest(request).pipe(
-    Effect.map((credential) => ServerAuth.authorized(credential, config) || authorizedSessionCookie(request, config)),
-  )
+  return requestPrincipal(request, config).pipe(Effect.map(value => value !== undefined))
+}
+
+export const ConnectionAuthorization = Context.Reference<{ readonly valid?: () => boolean }>("ConnectionAuthorization", {
+  defaultValue: () => ({}),
+})
+
+export function ownerRequest(request: HttpServerRequest.HttpServerRequest, config: ServerAuth.Info) {
+  const basic = /^Basic\s+(.+)$/i.exec(request.headers.authorization ?? "")
+  return basic ? decodeCredential(basic[1]).pipe(Effect.map(value => ServerAuth.isOwner(value, config))) : Effect.succeed(false)
 }
 
 function authorizedSessionCookie(request: HttpServerRequest.HttpServerRequest, config: ServerAuth.Info) {
@@ -103,7 +125,26 @@ export const authorizationLayer = Layer.effect(
         // Browser stream tunnel upgrades authenticate with a short-lived, single-use attachment-bound ticket
         // in the x-opencode-browser-ticket header, consumed atomically by the handler.
         if (route.route.path === BROWSER_TUNNEL_PATH && hasBrowserTunnelUpgrade(request)) return yield* effect
-        if (yield* authorizedRequest(request, config)) return yield* effect
+        const principal = yield* requestPrincipal(request, config)
+        if (principal) {
+          if ("token" in principal) {
+            const token = principal.token
+            const valid = () => ServerAuth.verifySession(token, config)
+            yield* HttpEffect.appendPreResponseHandler((_request, response) => Effect.sync(() => {
+              const body = response.body
+              if (body._tag !== "Stream" || !body.contentType.toLowerCase().startsWith("text/event-stream")) return response
+              const guarded = body.stream.pipe(
+                Stream.takeWhile(valid),
+                Stream.interruptWhen(Effect.gen(function* () {
+                  while (valid()) yield* Effect.sleep("1 second")
+                })),
+              )
+              return HttpServerResponse.setBody(response, HttpBody.stream(guarded, body.contentType))
+            }))
+            return yield* effect.pipe(Effect.provideService(ConnectionAuthorization, { valid }))
+          }
+          return yield* effect
+        }
         if (challengeRequest(request))
           yield* HttpEffect.appendPreResponseHandler((_request, response) =>
             Effect.succeed(HttpServerResponse.setHeader(response, "www-authenticate", WWW_AUTHENTICATE)),

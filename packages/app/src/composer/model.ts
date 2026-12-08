@@ -55,6 +55,7 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
 
   const available = () =>
     server.conn.type !== "plugin" || !server.conn.managed || server.ctx.sdk.connection.status() === "connected"
+  const canSend = () => adapter.kind !== "active-session" || adapter.canSend?.() !== false
 
   const files = useFile()
   const links = usePluginHost().links
@@ -112,7 +113,7 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
     return text.trim().length === 0 && attachments().length === 0 && commentCount() === 0
   })
 
-  const stopping = createMemo(() => adapter.working() && blank())
+  const stopping = createMemo(() => adapter.working() && (blank() || !canSend()))
 
   const placeholder = () => {
     if (mode() === "shell") return language.t("prompt.placeholder.shell", { example: "git status" })
@@ -353,7 +354,7 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
   const submitView = createMemo(() => composerSubmitView(submission.state()))
 
   const commentSendable = () =>
-    available() && !adapter.controls().model.loading && submitView().canSubmit && !options?.queue?.undoing()
+    available() && canSend() && !adapter.controls().model.loading && submitView().canSubmit && !options?.queue?.undoing()
 
   const controller = createComposerEditor({
     store: prompt.store,
@@ -552,7 +553,7 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
         stopping,
         held: () => submitView().held,
         busy: () => submitView().busy,
-        canSubmit: () => submitView().canSubmit,
+        canSubmit: () => canSend() && submitView().canSubmit,
         working: adapter.working,
         queue: options?.queue,
         quote:
@@ -573,7 +574,7 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
               }
             : undefined,
         onSubmit: (submitOptions) => {
-          if (!available()) return
+          if (!available() || !canSend()) return
           const queue = options?.queue
 
           if (queue?.undoing()) return

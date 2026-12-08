@@ -5,6 +5,93 @@ import { mockPluginsActivating, type MockServerConfig } from "../utils/mock-serv
 
 test.use({ permissions: ["clipboard-read", "clipboard-write"] })
 
+test("shows free-provider errors in Simplified Chinese in chat and trajectory", async ({ page }) => {
+  const id = "ses_zh_provider_errors"
+  const upgrade = "UpgradeRequired: This free tier requires a newer client."
+  const quota = "Free usage limit reached."
+  const upgradeLabel = "模型提供商要求使用更新版本的客户端。请切换模型或连接其他提供商以继续。"
+  await openSession(page, {
+    name: "Provider errors",
+    sessions: [{ id }],
+    seed: { locale: "zh" },
+    pageMessages: pageMessagesFrom({
+      [id]: [
+        { id: "msg_upgrade_prompt", type: "user", text: "测试客户端版本提示", time: { created: T0 } },
+        {
+          id: "msg_upgrade_error",
+          type: "idle",
+          outcome: "failed",
+          time: { created: T0 + 1 },
+          error: {
+            type: "provider.invalid-request",
+            message: upgrade,
+            status: 426,
+            response: { body: JSON.stringify({ error: { type: "UpgradeRequired", message: upgrade } }) },
+          },
+        },
+        { id: "msg_quota_prompt", type: "user", text: "测试免费额度提示", time: { created: T0 + 2 } },
+        {
+          id: "msg_quota_error",
+          type: "idle",
+          outcome: "failed",
+          time: { created: T0 + 3 },
+          error: { type: "provider.free-limit", message: quota, status: 429 },
+        },
+      ],
+    }),
+  })
+
+  await expect(page.getByText(upgradeLabel, { exact: true })).toBeVisible()
+  await expect(page.getByText("你已用完今天的免费消息。", { exact: true })).toBeVisible()
+  await expect(page.getByText(upgrade, { exact: true })).toHaveCount(0)
+  await expect(page.getByText(quota, { exact: true })).toHaveCount(0)
+
+  await page.getByRole("button", { name: "执行轨迹", exact: true }).click()
+  const trace = page.getByRole("region", { name: "执行轨迹", exact: true })
+  await expect(trace.getByText(upgradeLabel, { exact: true })).toBeInViewport()
+  await expect(trace.getByText("已达到免费额度上限", { exact: true })).toBeInViewport()
+})
+
+test("keeps the current session settings and sends the draft after a rejected change", async ({ page }) => {
+  const sessionID = "ses_composer_keep_settings"
+  const prompts: { sessionID: string; text: unknown }[] = []
+  const updates: unknown[] = []
+  const message = "Wait for this session to finish before changing settings."
+  const view = await openSession(page, {
+    name: "KeepSessionSettings",
+    sessions: [{ id: sessionID, concorde: { access: "full" } }],
+    onPrompt: ({ sessionID, body }) => void prompts.push({ sessionID, text: body.text }),
+    onSessionUpdate: (input) => {
+      updates.push(input)
+      return { status: 409, body: { _tag: "SessionBusyError", sessionID: input.sessionID, message } }
+    },
+  })
+
+  const access = page.getByRole("button", { name: "Access mode", exact: true })
+  const keep = page.getByRole("button", { name: "Keep current settings", exact: true })
+  const retry = page.getByRole("button", { name: "Retry", exact: true })
+  const error = page.getByText(message, { exact: true })
+  const draft = "Continue with the current settings."
+  await expect(access).toHaveText("Full access")
+  await view.editor.fill(draft)
+  await access.click()
+  await page.getByRole("menuitemradio", { name: "Workspace", exact: true }).click()
+  await expect(error).toBeVisible()
+  await expect(retry).toBeVisible()
+  await expect(page.locator('[data-action="composer-submit"]')).toBeDisabled()
+
+  await expect(keep).toBeVisible()
+  await keep.press("Space")
+  await expect(error).toBeHidden()
+  await expect(retry).toBeHidden()
+  await expect(access).toHaveText("Full access")
+  await expect(view.editor).toHaveText(draft)
+  await expect(view.editor).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect.poll(() => prompts).toEqual([{ sessionID, text: draft }])
+  expect(updates).toEqual([{ sessionID, body: { concorde: { access: "workspace" } } }])
+})
+
 test("the composer shows its caret, never a focus ring, however focus arrives", async ({ page }) => {
   const view = await openSession(page, { name: "ComposerKeyboardFocus" })
 

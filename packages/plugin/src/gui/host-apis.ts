@@ -1135,6 +1135,18 @@ export interface System {
     readonly content: string
   }): Promise<boolean>
   /**
+   * Saves a file: a save dialog on desktop, a download on the web.
+   *
+   * @param file - The suggested name and the content.
+   * @returns The chosen filename on desktop, or null if the dialog was cancelled. On the web, the suggested filename.
+   */
+  saveNamed?(file: {
+    /** The suggested file name. */
+    readonly name: string
+    /** The file's content. */
+    readonly content: string
+  }): Promise<string | null>
+  /**
    * Opens an HTTP, HTTPS or mail URL in the system application. Files and other schemes are not launched. For links
    * inside the app, use `Links.open`.
    *

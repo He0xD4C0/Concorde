@@ -5,6 +5,7 @@ import path from "path"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
 import { Global } from "@opencode/util/global"
 import { Worktree } from "@opencode/schema/worktree"
+import type { Project } from "@opencode/schema/project"
 import { AbsolutePath } from "../schema.js"
 import { Git } from "../git.js"
 import { Location } from "../location.js"
@@ -30,7 +31,7 @@ export interface Editor {
 
 export interface Interface extends State.Transformable<Editor> {
   readonly directory: AbsolutePath
-  readonly get: () => {
+  readonly get: (projectID?: Project.ID) => {
     readonly directory: AbsolutePath
     readonly strategies: ReadonlyMap<Worktree.StrategyID, Strategy>
     readonly selected: Worktree.StrategyID
@@ -48,7 +49,7 @@ const layer = Layer.effect(
     const state = State.create({
       name: "worktree",
       initial: () => ({
-        directory: AbsolutePath.make(path.join(global.data, "worktree", location.project.id.slice(0, 6))),
+        directory: undefined as AbsolutePath | undefined,
         strategies: new Map<Worktree.StrategyID, Strategy>([[git.id, git]]),
         selected: git.id,
       }),
@@ -63,7 +64,17 @@ const layer = Layer.effect(
         },
       }),
     })
-    return Service.of({ ...state, directory: location.directory })
+    return Service.of({
+      ...state,
+      directory: location.directory,
+      get: (projectID = location.project.id) => {
+        const settings = state.get()
+        return {
+          ...settings,
+          directory: settings.directory ?? AbsolutePath.make(path.join(global.data, "worktree", projectID.slice(0, 6))),
+        }
+      },
+    })
   }),
 )
 

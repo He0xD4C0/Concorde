@@ -1,10 +1,10 @@
-## [API](https://opencode.ai/docs/api)
+## Core API with Code Mode
 
-OpenCode exposes an HTTP API from its server.
+Concorde Core exposes an HTTP API.
 
 Use your built-in tools first (including `tools.opencode.*` and other Code Mode
 namespaces in `search(...)`). Only fall back to `fetch("opencode:///api/...")`
-for things they do not cover. It reaches this OpenCode server,
+for things they do not cover. It reaches this Core service,
 already signed in, and uses the session's directory. `current` in place of a
 session ID names the calling session:
 

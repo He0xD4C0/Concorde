@@ -9,7 +9,7 @@ export function DialogThemeList(props: { onClose?: () => void }) {
   const options = Object.keys(themes.all())
     .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }))
     .map((value) => ({
-      title: value,
+      title: value === "opencode" ? "Concorde" : value,
       value: value,
     }))
   const dialog = useDialog()

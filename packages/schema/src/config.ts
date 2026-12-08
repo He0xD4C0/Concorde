@@ -57,7 +57,7 @@ export class Info extends Schema.Class<Info>("Config.Info")({
   }),
   automations: Schema.Boolean.pipe(optional).annotate({
     description:
-      "Run prompts, shell commands or Code Mode actions on a timer, on a cron schedule, or on push events from connected MCP servers. Defaults to true; set false to disable.",
+      "Deliver prompts on a timer, on a cron schedule, or on push events from connected MCP servers. Defaults to true; set false to disable.",
   }),
   permissions: Permission.Ruleset.pipe(optional).annotate({
     description: "Ordered tool permission rules applied to agent tool use",
@@ -121,12 +121,17 @@ export class Info extends Schema.Class<Info>("Config.Info")({
 }) {}
 
 export const Patch = Schema.Struct({
-  shell: Schema.NullOr(Schema.String),
+  compatibleProvider: ConfigProvider.CompatibleEdit.pipe(optional),
+  shell: Schema.NullOr(Schema.String).pipe(optional),
+  websearch: ConfigWebSearch.Selection.pipe(optional),
+  mcpTool: Schema.Struct({ server: Schema.NonEmptyString, tool: Schema.NonEmptyString, grant: Schema.NullOr(ConfigMCP.ToolGrant) }).pipe(optional),
+  mcpServer: Schema.Struct({ name: Schema.NonEmptyString, config: ConfigMCP.Server }).pipe(optional),
 }).annotate({ identifier: "Config.Patch" })
 export interface Patch extends Schema.Schema.Type<typeof Patch> {}
 
 export class Document extends Schema.Class<Document>("Config.Document")({
   type: Schema.Literal("document"),
+  writable: Schema.Boolean.pipe(optional),
   path: AbsolutePath.pipe(optional),
   info: Info,
 }) {}

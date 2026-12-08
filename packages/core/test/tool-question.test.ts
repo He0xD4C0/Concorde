@@ -105,11 +105,9 @@ describe("QuestionTool", () => {
       yield* Effect.addFinalizer(() => Effect.sync(() => (deny = false)))
       const registry = yield* Tool.Service
 
-      expect(
-        (yield* toolDefinitions(registry, [{ action: "question", resource: "*", effect: "deny" }])).map(
-          (tool) => tool.name,
-        ),
-      ).toEqual(["execute"])
+      const policy = Permission.Policy.fromRules([{ action: "question", resource: "*", effect: "deny" }])
+      const primary = yield* registry.snapshot(policy, { role: "primary" })
+      expect(primary.definitions).toEqual([])
       expect(
         yield* executeTool(registry, {
           sessionID,
@@ -127,7 +125,7 @@ describe("QuestionTool", () => {
     }),
   )
 
-  it.effect("registers question and projects user answers without a permission assertion", () =>
+  it.effect("exposes question to the allowed primary session and projects user answers", () =>
     Effect.gen(function* () {
       assertions.length = 0
       captured = undefined
@@ -153,15 +151,18 @@ describe("QuestionTool", () => {
         },
       ]
 
-      expect((yield* toolDefinitions(registry)).map((definition) => definition.name)).toEqual(["question", "execute"])
+      const policy = Permission.Policy.fromRules([{ action: "question", resource: "*", effect: "allow" }])
+      const primary = yield* registry.snapshot(policy, { role: "primary" })
+      const executor = yield* registry.snapshot(policy, { role: "executor" })
+      expect(primary.definitions.map((definition) => definition.name)).toEqual(["question"])
+      expect(executor.definitions).toEqual([])
       expect(
-        yield* executeTool(registry, {
+        yield* primary.execute({
           sessionID,
           ...toolIdentity,
           call: { type: "tool-call", id: "call-question", name: "question", input: { questions } },
         }),
       ).toEqual({
-        status: "completed",
         output: { answers: [["Build"], ["Dev"], []] },
         content: [
           {

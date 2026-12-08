@@ -8,7 +8,11 @@ import { Shell } from "../shell.js"
 import { ShellResult } from "../shell/result.js"
 import { SessionCwd } from "./cwd.js"
 
-export const start = Effect.fn("SessionShell.start")(function* (input: { session: Session.Info; command: string }) {
+export const start = Effect.fn("SessionShell.start")(function* (input: {
+  session: Session.Info
+  command: string
+  workspaceRoot?: string
+}) {
   const instances = yield* Instance.Service
   const context = yield* Effect.gen(function* () {
     yield* Plugin.awaitActivation
@@ -21,6 +25,7 @@ export const start = Effect.fn("SessionShell.start")(function* (input: { session
     command: input.command,
     cwd: context.cwd?.absolute ?? input.session.location.directory,
     environment: context.cwd?.environment,
+    workspaceRoot: input.workspaceRoot,
     timeout: 0,
     metadata: { sessionID: input.session.id, background: true },
   })

@@ -298,14 +298,6 @@ const capabilities = (base: LanguageModel["capabilities"], compatibility: Compat
 
 const gzipProviders = new Set<string>([Provider.ID.opencode, "opencode-go"])
 
-const isOpencodeHost = (value: string | undefined) => {
-  if (!value || !URL.canParse(value)) return false
-  const url = new URL(value)
-  if (url.protocol !== "https:") return false
-  const host = url.hostname.toLowerCase()
-  return host === "opencode.ai" || host.endsWith(".opencode.ai")
-}
-
 const defaultEncoding = (
   resolved: RuntimeInfo,
   configured: Readonly<Record<string, unknown>>,
@@ -314,7 +306,7 @@ const defaultEncoding = (
   const explicit = Provider.encoding(configured)
   if (explicit !== undefined) return explicit
   if (["1", "true"].includes(globalThis.process?.env?.OPENCODE_DISABLE_GZIP?.toLowerCase() ?? "")) return undefined
-  return gzipProviders.has(resolved.canonical ?? resolved.providerID) && isOpencodeHost(baseURL)
+  return gzipProviders.has(resolved.canonical ?? resolved.providerID) && Provider.isOpencodeHost(baseURL)
     ? ("gzip" as const)
     : undefined
 }

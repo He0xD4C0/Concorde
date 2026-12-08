@@ -4,7 +4,9 @@ export * from "./session/schema.js"
 import { DateTime, Effect, Layer, Context, Option, Stream } from "effect"
 import { LLMClient } from "@opencode/ai/effect"
 import { ListAnchor, ListCursor, ListFilter } from "@opencode/schema/session"
-import { and, desc, eq } from "drizzle-orm"
+import { and, desc, eq, lt, lte, sql } from "drizzle-orm"
+import { Global } from "@opencode/util/global"
+import * as CommandTranscript from "./session/command-transcript.js"
 import { Project } from "./project.js"
 import { Model } from "@opencode/schema/model"
 import { Location } from "./location.js"
@@ -18,6 +20,8 @@ import { PluginHooks } from "./plugin/hooks.js"
 import { Database } from "./database/database.js"
 import { SessionProjector } from "./session/projector.js"
 import { SessionMessageTable } from "./session/sql.js"
+import { SessionHistory } from "./session/history.js"
+import * as SessionToolOutput from "./session/tool-output.js"
 import { SessionBlob } from "./session/blob.js"
 import { SessionSchema } from "./session/schema.js"
 import { RelativePath } from "./schema.js"
@@ -34,6 +38,7 @@ import {
   BusyError,
   CompactionConflictError,
   ForkEmptyError,
+  ForkExecutorError,
   InboxConflictError,
   InvalidListCursorError,
   MessageDecodeError,
@@ -95,6 +100,7 @@ type CreateBaseInput = {
   agent?: Agent.ID
   model?: Model.Ref
   metadata?: SessionSchema.Metadata
+  concorde?: SessionSchema.Concorde
   permissions?: Permission.Ruleset
   /** Experimental: a working directory for bare paths and commands; a child inherits its parent's when omitted. */
   cwd?: Environment.Place
@@ -141,7 +147,7 @@ export interface Interface {
   readonly create: (input: CreateInput) => Effect.Effect<SessionSchema.Info, NotFoundError>
   readonly fork: (
     input: ForkInput,
-  ) => Effect.Effect<SessionSchema.Info, NotFoundError | MessageNotFoundError | ForkEmptyError>
+  ) => Effect.Effect<SessionSchema.Info, NotFoundError | MessageNotFoundError | ForkEmptyError | ForkExecutorError>
   readonly get: (sessionID: SessionSchema.ID) => Effect.Effect<SessionSchema.Info, NotFoundError>
   readonly environment: (input: {
     readonly sessionID: SessionSchema.ID
@@ -201,7 +207,12 @@ export interface Interface {
     after?: number
     follow?: boolean
   }) => Stream.Stream<SessionEvent.DurableEvent | EventLog.Synced, NotFoundError>
-  readonly switchAgent: (input: { sessionID: SessionSchema.ID; agent: Agent.ID }) => Effect.Effect<void, NotFoundError>
+  /** Switching a child requires its owning parent ID. */
+  readonly switchAgent: (input: {
+    sessionID: SessionSchema.ID
+    agent: Agent.ID
+    parentID?: SessionSchema.ID
+  }) => Effect.Effect<void, NotFoundError>
   readonly switchModel: (input: { sessionID: SessionSchema.ID; model: Model.Ref }) => Effect.Effect<void, NotFoundError>
   readonly rename: (input: { sessionID: SessionSchema.ID; title: string }) => Effect.Effect<void, NotFoundError>
   readonly archive: (sessionID: SessionSchema.ID) => Effect.Effect<void, NotFoundError>
@@ -292,21 +303,23 @@ const layer = Layer.effect(
     const store = yield* SessionStore.Service
     const instances = yield* Instance.Service
     const moves = yield* SessionMove.Service
+    const global = yield* Global.Service
     const jobs = yield* Job.Service
     const environments = yield* SessionEnvironment.Service
     const locations = yield* LocationServiceMap.Service
-    const sessions = yield* Session.make()
+    const sessions = yield* Session.make(jobs.withAdmission)
     const mediaBlob = (session: SessionSchema.Info) => SessionBlob.enabledFor(instances, session)
     const isDurableSessionEvent = (item: Bus.LogItem): item is SessionEvent.DurableEvent =>
       Object.hasOwn(SessionEvent.Durable.cases, item.type)
 
     const result = Service.of({
-      create: Effect.fn("Session.create")(function* (input) {
+      create: Effect.fn("Session.create")(function* (input: CreateInput) {
         const sessionID = input.id ?? SessionSchema.ID.create()
         const recorded = yield* store.get(sessionID)
         if (recorded) return recorded
         const parent = input.parentID ? yield* store.get(input.parentID) : undefined
         if (input.parentID && parent === undefined) return yield* new NotFoundError({ sessionID: input.parentID })
+        if (parent?.parentID) return yield* new NotFoundError({ sessionID: parent.id })
         const location = parent?.location ?? (input.location && LocationServiceMap.canonical(input.location))
         if (location === undefined)
           return yield* Effect.die(new Error("Session.create requires either location or an existing parentID"))
@@ -327,8 +340,9 @@ const layer = Layer.effect(
               // Children inherit metadata and permissions the way they inherit
               // location, so host policies that read them treat the family uniformly.
               metadata: input.metadata ?? parent?.metadata,
-              permissions: input.permissions ?? parent?.permissions,
-              model: input.model,
+              concorde: parent ? parent.concorde : input.concorde,
+              permissions: parent ? parent.permissions : input.permissions,
+              model: parent ? parent.concorde?.workerModel ?? parent.model : input.model,
             },
             { location },
           )
@@ -355,11 +369,15 @@ const layer = Layer.effect(
         if (cwd) yield* SessionCwd.write(db, sessionID, cwd)
         // TODO: Restore recorded sessions onto replacement synchronized workspaces in a future API slice.
         return yield* result.get(sessionID).pipe(Effect.orDie)
-      }),
+      }, (effect, input) =>
+        // Keep the inherited settings read and the child projection on the same side of a configuration update.
+        input.parentID ? jobs.withAdmission(effect) : effect,
+      ),
       fork: Effect.fn("Session.fork")(function* (input) {
         const parent = yield* result.get(input.sessionID)
+        if (parent.parentID) return yield* new ForkExecutorError()
         const boundary = yield* db
-          .select({ id: SessionMessageTable.id })
+          .select({ id: SessionMessageTable.id, seq: SessionMessageTable.seq })
           .from(SessionMessageTable)
           .where(
             and(
@@ -378,6 +396,28 @@ const layer = Layer.effect(
           })
         if (!boundary) return yield* new ForkEmptyError({ sessionID: input.sessionID })
         const sessionID = SessionSchema.ID.create()
+        // Materialize old file-backed shell results before the fork projector copies output rows.
+        const archivedRows = yield* db
+          .select()
+          .from(SessionMessageTable)
+          .where(and(
+            eq(SessionMessageTable.session_id, parent.id),
+            eq(SessionMessageTable.type, "assistant"),
+            input.before ? lt(SessionMessageTable.seq, boundary.seq) : lte(SessionMessageTable.seq, boundary.seq),
+            sql`json_extract(${SessionMessageTable.data}, '$.time.completed') is not null`,
+          ))
+          .all().pipe(Effect.orDie)
+        for (const message of yield* SessionHistory.decodeMessageRowsWithRefs(db, archivedRows).pipe(Effect.orDie)) {
+          if (message.type !== "assistant") continue
+          for (const part of message.content) {
+            if (part.type !== "tool" || part.name !== "shell" || !("metadata" in part.state) || part.state.metadata?.truncated !== true) continue
+            const call = { sessionID: parent.id, messageID: message.id, callID: part.id }
+            const text = yield* Effect.tryPromise(() => CommandTranscript.text(global.data, {
+              sessionID: call.sessionID, assistantMessageID: call.messageID, callID: call.callID,
+            })).pipe(Effect.orDie)
+            if (text !== undefined) yield* SessionToolOutput.save(db, call, text)
+          }
+        }
         const inherited = yield* db
           .transaction(() =>
             Effect.all({
@@ -430,6 +470,7 @@ const layer = Layer.effect(
         yield* environments.clear(sessionID)
         yield* bus.publish(SessionEvent.Deleted, { sessionID })
         yield* bus.remove(sessionID)
+        yield* Effect.promise(() => CommandTranscript.remove(global.data, sessionID))
         yield* Effect.forEach(children, (child) => result.remove(child.id), { concurrency: 1, discard: true })
       }),
       list: Effect.fn("Session.list")(function* (input = {}) {
@@ -547,7 +588,8 @@ const layer = Layer.effect(
       move: moves.move,
       compact: (input) => sessions.forSession(input.sessionID).compact(input),
       wait: (sessionID) => sessions.forSession(sessionID).wait(),
-      active: execution.active,
+      active: Effect.map(Effect.all([execution.active, sessions.activeShells]), ([active, shells]) =>
+        new Set([...active, ...shells])),
       background: Effect.fn("Session.background")(function* (sessionID) {
         yield* result.get(sessionID)
         const backgrounded = yield* jobs.backgroundAll({ sessionID })
@@ -584,6 +626,7 @@ export const node: LayerNode.Provider<Service, never, typeof Node.tags.values.gl
   service: Service,
   layer,
   deps: [
+    Global.node,
     Job.node,
     SessionEnvironment.node,
     Database.node,

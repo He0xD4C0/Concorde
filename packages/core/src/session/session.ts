@@ -9,6 +9,7 @@ import { FSUtil } from "@opencode/util/fs-util"
 import { Bus } from "../bus.js"
 import { Database } from "../database/database.js"
 import { Instance } from "../instance/service.js"
+import type { Job } from "../job.js"
 import { ShellResult } from "../shell/result.js"
 import type { Skill } from "../skill.js"
 import {
@@ -37,16 +38,17 @@ type PromptRequest = SessionPrompt.Input & {
 }
 
 /**
- * Build once in the host Scope: `const sessions = yield* Session.make()`.
+ * Build once in the host Scope using the job admission lock.
  * Use `sessions.forSession(id)` for handles that share host services and reload current state.
  */
-export const make = Effect.fn("Session.make")(function* () {
+export const make = Effect.fn("Session.make")(function* (withAdmission: Job.Interface["withAdmission"]) {
   const bus = yield* Bus.Service
   const database = yield* Database.Service
   const store = yield* SessionStore.Service
   const instances = yield* Instance.Service
   const execution = yield* SessionExecution.Service
   const admission = yield* SessionInbox.Service
+  const runningShells = new Map<SessionSchema.ID, number>()
   const fs = yield* FSUtil.Service
   const scope = yield* Scope.Scope
 
@@ -99,9 +101,10 @@ export const make = Effect.fn("Session.make")(function* () {
   })
   const switchAgent = Effect.fn("Session.switchAgent")(function* (
     sessionID: SessionSchema.ID,
-    input: { agent: Agent.ID },
+    input: { agent: Agent.ID; parentID?: SessionSchema.ID },
   ) {
     const session = yield* get(sessionID)
+    if (session.parentID !== input.parentID) return
     // Without a stored agent the Session runs as its Location's default, which its last step records.
     const current =
       session.agent ?? (yield* store.lastAssistantAfter({ sessionID }).pipe(Effect.orElseSucceed(() => undefined)))?.agent
@@ -113,6 +116,7 @@ export const make = Effect.fn("Session.make")(function* () {
     input: { model: Model.Ref },
   ) {
     const session = yield* get(sessionID)
+    if (session.parentID) return
     if (
       session.model?.providerID === input.model.providerID &&
       session.model.id === input.model.id &&
@@ -201,10 +205,15 @@ export const make = Effect.fn("Session.make")(function* () {
     sessionID: SessionSchema.ID,
     input: { id?: SessionMessage.ID; command: string },
   ) {
-    const session = yield* get(sessionID)
     // The server owns completion recording even if the submitting client disconnects.
-    const running = yield* Effect.gen(function* () {
-      const started = yield* SessionShell.start({ session, command: input.command }).pipe(
+    const register = withAdmission(Effect.gen(function* () {
+      const session = yield* get(sessionID)
+      const owner = session.parentID ? yield* get(session.parentID) : session
+      runningShells.set(sessionID, (runningShells.get(sessionID) ?? 0) + 1)
+      return { session, workspaceRoot: owner.concorde?.access === "full" ? undefined : owner.location.directory }
+    }))
+    const running = yield* Effect.acquireUseRelease(register, ({ session, workspaceRoot }) => Effect.gen(function* () {
+      const started = yield* SessionShell.start({ session, command: input.command, workspaceRoot }).pipe(
         Effect.provideService(Instance.Service, instances),
         Effect.tapError((error) =>
           synthetic(sessionID, {
@@ -241,7 +250,11 @@ export const make = Effect.fn("Session.make")(function* () {
         Effect.catchTag("Session.NotFoundError", () => Effect.void),
         Effect.orDie,
       )
-    }).pipe(Effect.forkIn(scope, { startImmediately: true }))
+    }), () => Effect.sync(() => {
+      const count = runningShells.get(sessionID) ?? 0
+      if (count <= 1) runningShells.delete(sessionID)
+      else runningShells.set(sessionID, count - 1)
+    })).pipe(Effect.forkIn(scope, { startImmediately: true }))
     yield* Fiber.join(running)
   })
   const skill = Effect.fn("Session.skill")(function* (
@@ -409,7 +422,7 @@ export const make = Effect.fn("Session.make")(function* () {
       revert,
     }
   }
-  return { forSession }
+  return { forSession, activeShells: Effect.sync(() => [...runningShells.keys()]) }
 })
 
 export type Handle = ReturnType<Effect.Success<ReturnType<typeof make>>["forSession"]>

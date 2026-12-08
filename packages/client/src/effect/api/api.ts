@@ -61,6 +61,18 @@ export type ServerInfoOperation<E = never> = () => Effect.Effect<ServerInfoOutpu
 export type ServerPairOutput = { readonly code: string; readonly expires_in: number }
 export type ServerPairOperation<E = never> = () => Effect.Effect<ServerPairOutput, E>
 
+export type ServerGrantsOutput = ReadonlyArray<{
+  readonly id: string
+  readonly client: string
+  readonly issuedAt: number
+  readonly expiresAt: number
+}>
+export type ServerGrantsOperation<E = never> = () => Effect.Effect<ServerGrantsOutput, E>
+
+export type ServerRevokeInput = { readonly id: string }
+export type ServerRevokeOutput = boolean
+export type ServerRevokeOperation<E = never> = (input: ServerRevokeInput) => Effect.Effect<ServerRevokeOutput, E>
+
 export type ServerConnectInput = { readonly code: string }
 export type ServerConnectOutput = { readonly token: string }
 export type ServerConnectOperation<E = never> = (input: ServerConnectInput) => Effect.Effect<ServerConnectOutput, E>
@@ -68,6 +80,8 @@ export type ServerConnectOperation<E = never> = (input: ServerConnectInput) => E
 export interface ServerApi<E = never> {
   readonly info: ServerInfoOperation<E>
   readonly pair: ServerPairOperation<E>
+  readonly grants: ServerGrantsOperation<E>
+  readonly revoke: ServerRevokeOperation<E>
   readonly connect: ServerConnectOperation<E>
 }
 
@@ -158,6 +172,7 @@ export type SessionCreateInput = {
   readonly agent?: Agent.ID | undefined
   readonly model?: Model.Ref | undefined
   readonly location?: Location.PublicRef | undefined
+  readonly concorde?: Session.Concorde | undefined
   readonly metadata?: Session.Metadata | undefined
   readonly permissions?: Permission.Ruleset | undefined
 }
@@ -194,6 +209,7 @@ export type SessionSwitchModelOperation<E = never> = (
 export type SessionUpdateInput = {
   readonly sessionID: Session.ID
   readonly title?: string | undefined
+  readonly concorde?: Session.Concorde | undefined
   readonly metadata?: Session.Metadata | undefined
   readonly permissions?: Permission.Ruleset | undefined
   readonly archived?: boolean | undefined
@@ -639,6 +655,7 @@ export type ExperimentalSessionLogOutput =
             readonly title?: string | undefined
             readonly agent?: Agent.ID | undefined
             readonly model?: Model.Ref | undefined
+            readonly concorde?: Session.Concorde | undefined
             readonly metadata?: Session.Metadata | undefined
             readonly permissions?: Permission.Ruleset | undefined
             readonly version: string
@@ -711,6 +728,17 @@ export type ExperimentalSessionLogOutput =
             | { readonly directory: AbsolutePath; readonly workspaceID?: Workspace.ID | undefined }
             | undefined
           readonly data: { readonly sessionID: Session.ID; readonly metadata: Session.Metadata }
+        }
+      | {
+          readonly id: Event.ID
+          readonly created: number
+          readonly metadata?: { readonly [x: string]: unknown } | undefined
+          readonly type: "session.configuration.updated"
+          readonly durable: { readonly aggregateID: string; readonly seq: Event.Seq; readonly version: Event.Version }
+          readonly location?:
+            | { readonly directory: AbsolutePath; readonly workspaceID?: Workspace.ID | undefined }
+            | undefined
+          readonly data: { readonly sessionID: Session.ID; readonly concorde: Session.Concorde }
         }
       | {
           readonly id: Event.ID
@@ -1457,6 +1485,21 @@ export interface ExperimentalSessionApi<E = never> {
   readonly log: ExperimentalSessionLogOperation<E>
 }
 
+export type MessageToolOutputInput = {
+  readonly sessionID: Session.ID
+  readonly messageID: SessionMessage.ID
+  readonly callID: string
+  readonly offset?: number | undefined
+}
+export type MessageToolOutputOutput = {
+  readonly text: string
+  readonly total: number
+  readonly nextOffset: number | null
+}
+export type MessageToolOutputOperation<E = never> = (
+  input: MessageToolOutputInput,
+) => Effect.Effect<MessageToolOutputOutput, E>
+
 export type MessageListInput = {
   readonly sessionID: Session.ID
   readonly limit?: number | undefined
@@ -1483,6 +1526,7 @@ export type MessageListOutput = {
 export type MessageListOperation<E = never> = (input: MessageListInput) => Effect.Effect<MessageListOutput, E>
 
 export interface MessageApi<E = never> {
+  readonly toolOutput: MessageToolOutputOperation<E>
   readonly list: MessageListOperation<E>
 }
 
@@ -2111,6 +2155,7 @@ export type EventSubscribeInput = {
         | "session.moved"
         | "session.renamed"
         | "session.metadata.updated"
+        | "session.configuration.updated"
         | "session.permissions"
         | "session.viewed"
         | "session.archived"
@@ -2442,7 +2487,7 @@ export type ExperimentalAutomationCreateInput = {
   readonly directory?: string | undefined
   readonly name: string
   readonly trigger: Automation.Trigger
-  readonly action: Automation.ActionInput
+  readonly action: Automation.PromptActionInput
   readonly expires?: string | undefined
 }
 export type ExperimentalAutomationCreateOutput = Automation.Info
@@ -3068,10 +3113,41 @@ export interface ConfigApi<E = never> {
   readonly update: ExperimentalConfigUpdateOperation<E>
 }
 
-export type ExperimentalConfigUpdateInput = { readonly shell: string | null }
+export type ExperimentalConfigUpdateInput = {
+  readonly compatibleProvider?:
+    | {
+        readonly create: boolean
+        readonly id: string
+        readonly name: string
+        readonly protocol: "chat" | "responses" | "messages" | "gemini"
+        readonly baseURL: string
+        readonly models: readonly [string, ...Array<string>]
+      }
+    | undefined
+  readonly shell?: string | null | undefined
+  readonly websearch?:
+    | false
+    | { readonly url?: string | undefined; readonly provider: "random" | WebSearch.ID }
+    | undefined
+  readonly mcpTool?:
+    | {
+        readonly server: string
+        readonly tool: string
+        readonly grant:
+          | "primary-read"
+          | "primary-search"
+          | "executor-read"
+          | "executor-write"
+          | "executor-command"
+          | "both-read"
+          | null
+      }
+    | undefined
+  readonly mcpServer?: { readonly name: string; readonly config: Mcp.LocalConfig | Mcp.RemoteConfig } | undefined
+}
 export type ExperimentalConfigUpdateOutput = void
 export type ExperimentalConfigUpdateOperation<E = never> = (
-  input: ExperimentalConfigUpdateInput,
+  input?: ExperimentalConfigUpdateInput,
 ) => Effect.Effect<ExperimentalConfigUpdateOutput, E>
 
 export interface ExperimentalConfigApi<E = never> {

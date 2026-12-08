@@ -238,6 +238,17 @@ export function modelSettings(settings: Settings | undefined) {
   return settings && Struct.omit(settings, providerOnlyKeys)
 }
 
+export function isOpencodeHost(value: unknown) {
+  if (typeof value !== "string" || !URL.canParse(value)) return false
+  const url = new URL(value)
+  return url.protocol === "https:" && (url.hostname === "opencode.ai" || url.hostname.endsWith(".opencode.ai"))
+}
+
+export function isHostedConsole(settings: Settings | undefined) {
+  const endpoint = settings?.baseURL
+  return endpoint == null || isOpencodeHost(endpoint)
+}
+
 const decodeTimeout = Schema.decodeUnknownOption(HttpTimeout)
 
 /** Applied to `headerTimeout` when provider settings leave it unset or invalid. */

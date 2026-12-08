@@ -33,29 +33,30 @@ const editor = (page: Page) => page.locator('[data-component="composer-editor"]'
 
 const submit = (page: Page) => page.locator('[data-action="composer-submit"]')
 
-test("new-session project picker and provider tip show keyboard focus", async ({ page }) => {
+test("new-session project picker and composer controls show keyboard focus", async ({ page }) => {
   await openDraft(page, { name: "DraftFocus", provider: NO_PROVIDER })
 
   const projectPicker = newSessionLocation(page)
 
-  const tip = page.locator('[data-component="new-session-tip"]')
-
-  const connect = tip.getByRole("button", { name: /Connect to 75\+ providers/ })
-
-  const dismiss = tip.getByRole("button", { name: "Dismiss", exact: true })
+  const controls = page.locator('[data-slot="composer-controls"]:visible')
+  const model = controls.locator('[data-action="composer-model"]')
+  const access = controls.getByRole("button", { name: "Access mode", exact: true })
+  const worker = controls.getByRole("button", { name: "Worker model", exact: true })
 
   await newSessionWorktree(page).press("Shift+Tab")
   await expect(projectPicker).toBeFocused()
   await expect(projectPicker).toHaveCSS("outline-style", "solid")
   await expect(projectPicker).not.toHaveCSS("transition-property", /\b(all|outline)\b/)
 
-  await expect(connect).toBeVisible()
-  await dismiss.press("Shift+Tab")
-  await expect(connect).toBeFocused()
-  await expect(connect).toHaveCSS("outline-style", "solid")
+  await access.press("Shift+Tab")
+  await expect(model).toBeFocused()
+  await expect(model).toHaveCSS("outline-style", "solid")
   await page.keyboard.press("Tab")
-  await expect(dismiss).toBeFocused()
-  await expect(dismiss).toHaveCSS("outline-style", "solid")
+  await expect(access).toBeFocused()
+  await expect(access).toHaveCSS("outline-style", "solid")
+  await page.keyboard.press("Tab")
+  await expect(worker).toBeFocused()
+  await expect(worker).toHaveCSS("outline-style", "solid")
 })
 
 const tabLink = (page: Page, sessionID: string) =>
@@ -83,6 +84,89 @@ test.use({
 test("the new session screen does not show session details", async ({ page }) => {
   await openDraft(page, { name: "Summary" })
   await expect(page.getByRole("button", { name: "Session details", exact: true })).toHaveCount(0)
+})
+
+test("access and worker model stay in the composer when a draft becomes a session", async ({ page }) => {
+  const creates: unknown[] = []
+  const catalog = provider({ id: "primary", name: "Primary" }, { id: "worker", name: "Worker" })
+  const view = await openDraft(page, {
+    name: "ComposerAccess",
+    provider: catalog,
+    onSessionCreate: (body) => void creates.push(body.concorde),
+  })
+  const row = page.locator('[data-slot="composer-controls"]:visible')
+  const access = row.getByRole("button", { name: "Access mode", exact: true })
+  const worker = row.getByRole("button", { name: "Worker model", exact: true })
+  const model = row.locator('[data-action="composer-model"]')
+
+  await expect(model).toBeVisible()
+  await expect(access).toHaveText("Workspace")
+  await access.click()
+  await page.getByRole("menuitemradio", { name: "Full access" }).click()
+  await worker.click()
+  await page.getByRole("menuitemradio", { name: /\/ Worker$/ }).click()
+
+  await view.editor.fill("Keep the composer controls when this session starts.")
+  await submit(page).click()
+  await expect(page.locator('[data-component="new-session"]')).toHaveCount(0)
+  await expect(model).toBeVisible()
+  await expect(access).toHaveText("Full access")
+  await expect(worker).toHaveText(/\/ Worker$/)
+  await expect(page.getByText("Session settings", { exact: true })).toHaveCount(0)
+  expect(creates).toEqual([
+    { access: "full", workerModel: { providerID: catalog.default.providerID, id: "worker" } },
+  ])
+})
+
+test("keeps the default worker model and waits for access changes before sending", async ({ page }) => {
+  const creates: unknown[] = []
+  const prompts: string[] = []
+  const draft = await openDraft(page, {
+    name: "ComposerSave",
+    onSessionCreate: (body) => void creates.push(body.concorde),
+    onPrompt: ({ sessionID }) => void prompts.push(sessionID),
+  })
+  const worker = page.getByRole("button", { name: "Worker model", exact: true })
+  await expect(worker).toHaveText("Use the primary model")
+  await draft.editor.fill("Create with the default worker model.")
+  await submit(page).click()
+  await expect(page.locator('[data-component="new-session"]')).toHaveCount(0)
+  await expect(worker).toHaveText("Use the primary model")
+  await expect.poll(() => prompts.length).toBe(1)
+  expect(creates).toEqual([{ access: "workspace" }])
+
+  const sessionID = prompts[0]
+  const update = Promise.withResolvers<unknown>()
+  const release = Promise.withResolvers<void>()
+  await page.route(`**/api/session/${sessionID}`, async (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback()
+    update.resolve(route.request().postDataJSON())
+    await release.promise
+    return route.fallback()
+  })
+  try {
+    const access = page.getByRole("button", { name: "Access mode", exact: true })
+    const canSend = async () => (await submit(page).getAttribute("aria-label")) !== "Stop" && (await submit(page).isEnabled())
+    await editor(page).fill("Send after saving.")
+    await access.click()
+    await page.getByRole("menuitemradio", { name: "Full access" }).click()
+    expect(await update.promise).toMatchObject({ concorde: { access: "full" } })
+    await expect(page.getByText("Saving session settings…")).toBeVisible()
+    await expect.poll(canSend).toBe(false)
+    await editor(page).press("Enter")
+    await page.getByRole("button", { name: "Trajectory", exact: true }).click()
+    await page.getByRole("button", { name: "Chat", exact: true }).click()
+    await expect.poll(canSend).toBe(false)
+    await expect(editor(page)).toHaveText("Send after saving.")
+    expect(prompts).toEqual([sessionID])
+    release.resolve()
+    await expect(access).toHaveText("Full access")
+    await submit(page).click()
+    await expect.poll(() => prompts.length).toBe(2)
+    await expect(worker).toHaveText("Use the primary model")
+  } finally {
+    release.resolve()
+  }
 })
 
 test("the location shortcuts choose worktrees from every state and keep cycling", async ({ page }) => {
@@ -1536,7 +1620,7 @@ for (const row of [
     await expectBackground(send, "icon-button-contrast")
     await send.hover()
     await expectBackground(send, "icon-button-contrast")
-    await composer.locator('[data-action="composer-model"]').press("Tab")
+    await composer.getByRole("button", { name: "Worker model", exact: true }).press("Tab")
     await expect(send).toBeFocused()
     await expectBackground(send, "icon-button-contrast")
     const message = page.locator('[data-slot="user-message-text"]')

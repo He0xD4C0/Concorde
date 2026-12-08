@@ -31,6 +31,10 @@ test("expands and collapses a long completed shell without overlap", async ({ pa
     seedHistory: true,
   })
   const trigger = page.locator(`[data-timeline-part-id="${renderedPartID(shellID)}"] [data-slot="collapsible-trigger"]`)
+  await page
+    .locator(`[data-timeline-part-ids="${renderedPartID(shellID)}"]`)
+    .getByRole("button", { name: "Used 1 Shell", exact: true })
+    .click()
   await waitForVisualSettle(page, [
     `[data-timeline-part-id="${renderedPartID(shellID)}"]`,
     `[data-timeline-part-id="${renderedPartID(followingID)}"]`,
@@ -177,18 +181,21 @@ test("expands and collapses an edit diff without moving twice", async ({ page },
     seedHistory: true,
   })
 
-  const trigger = page
-    .locator(`[data-timeline-part-id="${renderedPartID(editID)}"] [data-slot="collapsible-trigger"]`)
-    .first()
+  const edit = '[data-component="apply-patch-tool"]'
+  const trigger = page.locator(edit).getByRole("button", { name: /edit\.ts/ })
+  await page
+    .locator(`[data-timeline-part-ids="${renderedPartID(editID)}"]`)
+    .getByRole("button", { name: "Used 1 Edit", exact: true })
+    .click()
 
   await waitForVisualSettle(page, [
-    `[data-timeline-part-id="${renderedPartID(editID)}"]`,
+    edit,
     `[data-timeline-part-id="${renderedPartID(followingID)}"]`,
   ])
 
   const regions = defineVisualRegions({
     edit: {
-      selector: `[data-timeline-part-id="${renderedPartID(editID)}"]`,
+      selector: edit,
       closest: '[data-timeline-row="AssistantPart"]',
     },
     following: {

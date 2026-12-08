@@ -22,6 +22,8 @@ export const Plugin = define({
       config,
       ctx.event,
       ctx.integration.reload().pipe(Effect.andThen(ctx.provider.reload())),
+      undefined,
+      { synchronize: true },
     )
     yield* ctx.integration.transform((integrations) => {
       for (const [id, provider] of configuredProviders(loaded.entries)) {

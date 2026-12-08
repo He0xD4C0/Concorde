@@ -30,6 +30,8 @@ const PHASES = { "worktree.create": "worktree", "mcp.prepare": "mcp", "session.c
 // Lives in the draft's tab memory, so an attempt outlives the draft screen that the pending tab replaces.
 export function createNewSessionStartStore() {
   const [state, setState] = createSignal(createNewSessionStartState())
+  const [access, setAccess] = createSignal<"workspace" | "full">("workspace")
+  const [workerModel, setWorkerModel] = createSignal<{ id: string; providerID: string }>()
   // Only one attempt is active at a time, and one that has settled runs no further effects.
   let runner: { attempt: number; run: (effect: NewSessionStartEffect) => Promise<void> } | undefined
 
@@ -53,6 +55,10 @@ export function createNewSessionStartStore() {
   onCleanup(() => dispatch({ type: "dispose" }))
 
   return {
+    access,
+    setAccess,
+    workerModel,
+    setWorkerModel,
     view: createMemo(() => viewNewSessionStart(state())),
     dispatch,
     // Opens the attempt's runner, which shows the pending tab, only when the machine accepts the start.
@@ -103,6 +109,10 @@ export function createNewSessionComposerAdapter(props: {
     working: () => false,
     submitted: props.submitted,
     start(selection, submission, message) {
+      const concorde = {
+        access: props.start.access(),
+        workerModel: props.start.workerModel(),
+      }
       const projectDirectory = props.root()
       const worktree = props.worktree()
       const directory = worktree === "main" ? projectDirectory : worktree
@@ -198,6 +208,7 @@ export function createNewSessionComposerAdapter(props: {
                 await data.session
                   .create({
                     id: effect.sessionID,
+                    concorde,
                     agent: selection.agent,
                     model: {
                       id: selection.model.modelID,

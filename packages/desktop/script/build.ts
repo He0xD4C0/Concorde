@@ -1,34 +1,51 @@
 #!/usr/bin/env bun
 import { $ } from "bun"
-import { exists } from "node:fs/promises"
 import path from "node:path"
-import { copyBuiltCliToResources, downloadCliToResources, getCurrentCli, resolveChannel } from "./utils"
+import { buildKey, fileInfo, runBuild, stagingPath, withBuild } from "../../../script/build-workspace"
+import { getCurrentCli } from "./utils"
 import { verifyBundles } from "./verify-bundles"
 
-// Prepares resources/ (icons, metainfo, the bundled CLI) for OPENCODE_CHANNEL and builds the app into out/.
-// The CLI comes from ../cli/dist when it holds the target; otherwise dev downloads the published dev CLI,
-// beta the beta CLI, and prod fails.
 const dir = path.resolve(import.meta.dir, "..")
-
-const cli = path.resolve(dir, "../cli/dist")
-
-const channel = resolveChannel()
-
-process.chdir(dir)
-
-await $`bun ./script/copy-icons.ts ${channel}`
-
-await $`bun ./script/copy-metainfo.ts ${channel}`
-
-const built = await exists(path.join(cli, getCurrentCli().package.replace("@opencode/", "")))
-
-if (channel === "prod" && !built)
-  throw new Error(`Production desktop builds bundle the CLI from ${cli}; build it first`)
-
-if (built) await copyBuiltCliToResources(cli)
-
-if (!built) await downloadCliToResources(channel === "beta" ? "beta" : undefined)
-
-await $`bunx electron-vite build`
-
-await verifyBundles(path.join(dir, "out"))
+if (process.argv[2] === "--preview") {
+  const args = process.argv.slice(3)
+  const env = { ...process.env }
+  if (!args.includes("--help") && !args.includes("-h")) {
+    const target = getCurrentCli()
+    const binary = path.join(
+      dir,
+      "../cli/dist",
+      target.package.replace("@opencode/", ""),
+      "bin",
+      target.os === "win32" ? "opencode.exe" : "opencode",
+    )
+    if (!(await fileInfo(binary))?.isFile()) throw new Error(`Build Core for ${target.target} before opening the preview`)
+    await $`bun run install-electron`.cwd(dir)
+    env.CONCORDE_DESKTOP_PREVIEW_CORE = binary
+  }
+  const preview = Bun.spawn(
+    [process.execPath, "x", "--no-install", "electron-vite", "preview", ...args],
+    {
+      cwd: dir,
+      env,
+      stdin: "inherit",
+      stdout: "inherit",
+      stderr: "inherit",
+    },
+  )
+  process.exitCode = await preview.exited
+} else {
+  const destination = process.env.CONCORDE_DESKTOP_BUILD_OUT
+    ? await stagingPath(process.env.CONCORDE_DESKTOP_BUILD_OUT)
+    : path.join(dir, "out")
+  await withBuild(buildKey("desktop-build", destination), [destination], async (stage, publish) => {
+    const source = path.join(stage, "out")
+    await runBuild(
+      stage,
+      "electron-vite",
+      [process.execPath, "x", "--no-install", "electron-vite", "build", "--outDir", source, "--logLevel", "warn"],
+      { cwd: dir },
+    )
+    await verifyBundles(source)
+    await publish([{ source, destination }])
+  })
+}

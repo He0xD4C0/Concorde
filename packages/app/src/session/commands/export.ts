@@ -82,7 +82,7 @@ export async function saveSessionExport(
   if (!platform.saveFile) {
     downloadSessionExport(filename, data)
 
-    return true
+    return filename
   }
 
   return platform.saveFile({ defaultPath: filename }, JSON.stringify(data, null, 2))

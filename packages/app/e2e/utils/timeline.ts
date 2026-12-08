@@ -571,9 +571,10 @@ export function renderedPartID(partID: string) {
 export function partDelta(partID: string, delta: string, messageID = assistantID) {
   const ref = scenario().partRefs.get(partID)
 
-  if (!ref || ref.type !== "text" || ref.ordinal === undefined) throw new Error(`Unknown text part: ${partID}`)
+  if (!ref || (ref.type !== "text" && ref.type !== "reasoning") || ref.ordinal === undefined)
+    throw new Error(`Unknown text or reasoning part: ${partID}`)
 
-  return makeEvent("session.text.delta", {
+  return makeEvent(ref.type === "reasoning" ? "session.reasoning.delta" : "session.text.delta", {
     sessionID,
     assistantMessageID: messageID,
     ordinal: ref.ordinal,

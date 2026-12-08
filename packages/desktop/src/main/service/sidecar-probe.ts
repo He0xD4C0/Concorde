@@ -3,6 +3,7 @@ import path from "node:path"
 import { app } from "electron"
 import type { Endpoint } from "@opencode/client/service"
 import { CHANNEL } from "../constants"
+import { readBundledCliSha256 } from "./cli-stage"
 
 // The main thread idles between showing the first window and evaluating the main bundle, waiting
 // for the renderer's asset requests. That slot is long enough to find out whether a compatible
@@ -16,7 +17,18 @@ export function startSidecarProbe() {
   const version = CHANNEL === "beta" ? undefined : bundledVersion()
 
   if (version === "") return
-  probe = import("@opencode/client/service").then(({ Service }) => Service.discover({ version })).catch(() => undefined)
+  probe = (async () => {
+    const requireDigest = process.platform === "win32" && CHANNEL === "prod"
+    const binarySha256 = requireDigest ? readBundledCliSha256(process.resourcesPath) : undefined
+    if (requireDigest && !binarySha256) return undefined
+    const { Service, fallback } = await import("@opencode/client/service")
+    return Service.discover({ file: desktopServiceFile(fallback()), version, binarySha256 })
+  })().catch(() => undefined)
+}
+
+export function desktopServiceFile(defaultFile: string) {
+  if (process.env.OPENCODE_DESKTOP_SERVER_CHANNEL === "local")
+    return path.join(path.dirname(defaultFile), "service-local.json")
 }
 
 /** The probe's result, once: a later connect must not adopt a service that may have exited since boot. */

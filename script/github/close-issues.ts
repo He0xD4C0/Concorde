@@ -101,8 +101,8 @@ async function main() {
   const dryRun = values["dry-run"]
   const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000)
   const teamMembers = new Set(
-    (await Bun.file(new URL("../../.github/TEAM_MEMBERS", import.meta.url)).text())
-      .split("\n")
+    (process.env.GITHUB_TEAM_MEMBERS ?? "")
+      .split(",")
       .map((line) => line.trim().toLowerCase())
       .filter(Boolean),
   )

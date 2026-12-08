@@ -84,10 +84,134 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "ForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorEncoded"
+                }
+              }
+            }
           }
         },
         "description": "Create a short-lived, single-use code for a /auth/connect/:code pairing link.",
         "summary": "Create pairing code"
+      }
+    },
+    "/api/pair/clients": {
+      "get": {
+        "tags": ["server"],
+        "operationId": "server.grants",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PairedClient"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List paired clients"
+      }
+    },
+    "/api/pair/clients/{id}": {
+      "delete": {
+        "tags": ["server"],
+        "operationId": "server.revoke",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Revoke a paired client"
       }
     },
     "/auth/connect/{code}": {
@@ -1139,6 +1263,16 @@
                     ],
                     "description": "Defaults to the server's working directory. Ignored when parentID is set."
                   },
+                  "concorde": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/Session.Concorde"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "metadata": {
                     "anyOf": [
                       {
@@ -1680,6 +1814,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "SessionBusyError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionBusyErrorEncoded"
+                }
+              }
+            }
           }
         },
         "description": "Update mutable session properties.",
@@ -1694,6 +1838,16 @@
                     "anyOf": [
                       {
                         "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "concorde": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/Session.Concorde"
                       },
                       {
                         "type": "null"
@@ -4835,6 +4989,96 @@
           },
           "required": true
         }
+      }
+    },
+    "/api/session/{sessionID}/message/{messageID}/tool/{callID}/output": {
+      "get": {
+        "tags": ["session"],
+        "operationId": "session.message.toolOutput",
+        "parameters": [
+          {
+            "name": "sessionID",
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/Session.ID"
+            },
+            "required": true
+          },
+          {
+            "name": "messageID",
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/Session.Message.ID"
+            },
+            "required": true
+          },
+          {
+            "name": "callID",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "required": false,
+            "description": "Byte offset returned as nextOffset by the previous page. Defaults to zero."
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "SessionToolOutputPage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionToolOutputPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "MessageNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageNotFoundErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Get archived text for this tool call. Follow nextOffset until it is null. The total is measured in UTF-8 bytes.",
+        "summary": "Read a page of full tool output"
       }
     },
     "/api/session/{sessionID}/message": {
@@ -10559,6 +10803,7 @@
                     "session.moved",
                     "session.renamed",
                     "session.metadata.updated",
+                    "session.configuration.updated",
                     "session.permissions",
                     "session.viewed",
                     "session.archived",
@@ -10672,6 +10917,7 @@
                           "session.moved",
                           "session.renamed",
                           "session.metadata.updated",
+                          "session.configuration.updated",
                           "session.permissions",
                           "session.viewed",
                           "session.archived",
@@ -12765,7 +13011,7 @@
             }
           }
         },
-        "description": "Create an automation that sends a prompt, runs a Code Mode program, or runs a shell command at a time, every interval, or on a cron. Creating an MCP event watch requires the automation_create tool in a local session; a session ID over HTTP is not a watch authorization. Experimental: may change without compatibility guarantees. Set automations to false in the directory's config to disable access.",
+        "description": "Schedule a prompt for a specific time, a repeating interval, or a cron schedule. To create an automation triggered by MCP events, call automation_create from a local session. Experimental: may change without compatibility guarantees. Set automations to false in the directory's config to disable access.",
         "summary": "Create automation",
         "requestBody": {
           "content": {
@@ -18088,37 +18334,6 @@
         "required": ["type", "command"],
         "additionalProperties": false
       },
-      "Automation.ActionInput": {
-        "anyOf": [
-          {
-            "$ref": "#/components/schemas/Automation.PromptActionInput"
-          },
-          {
-            "$ref": "#/components/schemas/Automation.CodeActionInput"
-          },
-          {
-            "$ref": "#/components/schemas/Automation.ShellActionInput"
-          }
-        ],
-        "description": "What it does: { type: \"prompt\", prompt, to? } sends a prompt; { type: \"code\", code, args? } runs Code Mode; { type: \"shell\", command } runs a fixed shell command."
-      },
-      "Automation.CodeActionInput": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "type": "string",
-            "enum": ["code"]
-          },
-          "code": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Code Mode JavaScript run on each trigger with no model (32 KB output cap). Call tools statically as tools.<ns>.<tool>(...) or tools[\"ns-name\"].tool(...); each is authorized once at creation to run unattended. A shell command still running at its timeout is stopped and the call throws; it never moves to the background. Receives input = { state, now, runs, args } (also globals): state starts null, now is epoch ms, runs counts earlier runs. Event triggers also receive input.event = { id, timestamp, data }; data follows the event type's payloadSchema. Return nothing, or { state?, done?, send? }. JSON state is kept for the next run; done: true stops. lastOutput shows the delivery target and any logs. Return at most one send per run. { send: { prompt } } steers the creating session; { send: { prompt, to: { subagent } } } starts a permitted child that does not report back. No session IDs. Omit send to stay quiet. A rejected send commits neither state nor done. Example code string: if (runs < 2) return; return { done: true, send: { prompt: \"Three checks elapsed. Review the build.\" } }"
-          },
-          "args": {}
-        },
-        "required": ["type", "code"],
-        "additionalProperties": false
-      },
       "Automation.CreatePayload": {
         "type": "object",
         "properties": {
@@ -18138,7 +18353,7 @@
             "$ref": "#/components/schemas/Automation.Trigger"
           },
           "action": {
-            "$ref": "#/components/schemas/Automation.ActionInput"
+            "$ref": "#/components/schemas/Automation.PromptActionInput"
           },
           "expires": {
             "type": "string"
@@ -18244,23 +18459,8 @@
           }
         },
         "required": ["type", "prompt"],
-        "additionalProperties": false
-      },
-      "Automation.ShellActionInput": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "type": "string",
-            "enum": ["shell"]
-          },
-          "command": {
-            "type": "string",
-            "minLength": 1,
-            "description": "The fixed shell command to run on each trigger without a model."
-          }
-        },
-        "required": ["type", "command"],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "Sends a prompt to the owning primary session or a direct executor."
       },
       "Automation.Status": {
         "type": "string",
@@ -18655,6 +18855,9 @@
           "type": {
             "type": "string",
             "enum": ["document"]
+          },
+          "writable": {
+            "type": "boolean"
           },
           "path": {
             "$ref": "#/components/schemas/AbsolutePath"
@@ -19572,6 +19775,46 @@
       "Config.Patch": {
         "type": "object",
         "properties": {
+          "compatibleProvider": {
+            "type": "object",
+            "properties": {
+              "create": {
+                "type": "boolean"
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "protocol": {
+                "type": "string",
+                "enum": ["chat", "responses", "messages", "gemini"]
+              },
+              "baseURL": {
+                "type": "string",
+                "minLength": 1
+              },
+              "models": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                ],
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "required": ["create", "id", "name", "protocol", "baseURL", "models"],
+            "additionalProperties": false
+          },
           "shell": {
             "anyOf": [
               {
@@ -19581,9 +19824,73 @@
                 "type": "null"
               }
             ]
+          },
+          "websearch": {
+            "anyOf": [
+              {
+                "type": "boolean",
+                "enum": [false]
+              },
+              {
+                "$ref": "#/components/schemas/ConfigWebSearch.InfoEncoded"
+              }
+            ]
+          },
+          "mcpTool": {
+            "type": "object",
+            "properties": {
+              "server": {
+                "type": "string",
+                "minLength": 1
+              },
+              "tool": {
+                "type": "string",
+                "minLength": 1
+              },
+              "grant": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "primary-read",
+                      "primary-search",
+                      "executor-read",
+                      "executor-write",
+                      "executor-command",
+                      "both-read"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": ["server", "tool", "grant"],
+            "additionalProperties": false
+          },
+          "mcpServer": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "config": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Mcp.LocalConfigEncoded"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Mcp.RemoteConfigEncoded"
+                  }
+                ]
+              }
+            },
+            "required": ["name", "config"],
+            "additionalProperties": false
           }
         },
-        "required": ["shell"],
         "additionalProperties": false
       },
       "Config.Plugin.EntryEncoded": {
@@ -19794,6 +20101,9 @@
       "ConfigWebSearch.InfoEncoded": {
         "type": "object",
         "properties": {
+          "url": {
+            "type": "string"
+          },
           "provider": {
             "anyOf": [
               {
@@ -23157,6 +23467,20 @@
               "type": "string"
             }
           },
+          "toolGrants": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "primary-read",
+                "primary-search",
+                "executor-read",
+                "executor-write",
+                "executor-command",
+                "both-read"
+              ]
+            }
+          },
           "disabled": {
             "type": "boolean"
           },
@@ -23251,6 +23575,20 @@
                 "enum": [false]
               }
             ]
+          },
+          "toolGrants": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "primary-read",
+                "primary-search",
+                "executor-read",
+                "executor-write",
+                "executor-command",
+                "both-read"
+              ]
+            }
           },
           "disabled": {
             "type": "boolean"
@@ -23376,6 +23714,30 @@
                 "$ref": "#/components/schemas/Mcp.Status.NeedsAuth"
               }
             ]
+          },
+          "toolAccess": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "grant": {
+                  "type": "string",
+                  "enum": [
+                    "primary-read",
+                    "primary-search",
+                    "executor-read",
+                    "executor-write",
+                    "executor-command",
+                    "both-read"
+                  ]
+                }
+              },
+              "required": ["name"],
+              "additionalProperties": false
+            }
           },
           "title": {
             "type": "string"
@@ -23875,6 +24237,29 @@
       },
       "Money.USDPerMillionTokens": {
         "type": "number"
+      },
+      "PairedClient": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "client": {
+            "type": "string"
+          },
+          "issuedAt": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "expiresAt": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["id", "client", "issuedAt", "expiresAt"],
+        "additionalProperties": false
       },
       "PairingCode": {
         "type": "object",
@@ -25623,6 +26008,20 @@
         "required": ["_tag", "message"],
         "additionalProperties": false
       },
+      "Session.Concorde": {
+        "type": "object",
+        "properties": {
+          "access": {
+            "type": "string",
+            "enum": ["workspace", "full"]
+          },
+          "workerModel": {
+            "$ref": "#/components/schemas/Model.Ref"
+          }
+        },
+        "required": ["access"],
+        "additionalProperties": false
+      },
       "Session.Event.Durable": {
         "anyOf": [
           {
@@ -25642,6 +26041,9 @@
           },
           {
             "$ref": "#/components/schemas/session.metadata.updated"
+          },
+          {
+            "$ref": "#/components/schemas/session.configuration.updated"
           },
           {
             "$ref": "#/components/schemas/session.permissions"
@@ -26187,6 +26589,9 @@
           },
           "subpath": {
             "$ref": "#/components/schemas/RelativePath"
+          },
+          "concorde": {
+            "$ref": "#/components/schemas/Session.Concorde"
           },
           "metadata": {
             "$ref": "#/components/schemas/Session.Metadata"
@@ -27632,6 +28037,33 @@
         "required": ["id", "created", "type", "data"],
         "additionalProperties": false
       },
+      "SessionToolOutputPage": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "nextOffset": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["text", "total", "nextOffset"],
+        "additionalProperties": false
+      },
       "SessionTransfer.Data": {
         "type": "object",
         "properties": {
@@ -28322,6 +28754,9 @@
           },
           {
             "$ref": "#/components/schemas/session.metadata.updated"
+          },
+          {
+            "$ref": "#/components/schemas/session.configuration.updated"
           },
           {
             "$ref": "#/components/schemas/session.permissions"
@@ -30781,6 +31216,58 @@
         "required": ["id", "created", "type", "durable", "data"],
         "additionalProperties": false
       },
+      "session.configuration.updated": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Event.ID"
+          },
+          "created": {
+            "type": "number"
+          },
+          "metadata": {
+            "type": "object"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["session.configuration.updated"]
+          },
+          "durable": {
+            "type": "object",
+            "properties": {
+              "aggregateID": {
+                "type": "string"
+              },
+              "seq": {
+                "$ref": "#/components/schemas/Event.Seq"
+              },
+              "version": {
+                "$ref": "#/components/schemas/Event.VersionEncoded_c77c5abcb68d"
+              }
+            },
+            "required": ["aggregateID", "seq", "version"],
+            "additionalProperties": false
+          },
+          "location": {
+            "$ref": "#/components/schemas/Location.Ref"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "sessionID": {
+                "$ref": "#/components/schemas/Session.ID"
+              },
+              "concorde": {
+                "$ref": "#/components/schemas/Session.Concorde"
+              }
+            },
+            "required": ["sessionID", "concorde"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["id", "created", "type", "durable", "data"],
+        "additionalProperties": false
+      },
       "session.created": {
         "type": "object",
         "properties": {
@@ -30845,6 +31332,9 @@
               },
               "model": {
                 "$ref": "#/components/schemas/Model.Ref"
+              },
+              "concorde": {
+                "$ref": "#/components/schemas/Session.Concorde"
               },
               "metadata": {
                 "$ref": "#/components/schemas/Session.Metadata"

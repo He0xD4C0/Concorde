@@ -26,7 +26,7 @@ export const Plugin = define({
           directory: AbsolutePath.make(
             directory.startsWith("~/")
               ? path.join(global.home, directory.slice(2))
-              : path.resolve(location.project.canonical, directory),
+              : path.resolve(location.vcs?.git?.main ?? location.project.canonical, directory),
           ),
         })
       }

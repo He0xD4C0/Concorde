@@ -17,7 +17,9 @@ export const DIRECTORY = "tool-output"
 
 export const fileName = (timestamp?: number) => "tool_" + Identifier.create(false, timestamp)
 
-type Result = Tool.NormalizedResult
+// Passed to the event writer in memory. Only the preview and archive marker go on the wire.
+export const FullText = Symbol("ToolOutput.FullText")
+type Result = Tool.NormalizedResult & { readonly [FullText]?: string }
 
 type Limits = {
   maxLines: number
@@ -148,6 +150,7 @@ const layer = Layer.effect(
         ...result,
         content: bounded,
         metadata: { ...result.metadata, truncated: true, ...(failure === undefined && { outputPath: file }) },
+        [FullText]: text,
       }
     })
 

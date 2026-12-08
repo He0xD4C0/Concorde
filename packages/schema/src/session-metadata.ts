@@ -1,4 +1,12 @@
 import { Schema } from "effect"
+import { Model } from "./model.js"
+import { optional } from "./schema.js"
+
+export const SessionConcorde = Schema.Struct({
+  access: Schema.Literals(["workspace", "full"]),
+  workerModel: optional(Model.Ref),
+}).annotate({ identifier: "Session.Concorde" })
+export type SessionConcorde = typeof SessionConcorde.Type
 
 /**
  * Host-supplied session annotations, durable and opaque to core. Keys are

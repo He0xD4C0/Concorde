@@ -54,7 +54,7 @@ export function SettingsNavigation(props: {
   backLabel: string
   onBack: () => void
   onChange: (value: string) => void
-  mobileAction?: JSX.Element
+  hostControl?: () => JSX.Element
   children: JSX.Element
 }) {
   const surface = useSettingsSurface()
@@ -82,7 +82,7 @@ export function SettingsNavigation(props: {
   // instead of one event handler.
   createEffect(
     on(
-      () => props.value,
+      [() => props.value, () => surface.server()?.key],
       () => root?.scrollTo({ top: 0 }),
       { defer: true },
     ),
@@ -91,7 +91,7 @@ export function SettingsNavigation(props: {
   // Each page renders its own header, so it is found again once the selected page has mounted.
   createEffect(
     on(
-      () => props.value,
+      [() => props.value, () => surface.server()?.key],
       () => {
         let release: (() => void) | undefined
 
@@ -122,7 +122,7 @@ export function SettingsNavigation(props: {
           </button>
         </div>
         <div class="settings-mobile-actions">
-          {props.mobileAction}
+          {props.hostControl?.()}
           <Menu placement="bottom-end" gutter={8}>
             <Menu.Trigger as={Button} size="normal" variant="outline" class="settings-mobile-menu-trigger">
               <span>{current()?.label}</span>
@@ -137,23 +137,26 @@ export function SettingsNavigation(props: {
                         <Show when={index() > 0}>
                           <Menu.Separator />
                         </Show>
-                        <For each={group.items}>
-                          {(item) => (
-                            <Menu.RadioItem
-                              value={item.value}
-                              disabled={item.disabled}
-                              closeOnSelect
-                              onPointerEnter={(event: PointerEvent) => {
-                                if (item.disabled || event.pointerType === "touch") return
-                                item.onPrefetch?.()
-                              }}
-                              onFocus={() => !item.disabled && item.onPrefetch?.()}
-                            >
-                              <Icon name={item.icon} />
-                              {item.label}
-                            </Menu.RadioItem>
-                          )}
-                        </For>
+                        <Menu.Group>
+                          <Show when={group.label}><Menu.GroupLabel>{group.label}</Menu.GroupLabel></Show>
+                          <For each={group.items}>
+                            {(item) => (
+                              <Menu.RadioItem
+                                value={item.value}
+                                disabled={item.disabled}
+                                closeOnSelect
+                                onPointerEnter={(event: PointerEvent) => {
+                                  if (item.disabled || event.pointerType === "touch") return
+                                  item.onPrefetch?.()
+                                }}
+                                onFocus={() => !item.disabled && item.onPrefetch?.()}
+                              >
+                                <Icon name={item.icon} />
+                                {item.label}
+                              </Menu.RadioItem>
+                            )}
+                          </For>
+                        </Menu.Group>
                       </>
                     )}
                   </For>
@@ -169,17 +172,18 @@ export function SettingsNavigation(props: {
             <Icon name="arrow-left" class="settings-back-icon" />
             <span>{backLabel()}</span>
           </button>
+          {props.hostControl?.()}
           <Show when={searchable()}>
             <SettingsSearch />
           </Show>
           <Show when={!searchable() || !surface.search.active()}>
             <Tabs.List class="settings-nav-groups" data-scrollable>
               <For each={props.groups}>
-                {(group) => (
+                {(group, index) => (
                   <div class="settings-nav-group">
-                    <Show when={group.label || group.action}>
+                    <Show when={group.action || (group.label && (!props.hostControl || index() > 0))}>
                       <div class="settings-nav-group-header" data-component="settings-nav-group-header">
-                        <span>{group.label}</span>
+                        <span class="settings-nav-group-label">{group.label}</span>
                         {group.action}
                       </div>
                     </Show>

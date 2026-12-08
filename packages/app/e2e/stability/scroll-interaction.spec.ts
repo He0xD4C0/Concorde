@@ -275,13 +275,14 @@ test("tracks keyboard scrolling from a focused timeline descendant", async ({ pa
     reducedMotion: true,
   })
   const scroller = page.locator(".scroll-view__viewport", { has: page.locator("[data-timeline-row]") })
-  const row = page.locator(`[data-timeline-part-id="${renderedPartID(shellID)}"]`).first()
-  const trigger = page.locator(`[data-timeline-part-id="${renderedPartID(shellID)}"] [data-slot="collapsible-trigger"]`)
-  await row.evaluate((element) => element.setAttribute("tabindex", "0"))
-  await row.focus()
+  const trigger = page
+    .locator(`[data-timeline-part-ids="${renderedPartID(shellID)}"]`)
+    .getByRole("button", { name: "Used 1 Shell", exact: true })
+  await trigger.focus()
+  await expect(trigger).toBeFocused()
 
   for (let index = 0; index < 3; index++) {
-    await row.press("PageUp")
+    await page.keyboard.press("PageUp")
     await page.waitForTimeout(250)
   }
 

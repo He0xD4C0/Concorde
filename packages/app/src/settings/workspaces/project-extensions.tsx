@@ -21,7 +21,6 @@ import { useWorkspaceLocation } from "@/workspaces/location"
 import { useServerSDK } from "@/runtime/server/client"
 import { useData } from "@/runtime/server/current"
 import { pluginLabels } from "@/providers/catalog/plugin"
-import { ExternalLink } from "@/runtime/platform/external-link"
 import { usePlatform } from "@/runtime/platform/platform"
 import { ConsoleName, ConsoleReplaced, createConsoleSources } from "@/settings/providers/console-link"
 import { ProjectFolderMissing } from "./project-folder-missing"
@@ -98,7 +97,7 @@ const ExtensionRow: Component<{
 const ProjectSectionHeader: Component<{
   kind: "mcps" | "plugins" | "skills"
   empty: boolean
-  action: JSX.Element
+  action?: JSX.Element
 }> = (props) => {
   const language = useLanguage()
 
@@ -508,11 +507,6 @@ export const ProjectSettingsExtensions: Component<{
               <ProjectSectionHeader
                 kind="skills"
                 empty={projectSkills().length === 0}
-                action={
-                  <ExternalLink class="settings-extension-link" href="https://opencode.ai/docs/skills">
-                    {language.t("settings.extensions.addSkills")}
-                  </ExternalLink>
-                }
               />
               <Show when={projectSkills().length > 0}>
                 <ExtensionCard>{skillRows(projectSkills())}</ExtensionCard>

@@ -21,6 +21,14 @@ function map(
   return target.package?.startsWith("aisdk:") ? undefined : target
 }
 
+test("custom endpoints preserve explicit keyless authentication through the model snapshot", () => {
+  for (const name of ["openai-compatible", "openai", "anthropic", "google"]) {
+    const target = { package: "@opencode/ai/providers/" + name, settings: { apiKey: false, baseURL: "http://localhost/v1" } }
+    AISDKNative.rewrite(target, { builtins: Provider.builtinPackages, specifier: target.package, providerID: "local", modelID: "primary" })
+    expect(Provider.mergeOverlay(Provider.modelSettings(target.settings), undefined)?.apiKey).toBe(false)
+  }
+})
+
 describe("AISDKNative", () => {
   test.each([
     { specifier: "aisdk:constructor", providerID: "test-provider" },

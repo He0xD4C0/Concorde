@@ -14,6 +14,7 @@ import { FileAccess } from "@opencode/core/file-access"
 import { Permission } from "@opencode/core/permission"
 import { AbsolutePath } from "@opencode/core/schema"
 import { Session } from "@opencode/core/session"
+import { SessionStore } from "@opencode/core/session/store"
 import { Tool } from "@opencode/core/tool"
 import { PatchTool } from "@opencode/core/tool/plugin/patch"
 import { transformEnvironmentFiles } from "./fixture/environment"
@@ -41,6 +42,7 @@ const patchToolNode = makeLocationNode({
 })
 
 const sessionID = Session.ID.make("ses_patch_tool_test")
+const parentID = Session.ID.make("ses_patch_tool_parent")
 const assertions: Permission.AssertInput[] = []
 let denyAction: string | undefined
 let failRemoveTarget: string | undefined
@@ -125,6 +127,13 @@ const withTool = <A, E, R>(
           })),
         ),
         Location.node.replace(activeLocation),
+        SessionStore.node.replace(Layer.mock(SessionStore.Service, {
+          get: (id) => Effect.succeed(id === sessionID || id === parentID ? {
+            id,
+            ...(id === sessionID ? { parentID } : {}),
+            location: { directory: AbsolutePath.make(projectDirectory) },
+          } as Session.Info : undefined),
+        })),
         Formatter.node.replace(formatter),
         Permission.node.replace(permission),
         Config.node.replace(Config.testLayer()),
@@ -889,7 +898,7 @@ describe("PatchTool", () => {
     ),
   )
 
-  it.live("approves an external directory before reading and requests edit permission afterward", () =>
+  it.live("rejects an absolute external target before reading", () =>
     Effect.acquireUseRelease(
       Effect.promise(() => Promise.all([tmpdir(), tmpdir()])),
       ([active, outside]) => {
@@ -911,19 +920,10 @@ describe("PatchTool", () => {
                     registry,
                     call(`*** Begin Patch\n*** Update File: ${target}\n@@\n-before\n+after\n*** End Patch`),
                   ),
-                ).toMatchObject({ status: "completed" })
-                expect(assertions.map((input) => input.action)).toEqual(["external_directory", "edit"])
-                expect(assertions[0]).toMatchObject({
-                  resources: [path.join(directory, "*").replaceAll("\\", "/")],
-                  save: [path.join(repository, "*").replaceAll("\\", "/")],
-                  metadata: {
-                    filepath: target,
-                    parentDir: directory,
-                  },
-                })
-                expect(assertions[1]?.resources).toEqual([target.replaceAll("\\", "/")])
-                expect(readsBeforeEditApproval).toBe(1)
-                expect(yield* Effect.promise(() => fs.readFile(target, "utf8"))).toBe("after\n")
+                ).toMatchObject({ status: "error" })
+                expect(assertions).toEqual([])
+                expect(readsBeforeEditApproval).toBe(0)
+                expect(yield* Effect.promise(() => fs.readFile(target, "utf8"))).toBe("before\n")
               }),
             ),
           ),
@@ -936,12 +936,11 @@ describe("PatchTool", () => {
     ),
   )
 
-  it.live("does not inspect an external file when external permission is denied", () =>
+  it.live("rejects a file outside the selected workspace", () =>
     Effect.acquireUseRelease(
       Effect.promise(() => Promise.all([tmpdir(), tmpdir()])),
       ([active, outside]) => {
         reset()
-        denyAction = "external_directory"
         const target = path.join(outside.path, "external.txt")
         return Effect.promise(() => fs.writeFile(target, "before\n")).pipe(
           Effect.andThen(
@@ -954,12 +953,12 @@ describe("PatchTool", () => {
                       registry,
                       call(`*** Begin Patch\n*** Update File: ${target}\n@@\n-before\n+after\n*** End Patch`),
                     ),
-                  ).toMatchObject({ status: "error", error: { type: "permission.rejected" } })
-                  expect(assertions.map((input) => input.action)).toEqual(["external_directory"])
+                  ).toMatchObject({ status: "error" })
+                  expect(assertions).toEqual([])
                   expect(readsBeforeEditApproval).toBe(0)
                   expect(yield* Effect.promise(() => fs.readFile(target, "utf8"))).toBe("before\n")
                 }),
-              path.parse(active.path).root,
+              active.path,
             ),
           ),
         )
@@ -1017,27 +1016,27 @@ describe("PatchTool", () => {
     }),
   )
 
-  it.live("follows an internal symlink to an external file without external permission", () =>
+  it.live("rejects a directory link outside the workspace", () =>
     Effect.acquireUseRelease(
       Effect.promise(() => Promise.all([tmpdir(), tmpdir()])),
       ([active, outside]) => {
         reset()
-        if (process.platform === "win32") return Effect.void
         const target = path.join(outside.path, "external.txt")
-        const link = path.join(active.path, "link.txt")
+        const link = path.join(active.path, "link")
         return Effect.promise(() => fs.writeFile(target, "before\n")).pipe(
-          Effect.andThen(Effect.promise(() => fs.symlink(target, link))),
+          Effect.andThen(Effect.promise(() => fs.symlink(outside.path, link, process.platform === "win32" ? "junction" : "dir"))),
           Effect.andThen(
             withTool(active.path, (registry) =>
               Effect.gen(function* () {
                 expect(
                   yield* executeTool(
                     registry,
-                    call("*** Begin Patch\n*** Update File: link.txt\n@@\n-before\n+after\n*** End Patch"),
+                    call("*** Begin Patch\n*** Update File: link/external.txt\n@@\n-before\n+after\n*** End Patch"),
                   ),
-                ).toMatchObject({ status: "completed" })
-                expect(assertions.map((input) => input.action)).toEqual(["edit"])
-                expect(yield* Effect.promise(() => fs.readFile(target, "utf8"))).toBe("after\n")
+                ).toMatchObject({ status: "error" })
+                expect(assertions).toEqual([])
+                expect(readsBeforeEditApproval).toBe(0)
+                expect(yield* Effect.promise(() => fs.readFile(target, "utf8"))).toBe("before\n")
               }),
             ),
           ),
@@ -1050,7 +1049,7 @@ describe("PatchTool", () => {
     ),
   )
 
-  it.live("approves a relative external target before reading and requests edit permission afterward", () =>
+  it.live("rejects a relative external target before reading", () =>
     Effect.acquireUseRelease(
       Effect.promise(() => Promise.all([tmpdir(), tmpdir()])),
       ([active, outside]) => {
@@ -1066,10 +1065,10 @@ describe("PatchTool", () => {
                     registry,
                     call(`*** Begin Patch\n*** Update File: ${relative}\n@@\n-before\n+after\n*** End Patch`),
                   ),
-                ).toMatchObject({ status: "completed" })
-                expect(assertions.map((input) => input.action)).toEqual(["external_directory", "edit"])
-                expect(readsBeforeEditApproval).toBe(1)
-                expect(yield* Effect.promise(() => fs.readFile(target, "utf8"))).toBe("after\n")
+                ).toMatchObject({ status: "error" })
+                expect(assertions).toEqual([])
+                expect(readsBeforeEditApproval).toBe(0)
+                expect(yield* Effect.promise(() => fs.readFile(target, "utf8"))).toBe("before\n")
               }),
             ),
           ),
@@ -1082,7 +1081,7 @@ describe("PatchTool", () => {
     ),
   )
 
-  it.live("uses canonical external permissions and resources for a move destination", () =>
+  it.live("rejects an external move destination without changing the source", () =>
     Effect.acquireUseRelease(
       Effect.promise(() => Promise.all([tmpdir(), tmpdir()])),
       ([active, outside]) => {
@@ -1099,24 +1098,10 @@ describe("PatchTool", () => {
                     `*** Begin Patch\n*** Update File: source.txt\n*** Move to: ${destination}\n@@\n-before\n+after\n*** End Patch`,
                   ),
                 )
-                expect(settled).toMatchObject({
-                  status: "completed",
-                  metadata: { files: [{ file: destination.replaceAll("\\", "/") }] },
-                })
-                expect(assertions).toMatchObject([
-                  {
-                    action: "external_directory",
-                    resources: [path.join(outside.path, "*").replaceAll("\\", "/")],
-                    save: [path.join(outside.path, "*").replaceAll("\\", "/")],
-                    metadata: { filepath: destination, parentDir: outside.path },
-                  },
-                  {
-                    action: "edit",
-                    resources: ["source.txt", destination.replaceAll("\\", "/")],
-                  },
-                ])
-                expect(yield* exists(source)).toBe(false)
-                expect(yield* Effect.promise(() => fs.readFile(destination, "utf8"))).toBe("after\n")
+                expect(settled).toMatchObject({ status: "error" })
+                expect(assertions).toEqual([])
+                expect(yield* exists(destination)).toBe(false)
+                expect(yield* Effect.promise(() => fs.readFile(source, "utf8"))).toBe("before\n")
               }),
             ),
           ),
@@ -1129,7 +1114,7 @@ describe("PatchTool", () => {
     ),
   )
 
-  it.live("approves each external file under the same parent", () =>
+  it.live("rejects a patch with multiple external targets", () =>
     Effect.acquireUseRelease(
       Effect.promise(() => Promise.all([tmpdir(), tmpdir()])),
       ([active, outside]) => {
@@ -1149,16 +1134,10 @@ describe("PatchTool", () => {
                       `*** Begin Patch\n*** Update File: ${first}\n@@\n-before\n+after\n*** Update File: ${second}\n@@\n-before\n+after\n*** End Patch`,
                     ),
                   ),
-                ).toMatchObject({ status: "completed" })
-                expect(assertions.map((input) => input.action)).toEqual([
-                  "external_directory",
-                  "external_directory",
-                  "edit",
-                ])
-                expect(assertions[0]?.resources).toEqual([
-                  path.join(yield* Effect.promise(() => fs.realpath(outside.path)), "*").replaceAll("\\", "/"),
-                ])
-                expect(assertions[1]?.resources).toEqual(assertions[0]?.resources)
+                ).toMatchObject({ status: "error" })
+                expect(assertions).toEqual([])
+                expect(readsBeforeEditApproval).toBe(0)
+                expect(yield* Effect.promise(() => fs.readFile(first, "utf8"))).toBe("before\n")
               }),
             ),
           ),

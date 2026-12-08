@@ -67,6 +67,7 @@ import { WebSearch } from "../websearch.js"
 import { Ripgrep } from "../ripgrep.js"
 import { Automation } from "../automation.js"
 import { Session } from "../session.js"
+import { SessionStore } from "../session/store.js"
 import { SessionCompaction } from "../session/compaction.js"
 import { SessionInstructions } from "../session/instructions.js"
 import { SessionSearch } from "../session/search.js"
@@ -80,6 +81,7 @@ import { Skill } from "../skill.js"
 import { SkillDiscovery } from "../skill/discovery.js"
 import { Watcher } from "../filesystem/watcher.js"
 import { PatchTool } from "../tool/plugin/patch.js"
+import { ExecutorBrowser } from "../tool/plugin/executor-browser.js"
 import { EditTool } from "../tool/plugin/edit.js"
 import { GlobTool } from "../tool/plugin/glob.js"
 import { GrepTool } from "../tool/plugin/grep.js"
@@ -180,6 +182,7 @@ const nodes = [
   Ripgrep.node,
   Automation.node,
   Session.node,
+  SessionStore.node,
   SessionCompaction.node,
   SessionInstructions.node,
   SessionSearch.node,
@@ -229,6 +232,7 @@ const pre = [
   ...OptimizePlugin.Plugins,
   VerbosityPlugin.Plugin,
   IdentityPlugin.Plugin,
+  ExecutorBrowser.Plugin,
   EditTool.Plugin,
   GlobTool.Plugin,
   GrepTool.Plugin,

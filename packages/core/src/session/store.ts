@@ -1,7 +1,8 @@
 export * as SessionStore from "./store.js"
 
+import { canonicalProjectID } from "../project/sql.js"
 import { and, asc, desc, eq, gt, isNotNull, isNull, lt, notInArray, or, sql, type SQL } from "drizzle-orm"
-import { Context, Effect, Layer, Schema } from "effect"
+import { Context, Effect, Layer, Option, Schema } from "effect"
 import { Project } from "@opencode/schema/project"
 import { Workspace } from "@opencode/schema/workspace"
 import { AbsolutePath, PositiveInt, RelativePath } from "@opencode/schema/schema"
@@ -14,6 +15,9 @@ import { Session } from "@opencode/schema/session"
 import { SessionMessageTable, SessionTable } from "./sql.js"
 import { fromRow } from "./info.js"
 import { LiveToolMetadata } from "./runner/live-tool-metadata.js"
+import * as SessionToolOutput from "./tool-output.js"
+import * as CommandTranscript from "./command-transcript.js"
+import { Global } from "@opencode/util/global"
 
 const ListInputBase = {
   workspaceID: Workspace.ID.pipe(Schema.optional),
@@ -53,6 +57,7 @@ export type MessagesInput = {
 }
 
 export interface Interface {
+  readonly toolOutput: (call: SessionToolOutput.Call, offset: number) => ReturnType<typeof SessionToolOutput.read>
   readonly get: (sessionID: Session.ID) => Effect.Effect<Session.Info | undefined>
   readonly list: (input?: ListInput) => Effect.Effect<Session.Info[]>
   readonly messages: (input: MessagesInput) => Effect.Effect<SessionMessage.Info[], MessageDecodeError>
@@ -105,6 +110,7 @@ const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const { db } = yield* Database.Service
+    const global = Option.getOrUndefined(yield* Effect.serviceOption(Global.Service))
 
     /** One page of a session's message rows, oldest first within the page when paging backwards. */
     const messageRows = Effect.fnUntraced(function* (input: MessagesInput) {
@@ -146,6 +152,20 @@ const layer = Layer.effect(
       db.select().from(SessionMessageTable).where(eq(SessionMessageTable.id, messageID)).get().pipe(Effect.orDie)
 
     return Service.of({
+      toolOutput: Effect.fnUntraced(function* (call, offset) {
+        const archived = yield* SessionToolOutput.read(db, call, offset)
+        if (archived || !global) return archived
+        const row = yield* messageRow(call.messageID)
+        if (row?.session_id !== call.sessionID) return
+        const [message] = yield* SessionHistory.decodeMessageRows(db, [row]).pipe(Effect.orDie)
+        if (message?.type !== "assistant") return
+        if (!message.content.some((part) => part.type === "tool" && part.id === call.callID && part.name === "shell")) return
+        return yield* Effect.tryPromise(() => CommandTranscript.read(global.data, {
+          sessionID: call.sessionID,
+          assistantMessageID: call.messageID,
+          callID: call.callID,
+        }, offset)).pipe(Effect.orDie)
+      }),
       get: Effect.fnUntraced(function* (sessionID) {
         const row = yield* db.select().from(SessionTable).where(eq(SessionTable.id, sessionID)).get().pipe(Effect.orDie)
         return row ? fromRow(row) : undefined
@@ -158,7 +178,7 @@ const layer = Layer.effect(
         const conditions: SQL[] = []
         if ("directory" in input) conditions.push(eq(SessionTable.directory, input.directory))
         if (input.workspaceID) conditions.push(eq(SessionTable.workspace_id, input.workspaceID))
-        if ("project" in input) conditions.push(eq(SessionTable.project_id, input.project))
+        if ("project" in input) conditions.push(eq(SessionTable.project_id, yield* canonicalProjectID(db, input.project)))
         if ("project" in input && input.subpath !== undefined) conditions.push(eq(SessionTable.path, input.subpath))
         if (input.search) conditions.push(sql`${SessionTable.title} GLOB ${titlePattern(input.search)}`)
         if (input.parentID !== undefined)
@@ -303,7 +323,7 @@ const layer = Layer.effect(
   }),
 )
 
-export const node = makeGlobalNode({ service: Service, layer, deps: [Database.node] })
+export const node = makeGlobalNode({ service: Service, layer, deps: [Database.node, Global.node] })
 
 // SQLite's LIKE folds case for ASCII only, and none of our drivers (bun, node, Durable Objects) ships ICU or lets us
 // register a lowercase function everywhere. GLOB is case-sensitive but supports character classes, so each cased

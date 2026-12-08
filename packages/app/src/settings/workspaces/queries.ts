@@ -18,7 +18,6 @@ export function workspaceInventoryQuery(
   context: ServerCtx,
   client: QueryClient,
   projectID?: string,
-  shouldRefresh = projectID !== undefined,
 ) {
   return queryOptions({
     queryKey: worktreeInventoryViewKey(context.sdk.scope, projectID),
@@ -31,8 +30,6 @@ export function workspaceInventoryQuery(
               { directory: project.canonical },
               ...project.sandboxes.map((directory) => ({ directory })),
             ]
-
-            if (shouldRefresh) void context.sync.worktrees.refresh(project.id)
 
             return normalizeProjectInfo({ ...project, worktrees })
           }),
@@ -55,7 +52,7 @@ export function useWorkspacesPrefetch(
     const project = projectID?.()
 
     if (project) {
-      void client.prefetchQuery(workspaceInventoryQuery(current, client, project, false))
+      void client.prefetchQuery(workspaceInventoryQuery(current, client, project))
 
       return
     }

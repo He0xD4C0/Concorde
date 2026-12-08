@@ -14,6 +14,7 @@ import {
   Ref,
   Schema,
   Scope,
+  Semaphore,
   SynchronizedRef,
 } from "effect"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
@@ -168,6 +169,8 @@ export type BackgroundAllInput = {
 
 export interface Interface {
   readonly get: (id: string) => Effect.Effect<Info | undefined>
+  /** Serializes registration of work and commits that require its session family to be idle. */
+  readonly withAdmission: <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>
   readonly start: (input: StartInput) => Effect.Effect<Info>
   readonly wait: (input: WaitInput) => Effect.Effect<WaitResult>
   readonly block: (input: BlockInput) => Effect.Effect<BlockResult | undefined>
@@ -176,6 +179,7 @@ export interface Interface {
   readonly cancel: (id: string) => Effect.Effect<Info | undefined>
   readonly cancelSession: (sessionID: SessionSchema.ID) => Effect.Effect<Info[]>
   readonly pendingBackground: Effect.Effect<readonly Background[]>
+  readonly runningRecoverable: Effect.Effect<readonly Recovery[]>
   readonly runningBackground: Effect.Effect<readonly Recovery[]>
   readonly backgroundJobs: Effect.Effect<readonly JobList.Item[]>
   readonly completeBackground: (notificationID: SessionMessage.ID) => Effect.Effect<void>
@@ -248,6 +252,7 @@ function decrementSession(input: Map<SessionSchema.ID, number>, sessionID: Sessi
  */
 export const make = Effect.gen(function* () {
   const db = (yield* Database.Service).db
+  const { withPermit: withAdmission } = Semaphore.makeUnsafe(1)
   const state: State = {
     jobs: yield* SynchronizedRef.make(new Map()),
     generations: yield* Ref.make(0),
@@ -415,7 +420,7 @@ export const make = Effect.gen(function* () {
             if (job.isBackgrounded) yield* persistBackground(job)
             return [{ info: snapshot(job), job }, new Map(jobs).set(input.id, job)]
           }),
-        )
+        ).pipe(withAdmission)
         if ("job" in result && result.job.isBackgrounded) yield* updated(listed(result.info, result.job.recovery))
         if ("job" in result)
           yield* restore(input.run).pipe(
@@ -633,16 +638,20 @@ export const make = Effect.gen(function* () {
     )
   }).pipe(Effect.withSpan("Job.pendingBackground"))
 
-  const runningBackground: Interface["runningBackground"] = SynchronizedRef.get(state.jobs).pipe(
-    Effect.map((jobs) =>
-      [...jobs.values()].flatMap((job) =>
-        job.isBackgrounded && job.info.status === "running" && !job.settling && !job.consumed && job.recovery
-          ? [job.recovery]
-          : [],
+  const runningRecoverable = (backgroundOnly: boolean) =>
+    SynchronizedRef.get(state.jobs).pipe(
+      Effect.map((jobs) =>
+        [...jobs.values()].flatMap((job) =>
+          (!backgroundOnly || job.isBackgrounded) &&
+          job.info.status === "running" &&
+          !job.settling &&
+          !job.consumed &&
+          job.recovery
+            ? [job.recovery]
+            : [],
+        ),
       ),
-    ),
-    Effect.withSpan("Job.runningBackground"),
-  )
+    )
 
   const completeBackground: Interface["completeBackground"] = Effect.fn("Job.completeBackground")((notificationID) =>
     SynchronizedRef.updateEffect(state.jobs, (jobs) =>
@@ -743,6 +752,7 @@ export const make = Effect.gen(function* () {
 
   return Service.of({
     get,
+    withAdmission,
     start,
     wait,
     block,
@@ -751,7 +761,8 @@ export const make = Effect.gen(function* () {
     cancel,
     cancelSession,
     pendingBackground,
-    runningBackground,
+    runningRecoverable: runningRecoverable(false),
+    runningBackground: runningRecoverable(true).pipe(Effect.withSpan("Job.runningBackground")),
     backgroundJobs: JobList.read(db, state.jobs),
     completeBackground,
     isCancelled,

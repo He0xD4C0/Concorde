@@ -10,10 +10,12 @@ import { Environment } from "./environment/index.js"
 import { EnvironmentPath } from "./environment/path.js"
 import { Flag } from "./flag.js"
 import { Location } from "./location.js"
+import { SessionStore } from "./session/store.js"
+import { realpath, lstat } from "node:fs/promises"
 import { Permission } from "./permission.js"
 import { Project } from "./project.js"
 import { AbsolutePath } from "./schema.js"
-import type { SessionErrors } from "./session/error.js"
+import { SessionErrors } from "./session/error.js"
 import type { Tool } from "./tool.js"
 
 export const Kind = Schema.Literals(["file", "directory"])
@@ -131,6 +133,7 @@ const layer = Layer.effect(
     const location = yield* Location.Service
     const currentWorkingDirectory = yield* Environment.workingDirectoryResolver
     const permission = yield* Permission.Service
+    const sessions = yield* SessionStore.Service
     const flags = yield* Flag.Service
     const environments = yield* Environments.Service
     // Checks `id === Environment.localID` rather than `environment.local` so bare server Locations on runtimes without
@@ -332,13 +335,40 @@ const layer = Layer.effect(
       context: Invocation,
       metadata?: Permission.AssertInput["metadata"],
     ) {
-      const request = externalDirectoryRequest(targets)
-      if (!request) return
-      yield* permission.assert({
-        ...request,
-        ...(metadata === undefined ? {} : { metadata }),
-        ...Permission.invocation(context),
-      })
+      const caller = yield* sessions.get(context.sessionID)
+      if (!caller) return yield* new SessionErrors.NotFoundError({ sessionID: context.sessionID })
+      const session = caller.parentID ? yield* sessions.get(caller.parentID) : caller
+      if (!session || session.parentID || session.projectID !== caller.projectID)
+        return yield* new SessionErrors.NotFoundError({ sessionID: context.sessionID })
+      if (session.concorde?.access === "full") return
+      for (const target of targets) {
+        const denied = () => new Permission.BlockedError({
+          permission: "external_directory", rules: [], resources: [target.absolute],
+          reason: "Path outside the project or unavailable in workspace mode: " + target.absolute,
+        })
+        if (target.environment.id !== Environment.localID || !FSUtil.contains(session.location.directory, target.absolute))
+          return yield* denied()
+        // Validate the nearest existing component as well as the lexical path. A dangling
+        // junction is not an absent file and must never be used to create its external target.
+        const inside = yield* Effect.tryPromise({
+          try: async () => {
+            const root = await realpath(session.location.directory)
+            let probe: string = target.absolute
+            for (;;) {
+              const entry = await lstat(probe).catch((e: NodeJS.ErrnoException) => {
+                if (e.code !== "ENOENT") throw e
+                return undefined
+              })
+              if (entry) return FSUtil.contains(root, await realpath(probe))
+              const parent = path.dirname(probe)
+              if (parent === probe) return false
+              probe = parent
+            }
+          },
+          catch: denied,
+        })
+        if (!inside) return yield* denied()
+      }
     })
 
     const authorizeRead = Effect.fn("FileAccess.authorizeRead")(function* (
@@ -356,14 +386,7 @@ const layer = Layer.effect(
               environment: options.siblingOf.environment,
             }
       const target = yield* resolve({ path: file, base, kind: options ? "file" : undefined })
-      const sibling =
-        options !== undefined &&
-        target.environment.id === options.siblingOf.environment.id &&
-        target.environment.path.dirname(target.absolute) ===
-          options.siblingOf.environment.path.dirname(options.siblingOf.absolute)
-
-      // Filename recovery shares the directory approval, but checks the recovered file's own read rules.
-      if (!sibling) yield* authorizeExternal([target], context)
+      yield* authorizeExternal([target], context)
       yield* permission.assert({
         action: "read",
         resources: [target.resource],
@@ -380,5 +403,5 @@ const layer = Layer.effect(
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [Environment.node, Environments.node, Flag.node, Location.node, Permission.node],
+  deps: [Environment.node, Environments.node, Flag.node, Location.node, Permission.node, SessionStore.node],
 })

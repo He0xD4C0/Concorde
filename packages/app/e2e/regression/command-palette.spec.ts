@@ -6,7 +6,7 @@ import {
   openPaletteWorkspace,
   paletteSession,
 } from "../utils/command-palette"
-import { REMOTE_SERVER, SERVER } from "../utils/app"
+import { REMOTE_SERVER, SERVER, seed } from "../utils/app"
 import { mockRemoteServer, mockWorkspace } from "../utils/workspace"
 
 test.use({ serviceWorkers: "block", permissions: ["clipboard-read", "clipboard-write"] })
@@ -97,7 +97,10 @@ test("opens from the Settings page and finds another setting", async ({ page }) 
   await expect(dialog.getByRole("option", { name: /^Theme/ })).toHaveAttribute("aria-selected", "true")
   await input.press("Enter")
   await expect(dialog).toHaveCount(0)
-  await expect(page).toHaveURL("/settings?tab=appearance")
+  await expect(page).toHaveURL((url) =>
+    url.pathname === "/settings" && url.searchParams.get("tab") === "appearance" &&
+    url.searchParams.get("server") === url.origin,
+  )
   const row = screen.locator('[data-search-target="row"]')
   await expect(row).toContainText("Theme")
   await expect(row).toBeInViewport()
@@ -291,6 +294,7 @@ test("Search commands lists only commands and runs the chosen one", async ({ pag
 test("Search projects opens the full location picker from a session, draft, and Home", async ({ page }) => {
   const editor = page.locator('[data-component="composer-editor"]')
   const picker = page.getByRole("combobox", { name: "Search projects", exact: true })
+  await seed(page, { usedProjects: { local: [paletteSession.projectID] } })
   await openPaletteWorkspace(page)
   const shortcut = (await page.evaluate(() => navigator.platform.includes("Mac"))) ? "Meta+Shift+O" : "Control+Shift+O"
   await page.keyboard.press(shortcut)

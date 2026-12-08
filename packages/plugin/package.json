@@ -8,7 +8,7 @@
     "test": "bun test --only-failures",
     "typecheck": "bun check --no-script",
     "typecheck:tsc": "tsc --noEmit",
-    "build": "tsc -p tsconfig.build.json",
+    "build": "bun ../../script/build-types.ts",
     "pack": "bun run script/pack.ts",
     "generate": "bun script/icon-name.ts"
   },

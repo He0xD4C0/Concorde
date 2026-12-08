@@ -15,6 +15,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { showToast } from "@/shell/notifications/toast"
 import { SessionExportProvider } from "@/session/commands/export-session"
 import { createTurnDiffCache } from "@/session/timeline/turn-diffs"
+import { FullToolOutput } from "@/session/trajectory/view"
 import { SessionReferenceMenu, type SessionReferenceMenuTarget } from "@/session/session-reference-menu"
 import { useSettings } from "@/settings/model"
 import {
@@ -53,19 +54,17 @@ export function SessionUIProvider(
   })
 
   const href = (sessionID: string) => sessionHref(props.server, sessionID)
+  const toolMessageID = (sessionID: string, callID: string) =>
+    data.session.message.list(sessionID).findLast((message) =>
+      message.type === "assistant" && message.content.some((part) => part.type === "tool" && part.id === callID),
+    )?.id
 
   // The store keeps tool-result files without their bytes (`omitToolFileData`), so a tile reads its file again from
   // the message its call is in.
   const toolFile: ToolFileSource = {
     peek: (input) => serverSDK.toolFiles.peek(input.callID, input.index),
     read(input, signal) {
-      const messageID = data.session.message
-        .list(input.sessionID)
-        .findLast(
-          (message) =>
-            message.type === "assistant" &&
-            message.content.some((part) => part.type === "tool" && part.id === input.callID),
-        )?.id
+      const messageID = toolMessageID(input.sessionID, input.callID)
 
       if (!messageID) return Promise.resolve(undefined)
 
@@ -269,6 +268,10 @@ export function SessionUIProvider(
         readMedia={(uri, mime, signal) => serverSDK.media.load(uri, mime, signal)}
         peekMedia={(uri, mime) => serverSDK.media.peek(uri, mime)}
         toolFile={toolFile}
+        renderToolOutput={(sessionID, callID, legacy) => {
+          const messageID = toolMessageID(sessionID, callID)
+          if (messageID) return <FullToolOutput sessionID={sessionID} messageID={messageID} callID={callID} legacy={legacy} />
+        }}
         turnDiff={turnDiff()}
         onNavigateToSession={navigateToSession}
         onSessionHref={href}

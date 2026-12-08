@@ -1,3 +1,4 @@
+import license from "../../../../../../LICENSE?raw"
 import apache from "./apache-2.0.txt?raw"
 import betterOfficeNotice from "./betteroffice-notice.txt?raw"
 import { crates, crateTexts } from "./crates"
@@ -10,6 +11,15 @@ import nerdFontsNotice from "./nerd-fonts-notice.txt?raw"
  * Notices and license texts are reproduced verbatim from each project, so they are not translated.
  */
 export const notices = [
+  {
+    name: "Concorde",
+    detail: undefined,
+    detailKey: undefined,
+    url: undefined,
+    license: "MIT",
+    notice: undefined,
+    text: license,
+  },
   {
     name: "OpenMono",
     detail: undefined,

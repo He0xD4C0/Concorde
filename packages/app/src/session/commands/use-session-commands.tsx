@@ -532,7 +532,8 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
   }
 
   const fork = () => {
-    if (actions.session.identity.params.id) openDialog("fork")
+    const info = actions.session.data.info()
+    if (info && !info.parentID) openDialog("fork")
   }
 
   // Every change to what the list below reads rebuilds all commands, registers every keybind again and re-renders the
@@ -586,7 +587,8 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
       title: language.t("command.session.fork"),
       description: language.t("command.session.fork.description"),
       slash: "fork",
-      disabled: !actions.session.identity.params.id || !hasMessages(),
+      hidden: !!actions.session.data.info()?.parentID,
+      disabled: !actions.session.identity.params.id || !!actions.session.data.info()?.parentID || !hasMessages(),
       onSelect: fork,
     }),
     sessionCommand({

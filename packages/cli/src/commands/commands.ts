@@ -3,7 +3,6 @@ import { Schema } from "effect"
 import { CliFlag } from "../framework/flag"
 import { Spec } from "../framework/spec"
 import { parseServerURL } from "../services/service-urls"
-import { Updater } from "../services/updater"
 
 export const PrintLogs = GlobalFlag.Setting("print-logs")({
   flag: Flag.Boolean("print-logs").pipe(
@@ -69,13 +68,13 @@ const LoginParams = {
   ),
 }
 
-const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME : "opencode", {
-  description: "OpenCode command line interface",
+const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME : "concorde", {
+  description: "Concorde command line interface",
   params: {
     ...ServerParams,
     ...PermissionParams,
     directory: Argument.String("directory").pipe(
-      Argument.withDescription("Directory to start OpenCode in"),
+      Argument.withDescription("Directory to start Concorde in"),
       Argument.optional,
     ),
     continue: Flag.Boolean("continue").pipe(
@@ -91,35 +90,6 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
     prompt: Flag.String("prompt").pipe(Flag.withDescription("Prompt to use"), Flag.optional),
   },
   commands: [
-    Spec.make("upgrade", {
-      description: "Upgrade OpenCode to the latest or a specific version",
-      aliases: ["update"],
-      params: {
-        target: Argument.String("target").pipe(
-          Argument.withDescription("Version to upgrade to (with or without a leading v)"),
-          Argument.optional,
-        ),
-        method: Flag.Literals("method", Updater.methods).pipe(
-          Flag.withAlias("m"),
-          Flag.withDescription("Installation method to use"),
-          Flag.optional,
-        ),
-      },
-    }),
-    Spec.make("uninstall", {
-      description: "Uninstall OpenCode, keeping session data, configuration, and state",
-      params: {
-        dryRun: Flag.Boolean("dry-run").pipe(
-          Flag.withDescription("Show what would be removed without removing"),
-          Flag.withDefault(false),
-        ),
-        force: Flag.Boolean("force").pipe(
-          Flag.withAlias("f"),
-          Flag.withDescription("Skip confirmation prompts"),
-          Flag.withDefault(false),
-        ),
-      },
-    }),
     Spec.make("acp", {
       description: "Start an Agent Client Protocol server",
       params: {
@@ -417,7 +387,7 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
       },
     }),
     Spec.make("run", {
-      description: "Run OpenCode with a message",
+      description: "Run Concorde with a message",
       globalFlags: ServerFlags,
       params: {
         message: Argument.String("message").pipe(
@@ -592,7 +562,10 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
     }),
     Spec.make("pair", {
       description: "Print one-time links to connect a browser or app",
+      globalFlags: [Server],
       params: {
+        list: Flag.Boolean("list").pipe(Flag.withDescription("List paired clients"), Flag.withDefault(false)),
+        revoke: Flag.String("revoke").pipe(Flag.withDescription("Revoke the listed client ID"), Flag.optional),
         url: serverURLFlag("Use an external HTTP(S) server URL in pairing links"),
         remote: Flag.Boolean("remote").pipe(
           Flag.withDescription(

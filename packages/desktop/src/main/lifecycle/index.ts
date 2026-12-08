@@ -141,7 +141,7 @@ const runtime = Layer.effect(
       const urls = deepLinkArguments(argv)
 
       if (urls.length) {
-        runFork(Effect.logInfo("deep link received via second-instance", { urls }))
+        runFork(Effect.logInfo("deep link received via second-instance", { count: urls.length }))
         deepLinks.receive(urls)
       }
 
@@ -150,7 +150,7 @@ const runtime = Layer.effect(
 
     const openUrl = (event: Event, url: string) => {
       event.preventDefault()
-      runFork(Effect.logInfo("deep link received via open-url", { url }))
+      runFork(Effect.logInfo("deep link received via open-url"))
       deepLinks.receive([url])
     }
 
@@ -224,7 +224,7 @@ const runtime = Layer.effect(
     const launched = takeLaunchLinks()
 
     if (launched.length) {
-      runFork(Effect.logInfo("deep link received at launch", { urls: launched }))
+      runFork(Effect.logInfo("deep link received at launch", { count: launched.length }))
       deepLinks.receive(launched)
     }
 

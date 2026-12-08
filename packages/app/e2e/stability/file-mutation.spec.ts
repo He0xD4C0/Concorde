@@ -18,7 +18,7 @@ import {
   waitForVisualSettle,
 } from "../utils/timeline"
 
-test("adds patch files incrementally without resetting outer expansion", async ({ page }, testInfo) => {
+test("adds patch files incrementally without resetting the first file expansion", async ({ page }, testInfo) => {
   const patchID = "prt_incremental_01_patch"
   const followingID = "prt_incremental_02_following"
   const first = patchFile("src/a.ts", "modified")
@@ -39,19 +39,18 @@ test("adds patch files incrementally without resetting outer expansion", async (
     seedHistory: true,
   })
 
-  const trigger = page
-    .locator(`[data-timeline-part-id="${renderedPartID(patchID)}"] [data-slot="collapsible-trigger"]`)
-    .first()
+  const patch = '[data-component="apply-patch-tool"]'
+  const trigger = page.locator(patch).getByRole("button", { name: /a\.ts/ })
 
   await expect(trigger).toHaveAttribute("aria-expanded", "true")
   await waitForVisualSettle(page, [
-    `[data-timeline-part-id="${renderedPartID(patchID)}"]`,
+    patch,
     `[data-timeline-part-id="${renderedPartID(followingID)}"]`,
   ])
 
   const regions = defineVisualRegions({
     patch: {
-      selector: `[data-timeline-part-id="${renderedPartID(patchID)}"]`,
+      selector: patch,
       closest: '[data-timeline-row="AssistantPart"]',
     },
     following: {

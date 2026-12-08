@@ -151,7 +151,9 @@ export function createSessionRequestModel() {
       data.session.list(),
       data.session.permission.list,
       id,
-      (item) => needsUser(autoApprove.state(item.id), enabled) && !isPermissionReplied(replyState(item.id)),
+      (item) =>
+        (item.metadata?.concordeApproval === "command" || needsUser(autoApprove.state(item.id), enabled)) &&
+        !isPermissionReplied(replyState(item.id)),
     )
   })
 
@@ -259,7 +261,7 @@ export function createSessionRequestModel() {
   const decide = (decision: PermissionDecision) => {
     const perm = permissionRequest()
 
-    if (!perm) return
+    if (!perm || (perm.metadata?.concordeApproval === "command" && decision === "always")) return
     dispatch(perm.id, { type: "decide", sessionID: perm.sessionID, decision })
   }
 

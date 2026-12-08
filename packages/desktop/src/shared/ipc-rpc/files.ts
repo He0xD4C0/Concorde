@@ -47,7 +47,7 @@ export const FilesReleasePickedFiles = Rpc.make("FilesReleasePickedFiles", {
 
 export const FilesSaveFile = Rpc.make("FilesSaveFile", {
   payload: { options: SavePickerOptions, content: Schema.String },
-  success: Schema.Boolean,
+  success: Schema.NullOr(Schema.String),
 })
 
 export const FilesOpenExternal = Rpc.make("FilesOpenExternal", {

@@ -692,6 +692,44 @@ Earlier work
     expect(messages[0]?.content.filter((part) => part.type === "media")).toHaveLength(4)
   })
 
+  test.each([
+    ["text/plain", "报告合计 234", true],
+    ["Text/Markdown; charset=utf-8", "# 更新记录", true],
+    ["application/problem+json", '{"title":"Missing report"}', true],
+    ["application/octet-stream", "binary payload", false],
+  ] as const)("projects an MCP tool attachment with MIME %s into model history", (mime, body, textual) => {
+    const name = "report"
+    const attachment = {
+      type: "file" as const,
+      mime,
+      name,
+      uri: `data:${mime};base64,${Buffer.from(body).toString("base64")}`,
+    }
+    const state = SessionMessage.ToolStateCompleted.make({ status: "completed", input: {}, content: [attachment] })
+    const assistant = SessionMessage.Assistant.make({
+      id: id("mcp-resource"),
+      type: "assistant",
+      agent: build,
+      model,
+      content: [
+        SessionMessage.AssistantTool.make({
+          type: "tool",
+          id: "resource",
+          name: "mcp_report",
+          state,
+          time: { created, ran: created, completed: created },
+        }),
+      ],
+      finish: "tool-calls",
+      time: { created, completed: created },
+    })
+    const label = `Attached file: ${name} (${mime})`
+    expect(toLLMMessages([assistant], model)[1]?.content).toMatchObject([
+      { type: "tool-result", result: { type: "text", value: textual ? `${label}\n\n${body}` : label } },
+    ])
+    expect(state.content).toEqual([attachment])
+  })
+
   test("replays durable tool media into canonical tool messages without structured base64", () => {
     const messages = toLLMMessages(
       [

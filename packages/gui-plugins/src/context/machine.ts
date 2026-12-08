@@ -26,8 +26,7 @@ export type SessionExportEvent =
       readonly type: "export.saved"
       readonly attempt: number
       readonly sessionKey: string
-      readonly filename: string
-      readonly saved: boolean
+      readonly filename: string | null
     }
   | { readonly type: "export.failed"; readonly attempt: number; readonly sessionKey: string; readonly message?: string }
   | { readonly type: "disposed" }
@@ -90,7 +89,7 @@ export function transitionSessionExport(state: SessionExportState, event: Sessio
   }
 
   // A cancelled save dialog is not a failure.
-  return { state: next, effects: event.saved ? [{ type: "toast.exported", filename: event.filename }] : [] }
+  return { state: next, effects: event.filename === null ? [] : [{ type: "toast.exported", filename: event.filename }] }
 }
 
 /** Whether the session's export is loading or waiting for the save dialog. */

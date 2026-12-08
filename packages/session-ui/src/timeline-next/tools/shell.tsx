@@ -14,7 +14,7 @@ import {
 } from "../../tools/run-machine"
 import { createShellFollower } from "../../tools/shell-output"
 import { BasicTool } from "../../components/basic-tool"
-import { ConsoleOutput, ShellSubmessage, toolInput, toolMetadata, type ToolProps } from "../../tools/tool-renderer"
+import { ArchivedShellOutput, ConsoleOutput, ShellSubmessage, toolInput, toolMetadata, type ToolProps } from "../../tools/tool-renderer"
 
 /**
  * An agent's shell call is a row of activity, as in the current timeline: Shell, then its command, cut to the row while
@@ -31,7 +31,12 @@ export function ShellTool(props: ToolProps) {
   function Output() {
     run.follow()
 
-    return <ConsoleOutput command={run.view().command} output={run.view().output} />
+    return (
+      <>
+        <ConsoleOutput command={run.view().command} output={run.view().output} />
+        <ArchivedShellOutput metadata={props.metadata} callID={props.callID} sessionID={props.sessionID} />
+      </>
+    )
   }
 
   return (

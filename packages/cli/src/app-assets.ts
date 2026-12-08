@@ -14,7 +14,7 @@ export const load = Effect.fn("cli.app-assets.load")(function* () {
     Effect.map((module) => AppArchive.decode(module.default())),
     Effect.option,
   )
-  if (Option.isSome(embedded) && (Object.keys(embedded.value).length > 0 || !OPENCODE_LOCAL))
+  if (Option.isSome(embedded))
     return {
       files: lazy(embedded.value, (key) => brotliDecompressSync(embedded.value[key]!)),
       brotli: embedded.value,

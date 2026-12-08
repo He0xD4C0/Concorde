@@ -9,6 +9,15 @@ import { filesystem } from "./effect/app-node-platform.js"
 import { sameDirectory } from "./path.js"
 
 export namespace FSUtil {
+  /** Preserve the filesystem's spelling, including in Windows case-sensitive directories. */
+  export function nativePath(input: string): string | undefined {
+    try {
+      return realpathSync.native(input)
+    } catch {
+      return undefined
+    }
+  }
+
   export class FileSystemError extends Schema.TaggedError<FileSystemError>()("FileSystemError", {
     method: Schema.String,
     cause: Schema.optional(Schema.Defect()),
@@ -230,11 +239,7 @@ export namespace FSUtil {
   export function normalizePath(p: string): string {
     if (process.platform !== "win32") return p
     const resolved = path.resolve(windowsPath(p))
-    try {
-      return realpathSync.native(resolved)
-    } catch {
-      return resolved
-    }
+    return nativePath(resolved) ?? resolved
   }
 
   export function resolve(p: string): string {

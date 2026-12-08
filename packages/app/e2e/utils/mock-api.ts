@@ -594,5 +594,13 @@ const Group = HttpApiGroup.make("mock")
       error: MockBadRequest.pipe(HttpApiSchema.status(400)),
     }),
   )
+  .add(
+    HttpApiEndpoint.get("messageToolOutput", "/api/session/:sessionID/message/:messageID/tool/:callID/output", {
+      params: { ...SessionParams, messageID: Schema.String, callID: Schema.String },
+      query: { offset: Schema.optional(Schema.NumberFromString) },
+      success: Json,
+      error: MockNotFound.pipe(HttpApiSchema.status(404)),
+    }),
+  )
 
 export const MockApi = HttpApi.make("mock").add(Group)

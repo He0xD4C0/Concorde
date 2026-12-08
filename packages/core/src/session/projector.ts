@@ -17,7 +17,7 @@ import { SessionMessageUpdater } from "./message-updater.js"
 import { SessionInbox } from "./inbox.js"
 import { InstructionState } from "./instruction-state.js"
 import { SessionBlob } from "./blob.js"
-import { SessionInboxTable, SessionMessageTable, SessionPartTable, SessionTable, type SessionPartData } from "./sql.js"
+import { SessionInboxTable, SessionMessageTable, SessionPartTable, SessionTable, SessionToolOutputTable, type SessionPartData } from "./sql.js"
 import { SessionStored } from "./stored.js"
 import { InstructionEntry } from "./instruction-entry.js"
 import type { SQLiteUpdateSetSource } from "drizzle-orm/sqlite-core/query-builders/update"
@@ -175,6 +175,7 @@ const projectFork = Effect.fn("SessionProjector.projectFork")(function* (
       title: forkTitle(parent.title ?? undefined),
       agent: parent.agent,
       model: parent.model,
+      concorde: parent.concorde,
       metadata: parent.metadata,
       permission: parent.permission,
       version: parent.version,
@@ -275,6 +276,15 @@ const projectFork = Effect.fn("SessionProjector.projectFork")(function* (
     const assistantRows = rows.filter((row) => row.type === "assistant")
     if (assistantRows.length > 0) {
       const idMap = new Map(assistantRows.map((row) => [row.id, forkedID(row.seq)]))
+      for (const ids of DatabaseBatch.batches([...idMap.keys()], 1, 3)) {
+        yield* db.run(sql`
+          INSERT INTO ${SessionToolOutputTable} (session_id, message_id, call_id, data)
+          SELECT ${event.data.sessionID}, ${SessionMessage.ID.fromEvent(event.id) + "_"} || ${SessionMessageTable.seq}, o.call_id, o.data
+          FROM ${SessionToolOutputTable} o
+          JOIN ${SessionMessageTable} ON ${SessionMessageTable.id} = o.message_id
+          WHERE o.session_id = ${event.data.parentID} AND ${inArray(SessionMessageTable.id, ids)}
+        `).pipe(Effect.orDie)
+      }
       const storedParts = yield* Effect.forEach(DatabaseBatch.batches([...idMap.keys()], 1, 1), (ids) =>
         db
           .select()
@@ -892,6 +902,7 @@ const layer = Layer.effectDiscard(
             title: event.data.title,
             agent: event.data.agent,
             model: event.data.model,
+            concorde: event.data.concorde,
             metadata: SessionCwdStore.writeStored(event.data.metadata, undefined),
             permission: event.data.permissions,
             version: event.data.version,
@@ -987,11 +998,36 @@ const layer = Layer.effectDiscard(
     yield* bus.project(SessionEvent.ModelSelected, (event) =>
       Effect.gen(function* () {
         yield* run(db, event)
-        yield* setSession(db, event.data.sessionID, { model: event.data.model, time_updated: event.created })
+        const { sessionID, model } = event.data
+        yield* setSession(db, sessionID, { model, time_updated: event.created })
+        yield* db
+          .update(SessionTable)
+          .set({ model })
+          .where(and(eq(SessionTable.parent_id, sessionID), sql`json_extract(${SessionTable.concorde}, '$.workerModel') is null`))
+          .run()
+          .pipe(Effect.orDie)
       }),
     )
     yield* bus.project(SessionEvent.Renamed, (event) =>
       setSession(db, event.data.sessionID, { title: event.data.title, time_updated: event.created }),
+    )
+    yield* bus.project(SessionEvent.ConfigurationUpdated, (event) =>
+      Effect.gen(function* () {
+        const { sessionID, concorde } = event.data
+        const parent = yield* db
+          .update(SessionTable)
+          .set({ concorde, time_updated: event.created })
+          .where(eq(SessionTable.id, sessionID))
+          .returning({ model: SessionTable.model })
+          .get()
+          .pipe(Effect.orDie)
+        yield* db
+          .update(SessionTable)
+          .set({ concorde, model: concorde.workerModel ?? parent?.model ?? null, time_updated: event.created })
+          .where(eq(SessionTable.parent_id, sessionID))
+          .run()
+          .pipe(Effect.orDie)
+      }),
     )
     yield* bus.project(SessionEvent.MetadataUpdated, (event) =>
       Effect.gen(function* () {

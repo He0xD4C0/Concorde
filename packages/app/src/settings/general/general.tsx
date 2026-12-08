@@ -6,7 +6,8 @@ import { Icon } from "@opencode/ui/icon"
 import { TimelineDetailControl } from "@/settings/timeline-detail"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
-import { ExternalLink } from "@/runtime/platform/external-link"
+import { useCommand } from "@/shell/commands/command"
+import { documentationCommand } from "@/shell/commands/desktop"
 import { PluginSettingsSections } from "@/runtime/plugin/settings-page-view"
 import {
   type BackgroundActivity,
@@ -260,6 +261,7 @@ const LanguageSetting = () => {
 export const SettingsGeneral: Component = () => {
   const language = useLanguage()
   const platform = usePlatform()
+  const command = useCommand()
   const settings = useSettings()
   const mobile = createMediaQuery("(max-width: 767px)")
   const desktop = createMemo(() => platform.platform === "desktop")
@@ -402,14 +404,15 @@ export const SettingsGeneral: Component = () => {
             </span>
           </div>
           <div class="settings-tab-header-actions">
-            <ExternalLink
+            <button
+              type="button"
               data-action="settings-help-feedback"
-              href="https://opencode.ai/desktop-feedback"
+              onClick={() => command.trigger(documentationCommand.id)}
               class="inline-flex items-center gap-1.5 text-13-regular text-v2-text-text-muted no-underline hover:text-v2-text-text-base hover:underline"
             >
-              {language.t("settings.helpFeedback")}
+              {language.t("desktop.menu.documentation")}
               <Icon name="arrow-up-right" size="small" />
-            </ExternalLink>
+            </button>
           </div>
         </div>
       </div>

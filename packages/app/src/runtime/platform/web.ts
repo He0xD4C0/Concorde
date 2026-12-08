@@ -1,3 +1,4 @@
+import { brandIcon } from "@opencode/ui/favicon"
 import { createBrowserDraftStore } from "@/runtime/persistence/drafts"
 import { basePath } from "./base-path"
 import type { Platform } from "./platform"
@@ -29,7 +30,7 @@ export function createWebPlatform(version: string) {
 
       const notification = new Notification(title, {
         body: description ?? "",
-        icon: "https://opencode.ai/favicon-96x96-v3.png",
+        icon: brandIcon,
       })
 
       notification.onclick = () => {

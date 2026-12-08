@@ -37,7 +37,7 @@ export const Plugin = define({
     const processes = yield* AppProcess.Service
     const adapter = make(processes, {
       directory: location.directory,
-      worktree: location.project.directory,
+      worktree: location.vcs?.git?.checkout ?? location.project.directory,
     })
 
     yield* ctx.vcs.transform((editor) => {

@@ -58,6 +58,8 @@ type Execution<E, Reason> = {
  */
 export const make = <Key, E, Reason = never>(options: {
   readonly drain: (key: Key, force: boolean, scope: Promotable) => Effect.Effect<void, E>
+  /** Serializes execution registration with other admissions. */
+  readonly withAdmission?: <A>(effect: Effect.Effect<A>) => Effect.Effect<A>
   /** Runs once when a process-local busy period begins, before its first drain. */
   readonly started?: (key: Key) => Effect.Effect<void>
   /**
@@ -69,6 +71,7 @@ export const make = <Key, E, Reason = never>(options: {
   Effect.gen(function* () {
     const executions = new Map<Key, Execution<E, Reason>>()
     const fork = yield* FiberSet.makeRuntime<never, void, never>()
+    const withAdmission = options.withAdmission ?? ((effect) => effect)
 
     const loop = (key: Key, execution: Execution<E, Reason>, force: boolean): Effect.Effect<void, E> =>
       Effect.suspend(() => options.drain(key, force, execution.scope)).pipe(
@@ -112,6 +115,7 @@ export const make = <Key, E, Reason = never>(options: {
 
     // A doorbell that survives the execution loop (rung after the loop decided to end, or
     // during failure or interruption cleanup) starts a fresh execution for the remaining work.
+    // Ownership stays active across this handoff, so no new admission is needed.
     const settle = (key: Key, execution: Execution<E, Reason>, exit: Exit.Exit<void, E>) => {
       if (execution.pendingWake) start(key, false, execution.pendingWake)
       else executions.delete(key)
@@ -121,27 +125,30 @@ export const make = <Key, E, Reason = never>(options: {
     const isActive = (key: Key) => Effect.sync(() => executions.has(key))
 
     const run = (key: Key): Effect.Effect<void, E> =>
-      Effect.suspend(() => {
-        const execution = executions.get(key)
-        if (execution !== undefined) {
+      withAdmission(
+        Effect.sync(() => {
+          const execution = executions.get(key) ?? start(key, true, "input")
+          return { done: execution.done, stopping: execution.stopping }
+        }),
+      ).pipe(
+        Effect.flatMap(({ done, stopping }) =>
           // A stopping execution refuses joiners: wait out its cleanup, then run fresh.
-          if (execution.stopping)
-            return Deferred.await(execution.done).pipe(Effect.ignoreCause, Effect.andThen(run(key)))
-          return Deferred.await(execution.done)
-        }
-        return Deferred.await(start(key, true, "input").done)
-      })
+          stopping ? Deferred.await(done).pipe(Effect.ignoreCause, Effect.andThen(run(key))) : Deferred.await(done),
+        ),
+      )
 
     const wake = (key: Key, scope: Promotable = "input") =>
-      Effect.sync(() => {
-        const execution = executions.get(key)
-        if (execution !== undefined) {
-          // Coalesced wakes keep the widest scope: "input" subsumes "steer".
-          execution.pendingWake = execution.pendingWake === "input" ? "input" : scope
-          return
-        }
-        start(key, false, scope)
-      })
+      withAdmission(
+        Effect.sync(() => {
+          const execution = executions.get(key)
+          if (execution !== undefined) {
+            // Coalesced wakes keep the widest scope: "input" subsumes "steer".
+            execution.pendingWake = execution.pendingWake === "input" ? "input" : scope
+            return
+          }
+          start(key, false, scope)
+        }),
+      )
 
     const interrupt = (key: Key, reason?: Reason): Effect.Effect<boolean> =>
       Effect.sync(() => {

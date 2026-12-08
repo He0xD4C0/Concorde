@@ -31,7 +31,7 @@ test("Export from the header menu while /export runs, or a second click on a Hom
     { type: "export.requested", target: { ...target } },
     { type: "export.fetched", attempt: 1, target, data: exported },
     { type: "export.requested", target },
-    { type: "export.saved", attempt: 1, target, filename: "ses_1.json", saved: true },
+    { type: "export.saved", attempt: 1, target, filename: "renamed.json" },
   ])
 
   expect(first?.effects).toEqual([{ type: "export.fetch", attempt: 1, target }])
@@ -42,7 +42,7 @@ test("Export from the header menu while /export runs, or a second click on a Hom
   expect(fetched?.effects).toEqual([{ type: "export.save", attempt: 1, target, data: exported }])
   expect(selectSessionExporting(fetched!.state, target)).toBe(true)
   expect(again?.effects).toEqual([])
-  expect(saved?.effects).toEqual([{ type: "toast.exported", filename: "ses_1.json" }])
+  expect(saved?.effects).toEqual([{ type: "toast.exported", filename: "renamed.json" }])
   expect(selectSessionExporting(saved!.state, target)).toBe(false)
 })
 
@@ -61,7 +61,7 @@ test("a cancelled save is quiet, a failure toasts, and a stale result is dropped
   const [, , cancelled] = replay([
     { type: "export.requested", target },
     { type: "export.fetched", attempt: 1, target, data: exported },
-    { type: "export.saved", attempt: 1, target, filename: "ses_1.json", saved: false },
+    { type: "export.saved", attempt: 1, target, filename: null },
   ])
 
   const [, failed, retried, stale] = replay([

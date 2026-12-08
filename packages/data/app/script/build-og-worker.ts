@@ -3,17 +3,26 @@
 // and lab names. services/data/script/build.ts runs this and deploys every file there. It is
 // outside .output because the site's own build replaces that directory. test/og.test.ts builds it too, so PR CI
 // catches a broken build before the deploy does.
-import { mkdir, rm } from "node:fs/promises"
+import { mkdir } from "node:fs/promises"
 import path from "node:path"
 import { decompress } from "wawoff2"
+import { buildKey, withBuild } from "../../../../script/build-workspace"
 
 const root = path.join(import.meta.dir, "..")
 
 if (import.meta.main) await buildOgWorker(path.join(root, ".og-worker"))
 
 export async function buildOgWorker(out: string) {
-  await rm(out, { recursive: true, force: true })
-  await mkdir(out, { recursive: true })
+  const destination = path.resolve(out)
+  await withBuild(buildKey("og-worker", destination), [destination], async (stage, publish) => {
+    const source = path.join(stage, "worker")
+    await compile(source)
+    await publish([{ source, destination }])
+  })
+}
+
+async function compile(out: string) {
+  await mkdir(out)
   const result = await Bun.build({
     entrypoints: [path.join(root, "src/og/worker.ts")],
     outdir: out,

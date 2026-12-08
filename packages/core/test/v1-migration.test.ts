@@ -53,6 +53,7 @@ const session = (
   summary_deletions: null,
   summary_files: null,
   summary_diffs: null,
+  concorde: null,
   metadata: null,
   cost: 99,
   tokens_input: 99,

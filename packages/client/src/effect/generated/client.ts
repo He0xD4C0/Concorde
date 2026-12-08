@@ -7,6 +7,9 @@ import { ClientApi } from "../../contract"
 import type {
   ServerInfoOutput,
   ServerPairOutput,
+  ServerGrantsOutput,
+  ServerRevokeInput,
+  ServerRevokeOutput,
   ServerConnectInput,
   ServerConnectOutput,
   LocationGetInput,
@@ -109,6 +112,8 @@ import type {
   ExperimentalSessionInstructionsEntryRemoveOutput,
   ExperimentalSessionLogInput,
   ExperimentalSessionLogOutput,
+  MessageToolOutputInput,
+  MessageToolOutputOutput,
   MessageListInput,
   MessageListOutput,
   ModelListInput,
@@ -393,6 +398,14 @@ const EndpointServerInfo = (raw: RawClient["server.server"]) => () =>
 const EndpointServerPair = (raw: RawClient["server.server"]) => () =>
   preserveEffect<ServerPairOutput>()(raw["server.pair"]({}).pipe(Effect.mapError(mapClientError)))
 
+const EndpointServerGrants = (raw: RawClient["server.server"]) => () =>
+  preserveEffect<ServerGrantsOutput>()(raw["server.grants"]({}).pipe(Effect.mapError(mapClientError)))
+
+const EndpointServerRevoke = (raw: RawClient["server.server"]) => (input: ServerRevokeInput) =>
+  preserveEffect<ServerRevokeOutput>()(
+    raw["server.revoke"]({ params: { id: input["id"] } }).pipe(Effect.mapError(mapClientError)),
+  )
+
 const EndpointServerConnect = (raw: RawClient["server.server"]) => (input: ServerConnectInput) =>
   preserveEffect<ServerConnectOutput>()(
     raw["server.connect"]({ params: { code: input["code"] } }).pipe(Effect.mapError(mapClientError)),
@@ -401,6 +414,8 @@ const EndpointServerConnect = (raw: RawClient["server.server"]) => (input: Serve
 const adaptGroupServer = (raw: RawClient["server.server"]) => ({
   info: EndpointServerInfo(raw),
   pair: EndpointServerPair(raw),
+  grants: EndpointServerGrants(raw),
+  revoke: EndpointServerRevoke(raw),
   connect: EndpointServerConnect(raw),
 })
 
@@ -494,6 +509,7 @@ const EndpointSessionCreate = (raw: RawClient["server.session"]) => (input?: Ses
         agent: input?.["agent"],
         model: input?.["model"],
         location: input?.["location"],
+        concorde: input?.["concorde"],
         metadata: input?.["metadata"],
         permissions: input?.["permissions"],
       },
@@ -552,6 +568,7 @@ const EndpointSessionUpdate = (raw: RawClient["server.session"]) => (input: Sess
       params: { sessionID: input["sessionID"] },
       payload: {
         title: input["title"],
+        concorde: input["concorde"],
         metadata: input["metadata"],
         permissions: input["permissions"],
         archived: input["archived"],
@@ -936,6 +953,14 @@ const adaptGroupExperimentalSession = (raw: RawClient["server.session"]) => ({
   log: EndpointExperimentalSessionLog(raw),
 })
 
+const EndpointMessageToolOutput = (raw: RawClient["server.message"]) => (input: MessageToolOutputInput) =>
+  preserveEffect<MessageToolOutputOutput>()(
+    raw["session.tool.output"]({
+      params: { sessionID: input["sessionID"], messageID: input["messageID"], callID: input["callID"] },
+      query: { offset: input["offset"] },
+    }).pipe(Effect.mapError(mapClientError)),
+  )
+
 const EndpointMessageList = (raw: RawClient["server.message"]) => (input: MessageListInput) =>
   preserveEffect<MessageListOutput>()(
     raw["session.messages"]({
@@ -944,7 +969,10 @@ const EndpointMessageList = (raw: RawClient["server.message"]) => (input: Messag
     }).pipe(Effect.mapError(mapClientError)),
   )
 
-const adaptGroupMessage = (raw: RawClient["server.message"]) => ({ list: EndpointMessageList(raw) })
+const adaptGroupMessage = (raw: RawClient["server.message"]) => ({
+  toolOutput: EndpointMessageToolOutput(raw),
+  list: EndpointMessageList(raw),
+})
 
 const EndpointModelList = (raw: RawClient["server.model"]) => (input?: ModelListInput) =>
   preserveEffect<ModelListOutput>()(
@@ -2211,9 +2239,17 @@ const adaptGroupConfig = (raw: RawClient["server.config"]) => ({
   shells: EndpointConfigShells(raw),
 })
 
-const EndpointExperimentalConfigUpdate = (raw: RawClient["server.config"]) => (input: ExperimentalConfigUpdateInput) =>
+const EndpointExperimentalConfigUpdate = (raw: RawClient["server.config"]) => (input?: ExperimentalConfigUpdateInput) =>
   preserveEffect<ExperimentalConfigUpdateOutput>()(
-    raw["config.update"]({ payload: { shell: input["shell"] } }).pipe(Effect.mapError(mapClientError)),
+    raw["config.update"]({
+      payload: {
+        compatibleProvider: input?.["compatibleProvider"],
+        shell: input?.["shell"],
+        websearch: input?.["websearch"],
+        mcpTool: input?.["mcpTool"],
+        mcpServer: input?.["mcpServer"],
+      },
+    }).pipe(Effect.mapError(mapClientError)),
   )
 
 const adaptGroupExperimentalConfig = (raw: RawClient["server.config"]) => ({

@@ -4,32 +4,17 @@
   content.
 -->
 
-# Report an opencode Issue
+# Report a Concorde Issue
 
-Use this skill when the user wants to report an opencode issue or bug. Your job
-is to turn the user's problem into a useful GitHub issue with standard
+Use this skill when the user wants to report a Concorde issue or bug. Your job
+is to turn the user's problem into a useful report with standard
 diagnostics plus the context needed to reproduce and resolve it.
 
 ## Workflow
 
-1. Check that it is a bug. Read the documentation page for the area at
-   <https://opencode.ai/docs/>. If OpenCode works as documented, tell the user
-   instead of filing an issue.
-2. Search for an existing issue with
-   `gh issue list --repo anomalyco/opencode --state all --search "<keywords>"`.
-   If one matches, give the user its URL and offer to add their details there
-   instead of opening a new one.
-3. Collect the standard diagnostics below. Compare the opencode version with the
-   latest release (`gh release view --repo anomalyco/opencode --json tagName`).
-   If the user is behind, ask them to update and check whether it still happens.
-4. Ask only for missing details that are necessary to reproduce or understand
-   impact.
-5. Draft the issue in the standard format below.
-6. Publish it with GitHub CLI after the user confirms the title and body.
-
-Do not publish an issue without user confirmation. If GitHub CLI is not
-installed or not authenticated, explain the blocker and provide the exact issue
-title/body for the user.
+1. Check the behavior against the bundled Concorde guide.
+2. Collect the standard diagnostics below and ask only for missing reproduction details.
+3. Prepare the report and give it to the user to share through their support channel.
 
 ## Standard Diagnostics
 
@@ -39,9 +24,9 @@ that the user says differ, for example when the bug is in another install.
 
 Collect these values when possible:
 
-- opencode version: run `opencode --version`.
-- Client: the TUI, the desktop app, `opencode run`, the web app, or a server
-  started with `opencode serve`.
+- Concorde version: run `concorde --version`.
+- Client: the TUI, the desktop app, `concorde run`, the web app, or a server
+  started with `concorde serve`.
 - Model and provider: the provider and model ID in use when the problem
   happened, if the problem involves a model.
 - Operating system: run `uname -a` on Unix-like systems, or `ver` on Windows.
@@ -61,10 +46,9 @@ guessing.
 
 ## Logs
 
-OpenCode writes logs to `opencode.log` in the log directory named in the
-snapshot, or `opencode-<channel>.log` for builds run from source. Find the
-lines around the failure, such as the error and the few lines before it, and
-include only those, at most about 40 lines. Never attach a whole log file.
+On desktop, use Help > Export logs. For a standalone Core, check the log directory
+in the diagnostics snapshot. Include only the lines around the failure. Redact
+private paths or credentials before sharing.
 
 ## User-Specific Context
 
@@ -76,7 +60,7 @@ Capture the details that make the issue actionable:
 - Reproduction steps, ideally minimal and numbered.
 - Relevant logs, stack traces, screenshots, terminal output, or config snippets.
 - Whether the issue is reproducible consistently, intermittently, or only once.
-- Recent changes that may be related, such as updating opencode, changing
+- Recent changes that may be related, such as updating Concorde, changing
   config, installing a plugin, changing terminal, or switching workspace.
 - Workarounds tried and whether they helped.
 
@@ -98,7 +82,7 @@ otherwise:
 
 ## Environment
 
-- opencode version: <!-- value or Unavailable: reason -->
+- Concorde version: <!-- value or Unavailable: reason -->
 - Client: <!-- TUI, desktop, run, web, or serve -->
 - Model and provider: <!-- provider/model, or Not relevant -->
 - OS: <!-- value or Unavailable: reason -->
@@ -134,19 +118,3 @@ Keep the title short and searchable. Prefer the form:
 
 Examples: `tui: skills dialog crashes outside location provider`,
 `cli: local service config writes release filename`.
-
-## Publishing With GitHub CLI
-
-Use GitHub CLI from the repository checkout when available:
-
-```sh
-gh issue create --title "<title>" --body-file <file>
-```
-
-Write the body to a temporary markdown file first so quoting, newlines, logs,
-and code fences are preserved. If the issue belongs in a specific repository,
-use `--repo owner/name`. If labels are obvious and the repo accepts them, add
-`--label bug`; otherwise omit labels rather than guessing.
-
-After publishing, report the created issue URL to the user and mention any
-diagnostics that were unavailable.

@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
-import { UnauthorizedError } from "../errors.js"
+import { ForbiddenError, UnauthorizedError } from "../errors.js"
 
 export const ServerInfo = Schema.Struct({
   version: Schema.String,
@@ -32,6 +32,10 @@ export const PairingSession = Schema.Struct({
 }).annotate({ identifier: "PairingSession" })
 export type PairingSession = typeof PairingSession.Type
 
+export const PairedClient = Schema.Struct({
+  id: Schema.String, client: Schema.String, issuedAt: Schema.Int, expiresAt: Schema.Int,
+}).annotate({ identifier: "PairedClient" })
+
 export const PAIRING_CONNECT_PATH = "/auth/connect/:code"
 
 const PAIRING_CONNECT_URL = /^\/auth\/connect\/[^/]+$/
@@ -55,6 +59,7 @@ export const ServerGroup = HttpApiGroup.make("server.server")
   .add(
     HttpApiEndpoint.post("server.pair", "/api/pair", {
       success: PairingCode,
+      error: ForbiddenError,
     }).annotateMerge(
       OpenApi.annotations({
         identifier: "server.pair",
@@ -62,6 +67,16 @@ export const ServerGroup = HttpApiGroup.make("server.server")
         description: "Create a short-lived, single-use code for a /auth/connect/:code pairing link.",
       }),
     ),
+  )
+  .add(
+    HttpApiEndpoint.get("server.grants", "/api/pair/clients", {
+      success: Schema.Array(PairedClient), error: ForbiddenError,
+    }).annotateMerge(OpenApi.annotations({ identifier: "server.grants", summary: "List paired clients" })),
+  )
+  .add(
+    HttpApiEndpoint.delete("server.revoke", "/api/pair/clients/:id", {
+      params: { id: Schema.String }, success: Schema.Boolean, error: ForbiddenError,
+    }).annotateMerge(OpenApi.annotations({ identifier: "server.revoke", summary: "Revoke a paired client" })),
   )
   .add(
     HttpApiEndpoint.get("server.connect", PAIRING_CONNECT_PATH, {

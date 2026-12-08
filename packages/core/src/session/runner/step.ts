@@ -15,6 +15,8 @@ import { Permission } from "../../permission.js"
 import { Snapshot } from "../../snapshot.js"
 import { Tool } from "../../tool.js"
 import { ToolOutput } from "../../tool-output.js"
+import { Database } from "../../database/database.js"
+import * as SessionToolOutput from "../tool-output.js"
 import { QuestionTool } from "../../tool/plugin/question.js"
 import { StepFailedError } from "../error.js"
 import { SessionEvent } from "../event.js"
@@ -75,6 +77,7 @@ export const make = Effect.gen(function* () {
   const llm = yield* LLMClient.Service
   const snapshots = yield* Snapshot.Service
   const toolOutput = yield* ToolOutput.Service
+  const { db } = yield* Database.Service
 
   const attempt = Effect.fn("SessionStep.attempt")(function* (input: Input) {
     // The start snapshot only has to exist before local tools run, which cannot happen before Step.Started,
@@ -155,7 +158,17 @@ export const make = Effect.gen(function* () {
                 Effect.flatMap(toolOutput.truncate),
                 Effect.flatMap((outcome) => {
                   if (input.endsTurnTool !== undefined && event.name === input.endsTurnTool) endsTurn = true
-                  return publisher.toolExecution(event.id, event.name, outcome)
+                  const text = outcome[ToolOutput.FullText]
+                  const commit =
+                    text === undefined
+                      ? undefined
+                      : () =>
+                          SessionToolOutput.save(
+                            db,
+                            { sessionID: input.sessionID, messageID: input.assistantMessageID, callID: event.id },
+                            text,
+                          )
+                  return publisher.toolExecution(event.id, event.name, outcome, commit)
                 }),
                 Effect.catchTag("Tool.Error", (error) =>
                   publisher.failTool(event.id, toSessionError(error), error.metadata).pipe(Effect.asVoid),

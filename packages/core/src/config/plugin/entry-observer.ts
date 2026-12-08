@@ -3,7 +3,7 @@ export * as ConfigEntryObserver from "./entry-observer.js"
 import type { EventDomain } from "@opencode/plugin/effect/event"
 import type { Entry } from "@opencode/schema/config"
 import { FSUtil } from "@opencode/util/fs-util"
-import { Effect, PubSub, Stream } from "effect"
+import { Effect, PubSub, Semaphore, Stream } from "effect"
 import path from "path"
 import { isDeepStrictEqual } from "node:util"
 import { Config } from "../../config.js"
@@ -13,14 +13,17 @@ export const observe = Effect.fnUntraced(function* (
   event: EventDomain,
   reload: Effect.Effect<void>,
   select?: (entries: readonly Entry[]) => unknown,
+  options?: { readonly synchronize: true },
 ) {
   const loaded = { entries: yield* config.entries() }
+  const lock = Semaphore.makeUnsafe(1)
   const refresh = Effect.gen(function* () {
     const entries = yield* config.entries()
-    const changed = !select || !isDeepStrictEqual(select(loaded.entries), select(entries))
+    const changed = select ? !isDeepStrictEqual(select(loaded.entries), select(entries)) : entries !== loaded.entries || !options
     loaded.entries = entries
     if (changed) yield* reload
-  })
+  }).pipe(lock.withPermit)
+  if (options?.synchronize && config.onRefresh) yield* config.onRefresh(refresh)
   yield* event.subscribe({ types: ["config.updated"] }).pipe(
     Stream.runForEach(() => refresh),
     Effect.forkScoped({ startImmediately: true }),

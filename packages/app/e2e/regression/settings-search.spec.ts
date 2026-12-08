@@ -59,9 +59,9 @@ async function findShortcut(page: Page) {
 test("pointer selection, keyboard navigation, the empty state, and the local find shortcut", async ({ page }) => {
   const view = await open(page)
   await view.search.fill("font")
-  const code = view.results.getByRole("option", { name: "Code Font, Appearance", exact: true })
-  const terminal = view.results.getByRole("option", { name: "Terminal Font, Appearance", exact: true })
-  const font = view.results.getByRole("option", { name: "UI Font, Appearance", exact: true })
+  const code = view.results.getByRole("option", { name: "Code Font, This device, Appearance", exact: true })
+  const terminal = view.results.getByRole("option", { name: "Terminal Font, This device, Appearance", exact: true })
+  const font = view.results.getByRole("option", { name: "UI Font, This device, Appearance", exact: true })
   await expect(view.results.getByRole("option")).toHaveText([
     "Code FontAppearance",
     "Terminal FontAppearance",
@@ -125,7 +125,7 @@ test("the narrow layout floats the results in the shared search list popover", a
   const body = popover.locator('[data-slot="search-list-body"]')
   await expect(body).toBeVisible()
   await expect(body).toHaveCSS("position", "absolute")
-  await expect(body.locator('[data-slot="search-list-header"]').first()).toHaveText("Pages")
+  await expect(body.locator('[data-slot="search-list-header"]').first()).toHaveText("PagesThis device")
   await expect(view.results.getByRole("option").first()).toHaveAttribute("data-slot", "search-list-row")
   await expect(body.locator('[data-slot="search-list-footer"]')).toHaveText(en["settings.search.refine"])
   await view.search.fill("zzzzzzzzzz")
@@ -170,7 +170,7 @@ test("a category's results stay under one run of headers when its groups interle
   )
 
   const runs = categories.filter((category, index) => category !== categories[index - 1])
-  expect(categories.filter((category) => category === "Settings")).toHaveLength(2)
+  expect(categories.filter((category) => category === "Settings")).toHaveLength(3)
   expect(runs).toEqual([...new Set(runs)])
 })
 
@@ -264,11 +264,11 @@ test("a search result reveal highlights once and cleans up after it finishes", a
   await expect(view.settings).toHaveAttribute("data-search-flashes", "1")
 })
 
-test("Models and Shortcuts leave focus on navigation until the user types", async ({ page }) => {
+test("Model visibility and Shortcuts leave focus on navigation until the user types", async ({ page }) => {
   const view = await open(page)
 
   for (const entry of [
-    { tab: "Models", search: "Search models" },
+    { tab: "Model visibility", search: "Search models" },
     { tab: "Shortcuts", search: "Search shortcuts" },
   ]) {
     await view.settings.getByRole("tab", { name: entry.tab, exact: true }).click()
@@ -502,12 +502,12 @@ test("multi-server results follow the selected server and keep the query on retu
   await expect(view.results.getByRole("option")).toHaveCount(1)
   await view.search.clear()
   await view.settings.getByRole("tab", { name: "Providers", exact: true }).click()
-  await view.settings.getByRole("button", { name: "Server This computer", exact: true }).click()
+  await view.settings.getByRole("button", { name: "Host This computer", exact: true }).click()
   await page.getByRole("menuitemradio", { name: "Build server", exact: true }).click()
 
   await view.search.fill("MCPs")
   await view.results.getByRole("option", { name: "MCPs, Build server, Extensions", exact: true }).click()
-  await expect(view.settings.getByRole("button", { name: "Server Build server", exact: true })).toBeVisible()
+  await expect(view.settings.getByRole("button", { name: "Host Build server", exact: true })).toBeVisible()
   await expect(view.settings.getByRole("tab", { name: "MCPs", exact: true })).toHaveAttribute("aria-selected", "true")
   await view.search.fill("Remote app name")
   await expect(view.results.getByRole("option")).toHaveCount(1)

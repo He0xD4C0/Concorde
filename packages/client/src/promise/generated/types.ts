@@ -11,6 +11,8 @@ export type ServerInfo = {
 
 export type PairingCode = { code: string; expires_in: number }
 
+export type PairedClient = { id: string; client: string; issuedAt: number; expiresAt: number }
+
 export type PairingSession = { token: string }
 
 export type AbsolutePath = string
@@ -177,6 +179,8 @@ export type SessionMessageToolStateRunning1 = {
   input: { [x: string]: any }
   metadata: { [x: string]: JsonValue }
 }
+
+export type SessionToolOutputPage = { text: string; total: number; nextOffset: number | null }
 
 export type ModelType =
   | "chat"
@@ -855,6 +859,10 @@ export type IntegrationCommandAttempt = { attemptID: IntegrationAttemptID; time:
 export type McpServer = {
   name: string
   status: McpStatusConnected | McpStatusPending | McpStatusDisabled | McpStatusFailed | McpStatusNeedsAuth
+  toolAccess?: Array<{
+    name: string
+    grant?: "primary-read" | "primary-search" | "executor-read" | "executor-write" | "executor-command" | "both-read"
+  }>
   title?: string
   integrationID?: IntegrationID
 }
@@ -1132,6 +1140,8 @@ export type V2EventServerConnected = {
 export type ReferenceSource = ReferenceLocalSource | ReferenceGitSource
 
 export type WorktreeList = Array<WorktreeDirectory>
+
+export type SessionConcorde = { access: "workspace" | "full"; workerModel?: ModelRef }
 
 export type SessionMessageModelSelected = {
   id: SessionMessageID
@@ -2491,6 +2501,16 @@ export type SessionStatsInfo = {
   models: Array<SessionStatsModelUsage>
 }
 
+export type SessionConfigurationUpdated = {
+  id: EventID
+  created: number
+  metadata?: { [x: string]: any }
+  type: "session.configuration.updated"
+  durable: { aggregateID: string; seq: EventSeq; version: 1 }
+  location?: LocationRef
+  data: { sessionID: SessionID; concorde: SessionConcorde }
+}
+
 export type ProviderRequest = {
   settings: ProviderSettings
   headers: { [x: string]: string }
@@ -2546,6 +2566,7 @@ export type SessionInfo = {
   time: { created: number; updated: number; busy?: number; idle?: number; viewed?: number; archived?: number }
   title?: string
   subpath?: RelativePath
+  concorde?: SessionConcorde
   metadata?: SessionMetadata
   permissions?: PermissionRuleset
   revert?: SessionRevert
@@ -2569,6 +2590,7 @@ export type SessionCreated = {
     title?: string
     agent?: AgentID
     model?: ModelRef
+    concorde?: SessionConcorde
     metadata?: SessionMetadata
     permissions?: PermissionRuleset
     version: string
@@ -2588,6 +2610,7 @@ export type SessionPermissions = {
 export type ConfigEntry =
   | {
       type: "document"
+      writable?: boolean
       path?: AbsolutePath
       info: {
         $schema?: string
@@ -2666,6 +2689,15 @@ export type ConfigEntry =
                   command: Array<string>
                   cwd?: string
                   environment?: { [x: string]: string }
+                  toolGrants?: {
+                    [x: string]:
+                      | "primary-read"
+                      | "primary-search"
+                      | "executor-read"
+                      | "executor-write"
+                      | "executor-command"
+                      | "both-read"
+                  }
                   disabled?: boolean
                   codemode?: boolean
                   timeout?: { startup?: number; catalog?: number; execution?: number }
@@ -2686,6 +2718,15 @@ export type ConfigEntry =
                         auth_server_metadata_url?: string
                       }
                     | false
+                  toolGrants?: {
+                    [x: string]:
+                      | "primary-read"
+                      | "primary-search"
+                      | "executor-read"
+                      | "executor-write"
+                      | "executor-command"
+                      | "both-read"
+                  }
                   disabled?: boolean
                   codemode?: boolean
                   timeout?: { startup?: number; catalog?: number; execution?: number }
@@ -2718,7 +2759,7 @@ export type ConfigEntry =
             | { repository: string; branch?: string; description?: string; hidden?: boolean }
             | { path: string; description?: string; hidden?: boolean }
         }
-        websearch?: false | { provider: "random" | WebSearchID }
+        websearch?: false | { url?: string; provider: "random" | WebSearchID }
         plugins?: Array<string | { package: string; options?: { [x: string]: JsonValue } }>
         worktree?: ConfigWorktree
         warming?: boolean | { prompt?: string; interval?: "auto" | (string & {}); duration?: string }
@@ -3059,6 +3100,7 @@ export type SessionEventDurable =
   | SessionMoved
   | SessionRenamed
   | SessionMetadataUpdated
+  | SessionConfigurationUpdated
   | SessionPermissions
   | SessionViewed
   | SessionArchived
@@ -3117,6 +3159,7 @@ export type V2Event =
   | SessionMoved
   | SessionRenamed
   | SessionMetadataUpdated
+  | SessionConfigurationUpdated
   | SessionPermissions
   | SessionViewed
   | SessionArchived
@@ -3224,6 +3267,10 @@ export type UnauthorizedError = { readonly _tag: "UnauthorizedError"; readonly m
 export const isUnauthorizedError = (value: unknown): value is UnauthorizedError =>
   typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "UnauthorizedError"
 
+export type ForbiddenError = { readonly _tag: "ForbiddenError"; readonly message: string }
+export const isForbiddenError = (value: unknown): value is ForbiddenError =>
+  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "ForbiddenError"
+
 export type LocationNotFoundError = {
   readonly _tag: "LocationNotFoundError"
   readonly location: { readonly directory: string }
@@ -3277,6 +3324,14 @@ export type MessageNotFoundError = {
 export const isMessageNotFoundError = (value: unknown): value is MessageNotFoundError =>
   typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "MessageNotFoundError"
 
+export type SessionBusyError = {
+  readonly _tag: "SessionBusyError"
+  readonly sessionID: string
+  readonly message: string
+}
+export const isSessionBusyError = (value: unknown): value is SessionBusyError =>
+  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "SessionBusyError"
+
 export type ConflictError = {
   readonly _tag: "ConflictError"
   readonly message: string
@@ -3304,14 +3359,6 @@ export type CommandExecutionError = {
 }
 export const isCommandExecutionError = (value: unknown): value is CommandExecutionError =>
   typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "CommandExecutionError"
-
-export type SessionBusyError = {
-  readonly _tag: "SessionBusyError"
-  readonly sessionID: string
-  readonly message: string
-}
-export const isSessionBusyError = (value: unknown): value is SessionBusyError =>
-  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "SessionBusyError"
 
 export type UnknownError = {
   readonly _tag: "UnknownError"
@@ -3441,10 +3488,6 @@ export type McpServerNotFoundError = {
 export const isMcpServerNotFoundError = (value: unknown): value is McpServerNotFoundError =>
   typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "McpServerNotFoundError"
 
-export type ForbiddenError = { readonly _tag: "ForbiddenError"; readonly message: string }
-export const isForbiddenError = (value: unknown): value is ForbiddenError =>
-  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "ForbiddenError"
-
 export type ProjectNotFoundError = {
   readonly _tag: "ProjectNotFoundError"
   readonly projectID: string
@@ -3567,6 +3610,12 @@ export type ServerInfoOutput = ServerInfo
 
 export type ServerPairOutput = PairingCode
 
+export type ServerGrantsOutput = Array<PairedClient>
+
+export type ServerRevokeInput = { readonly id: string }
+
+export type ServerRevokeOutput = boolean
+
 export type ServerConnectInput = { readonly code: string }
 
 export type ServerConnectOutput = PairingSession
@@ -3634,6 +3683,13 @@ export type SessionCreateInput = {
   readonly agent?: string | null | undefined
   readonly model?: { readonly id: string; readonly providerID: string; readonly variant?: string } | null | undefined
   readonly location?: { readonly directory: string } | null | undefined
+  readonly concorde?:
+    | {
+        readonly access: "workspace" | "full"
+        readonly workerModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
+      }
+    | null
+    | undefined
   readonly metadata?: { readonly [x: string]: JsonValue } | null | undefined
   readonly permissions?:
     | ReadonlyArray<{ readonly action: string; readonly resource: string; readonly effect: "allow" | "deny" | "ask" }>
@@ -3670,12 +3726,20 @@ export type SessionSwitchModelOutput = void
 
 export type SessionUpdateInput = {
   readonly sessionID: string
-  readonly title?: string | undefined
-  readonly metadata?: { readonly [x: string]: JsonValue } | undefined
+  readonly title?: string | null | undefined
+  readonly concorde?:
+    | {
+        readonly access: "workspace" | "full"
+        readonly workerModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
+      }
+    | null
+    | undefined
+  readonly metadata?: { readonly [x: string]: JsonValue } | null | undefined
   readonly permissions?:
     | ReadonlyArray<{ readonly action: string; readonly resource: string; readonly effect: "allow" | "deny" | "ask" }>
+    | null
     | undefined
-  readonly archived?: boolean | undefined
+  readonly archived?: boolean | null | undefined
 }
 
 export type SessionUpdateOutput = void
@@ -4130,6 +4194,10 @@ export type ExperimentalSessionImportInput = {
     }
     readonly title?: string
     readonly subpath?: string
+    readonly concorde?: {
+      readonly access: "workspace" | "full"
+      readonly workerModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
+    }
     readonly metadata?: { readonly [x: string]: JsonValue }
     readonly permissions?: ReadonlyArray<{
       readonly action: string
@@ -4196,6 +4264,15 @@ export type ExperimentalSessionLogInput = {
 }
 
 export type ExperimentalSessionLogOutput = SessionLogItem
+
+export type MessageToolOutputInput = {
+  readonly sessionID: string
+  readonly messageID: string
+  readonly callID: string
+  readonly offset?: number | undefined
+}
+
+export type MessageToolOutputOutput = SessionToolOutputPage
 
 export type MessageListInput = {
   readonly sessionID: string
@@ -4441,6 +4518,15 @@ export type ExperimentalMcpAddInput = {
         readonly command: ReadonlyArray<string>
         readonly cwd?: string
         readonly environment?: { readonly [x: string]: string }
+        readonly toolGrants?: {
+          readonly [x: string]:
+            | "primary-read"
+            | "primary-search"
+            | "executor-read"
+            | "executor-write"
+            | "executor-command"
+            | "both-read"
+        }
         readonly disabled?: boolean
         readonly codemode?: boolean
         readonly timeout?: { readonly startup?: number; readonly catalog?: number; readonly execution?: number }
@@ -4461,6 +4547,15 @@ export type ExperimentalMcpAddInput = {
               readonly auth_server_metadata_url?: string
             }
           | false
+        readonly toolGrants?: {
+          readonly [x: string]:
+            | "primary-read"
+            | "primary-search"
+            | "executor-read"
+            | "executor-write"
+            | "executor-command"
+            | "both-read"
+        }
         readonly disabled?: boolean
         readonly codemode?: boolean
         readonly timeout?: { readonly startup?: number; readonly catalog?: number; readonly execution?: number }
@@ -4689,6 +4784,7 @@ export type EventSubscribeInput = {
         | "session.moved"
         | "session.renamed"
         | "session.metadata.updated"
+        | "session.configuration.updated"
         | "session.permissions"
         | "session.viewed"
         | "session.archived"
@@ -4904,16 +5000,13 @@ export type ExperimentalAutomationCreateInput = {
         readonly event: string
         readonly args?: { readonly [x: string]: JsonValue }
       }
-  readonly action:
-    | {
-        readonly type: "prompt"
-        readonly prompt: string
-        readonly to?:
-          | { readonly session: string; readonly subagent?: never }
-          | { readonly subagent: string; readonly session?: never }
-      }
-    | { readonly type: "code"; readonly code: string; readonly args?: JsonValue }
-    | { readonly type: "shell"; readonly command: string }
+  readonly action: {
+    readonly type: "prompt"
+    readonly prompt: string
+    readonly to?:
+      | { readonly session: string; readonly subagent?: never }
+      | { readonly subagent: string; readonly session?: never }
+  }
   readonly expires?: string | undefined
 }
 
@@ -5262,7 +5355,89 @@ export type ConfigGetOutput = Array<ConfigEntry>
 
 export type ConfigShellsOutput = Array<ConfigShellOption>
 
-export type ExperimentalConfigUpdateInput = { readonly shell: string | null }
+export type ExperimentalConfigUpdateInput = {
+  readonly compatibleProvider?:
+    | {
+        readonly create: boolean
+        readonly id: string
+        readonly name: string
+        readonly protocol: "chat" | "responses" | "messages" | "gemini"
+        readonly baseURL: string
+        readonly models: readonly [string, ...Array<string>]
+      }
+    | undefined
+  readonly shell?: string | null | undefined
+  readonly websearch?: false | { readonly url?: string; readonly provider: "random" | string } | undefined
+  readonly mcpTool?:
+    | {
+        readonly server: string
+        readonly tool: string
+        readonly grant:
+          | "primary-read"
+          | "primary-search"
+          | "executor-read"
+          | "executor-write"
+          | "executor-command"
+          | "both-read"
+          | null
+      }
+    | undefined
+  readonly mcpServer?:
+    | {
+        readonly name: string
+        readonly config:
+          | {
+              readonly type: "local"
+              readonly command: ReadonlyArray<string>
+              readonly cwd?: string
+              readonly environment?: { readonly [x: string]: string }
+              readonly toolGrants?: {
+                readonly [x: string]:
+                  | "primary-read"
+                  | "primary-search"
+                  | "executor-read"
+                  | "executor-write"
+                  | "executor-command"
+                  | "both-read"
+              }
+              readonly disabled?: boolean
+              readonly codemode?: boolean
+              readonly timeout?: { readonly startup?: number; readonly catalog?: number; readonly execution?: number }
+              readonly protocol?: "legacy" | "auto" | "2026-07-28"
+              readonly pool?: boolean
+            }
+          | {
+              readonly type: "remote"
+              readonly url: string
+              readonly headers?: { readonly [x: string]: string }
+              readonly oauth?:
+                | {
+                    readonly client_id?: string
+                    readonly client_secret?: string
+                    readonly scope?: string
+                    readonly callback_port?: number
+                    readonly redirect_uri?: string
+                    readonly auth_server_metadata_url?: string
+                  }
+                | false
+              readonly toolGrants?: {
+                readonly [x: string]:
+                  | "primary-read"
+                  | "primary-search"
+                  | "executor-read"
+                  | "executor-write"
+                  | "executor-command"
+                  | "both-read"
+              }
+              readonly disabled?: boolean
+              readonly codemode?: boolean
+              readonly timeout?: { readonly startup?: number; readonly catalog?: number; readonly execution?: number }
+              readonly protocol?: "legacy" | "auto" | "2026-07-28"
+              readonly pool?: boolean
+            }
+      }
+    | undefined
+}
 
 export type ExperimentalConfigUpdateOutput = void
 

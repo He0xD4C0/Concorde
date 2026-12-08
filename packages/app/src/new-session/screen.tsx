@@ -3,6 +3,7 @@ import { useNewSessionLocationDialog } from "@/new-session/location/dialog"
 import { useTabs, type DraftTab } from "@/shell/tabs/tabs"
 import { useLayout } from "@/shell/state/layout"
 import { useSearchParams } from "@solidjs/router"
+import { SessionConfigurationFields } from "@/session/configuration-fields"
 import { createEffect, createMemo, createResource, on, untrack } from "solid-js"
 import { createComposerModel } from "@/composer/model"
 import { useComposerCommands } from "@/composer/commands"
@@ -100,7 +101,12 @@ export default function NewSessionPage(props: { draftId: string }) {
     <div class="relative size-full overflow-hidden flex flex-col">
       {suspendUntilPromptReady()}
       <div class="flex-1 min-h-0 flex flex-col gap-2 px-[var(--shell-inline-inset,8px)] pb-[var(--shell-bottom-inset,8px)] pt-[var(--shell-top-inset,8px)]">
-        <NewSessionView composer={model} project={project} workspace={workspace} location={location} />
+        <NewSessionView composer={model} project={project} workspace={workspace} location={location}
+          sessionControls={
+            <SessionConfigurationFields access={start.access()} workerModel={start.workerModel()}
+              onAccess={start.setAccess} onModel={start.setWorkerModel} />
+          }
+        />
       </div>
     </div>
   )

@@ -414,9 +414,9 @@ export function createServerNotificationState(input: {
 
       if (kind !== "permission") return input.data.session.form.list(sessionID)?.some((form) => form.id === requestID)
 
-      if (settings.permissions.autoApproves(projectSettingsKey(input.sdk.scope, session.projectID))) return false
-
-      return input.data.session.permission.list(sessionID)?.some((request) => request.id === requestID)
+      const request = input.data.session.permission.list(sessionID)?.find(item => item.id === requestID)
+      return !!request && (request.metadata?.concordeApproval === "command" ||
+        !settings.permissions.autoApproves(projectSettingsKey(input.sdk.scope, session.projectID)))
     }
 
     if (!pending()) return

@@ -11,12 +11,31 @@ export function triggerLabel(row: AutomationInfo, language: Language) {
     case "at":
       return language.t("automations.trigger.at", { date: wallClock(trigger.at, row, language) })
     case "every":
-      return language.t("automations.trigger.every", { interval: trigger.every.replace(/^1 /, "") })
+      return language.t("automations.trigger.every", { interval: formatInterval(trigger.every, language) })
     case "cron":
       return describeCron(trigger.cron, language) ?? trigger.cron
     case "event":
       return language.t("automations.trigger.event", { event: trigger.event, server: trigger.server })
   }
+}
+
+function formatInterval(interval: string, language: Language) {
+  const parts = /^(\S+) (nanos?|micros?|millis?|seconds?|minutes?|hours?|days?|weeks?)$/.exec(interval)
+  if (!parts) return interval
+  const count = Number(parts[1])
+  if (!Number.isFinite(count)) return interval
+
+  const unit = parts[2].replace(/s$/, "")
+  const scale = unit === "nano" ? 1e-6 : unit === "micro" ? 1e-3 : 1
+  const formatter = new Intl.NumberFormat(language.intl(), {
+    style: "unit",
+    unit: unit === "nano" || unit === "micro" || unit === "milli" ? "millisecond" : unit,
+    unitDisplay: "long",
+    maximumFractionDigits: 9,
+  })
+  const value = count * scale
+  if (value === 1) return formatter.formatToParts(value).find((part) => part.type === "unit")?.value ?? interval
+  return formatter.format(value)
 }
 
 // Covers the shapes people ask for ("every weekday at 9"). Anything else keeps its cron text.

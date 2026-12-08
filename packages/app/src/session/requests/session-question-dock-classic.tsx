@@ -132,6 +132,7 @@ function Option(props: {
 export const SessionQuestionDockClassic: Component<{
   request: FormInfo
   onSubmit?: () => void
+  autoFocus?: boolean
   // Answers from the composer: preset answers above, a custom answer field with the actions below.
   composer?: boolean
   respond?: (action: QuestionSendAction) => void
@@ -348,6 +349,7 @@ export const SessionQuestionDockClassic: Component<{
       if (raf !== undefined) cancelAnimationFrame(raf)
     })
 
+    if (props.autoFocus === false) return
     if (props.composer) return land()
 
     focus(pickFocus())

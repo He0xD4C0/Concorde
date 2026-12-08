@@ -1,29 +1,11 @@
 #!/usr/bin/env bun
-
-import { Script } from "@opencode/script"
-import { $ } from "bun"
-import { rm } from "node:fs/promises"
 import path from "node:path"
+import { mkdir } from "node:fs/promises"
+import { Script } from "@opencode/script"
+import { archiveDir, npmDir, workspaces } from "@opencode/script/pack"
+import { runBuild, withBuild, withBuildLock } from "./build-workspace"
 
-// Runs `bun run pack` for every package published to npm, after moving every workspace to the build
-// version so workspace dependencies pack at that version. Outputs land in dist/npm and dist/archives.
-const root = path.resolve(import.meta.dir, "..")
-process.chdir(root)
-console.log(`=== packing ${Script.version} (${Script.channel}) ===\n`)
-
-await rm("dist/npm", { recursive: true, force: true })
-await rm("dist/archives", { recursive: true, force: true })
-
-const pkgjsons = await Array.fromAsync(new Bun.Glob("**/package.json").scan({ absolute: true })).then((files) =>
-  files.filter((file) => !file.includes("node_modules") && !file.includes("dist")),
-)
-for (const file of pkgjsons) {
-  const text = await Bun.file(file).text()
-  await Bun.write(file, text.replaceAll(/"version": "[^"]+"/g, `"version": "${Script.version}"`))
-}
-await $`bun install`
-
-for (const name of [
+const names = [
   "schema",
   "codemode",
   "theme",
@@ -39,7 +21,27 @@ for (const name of [
   "sdk",
   "ui",
   "cli",
-]) {
-  console.log(`\n=== ${name} ===\n`)
-  await $`bun run pack`.cwd(path.join("packages", name))
-}
+]
+
+await withBuild("npm-pack", [npmDir, archiveDir], async (stage, publish) => {
+  const { packages } = await workspaces()
+  await withBuildLock("dependencies", () =>
+    runBuild(stage, "dependencies", [process.execPath, "install", "--frozen-lockfile", "--no-progress"]),
+  )
+  const env = {
+    CONCORDE_PACK_STAGE: stage,
+    OPENCODE_VERSION: Script.version,
+    OPENCODE_CHANNEL: Script.channel,
+  }
+  for (const name of names) {
+    const workspace = packages.get(`@opencode/${name}`)
+    if (!workspace) throw new Error(`Missing release workspace: ${name}`)
+    await runBuild(stage, `pack-${name}`, [process.execPath, "run", "pack"], { cwd: workspace.directory, env })
+  }
+  const archives = path.join(stage, "archives")
+  await mkdir(archives, { recursive: true })
+  await publish([
+    { source: path.join(stage, "npm"), destination: npmDir },
+    { source: archives, destination: archiveDir },
+  ])
+})

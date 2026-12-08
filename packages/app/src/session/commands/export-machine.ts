@@ -30,8 +30,7 @@ export type SessionExportEvent =
       readonly type: "export.saved"
       readonly attempt: number
       readonly target: SessionExportTarget
-      readonly filename: string
-      readonly saved: boolean
+      readonly filename: string | null
     }
   | {
       readonly type: "export.failed"
@@ -105,7 +104,10 @@ export function transitionSessionExport(state: SessionExportState, event: Sessio
     return { state: next, effects: [{ type: "toast.export-failed", message: event.message }] }
 
   // A cancelled save dialog is not a failure.
-  return { state: next, effects: event.saved ? [{ type: "toast.exported", filename: event.filename }] : NO_EFFECTS }
+  return {
+    state: next,
+    effects: event.filename === null ? NO_EFFECTS : [{ type: "toast.exported", filename: event.filename }],
+  }
 }
 
 export function selectSessionExporting(state: SessionExportState, target: SessionExportTarget) {

@@ -7,9 +7,9 @@ import {
   type DeepLinkEvent,
 } from "./machine"
 
-const project = `opencode://open-project?directory=${encodeURIComponent("C:\\work\\api")}`
+const project = `concorde://open-project?directory=${encodeURIComponent("C:\\work\\api")}`
 
-const session = `opencode://new-session?directory=%2Frepo&prompt=${encodeURIComponent("fix the build")}`
+const session = `concorde://new-session?directory=%2Frepo&prompt=${encodeURIComponent("fix the build")}`
 
 const ready = transitionDeepLinks(INITIAL_DEEP_LINK_STATE, { type: "server.ready" }).state
 
@@ -32,30 +32,30 @@ const asked = (effects: readonly DeepLinkEffect[]) =>
 describe("deep links", () => {
   test.each([
     { url: project, link: { type: "open-project", directory: "C:\\work\\api" } },
-    { url: "opencode://open-project?directory=/repo", link: { type: "open-project", directory: "/repo" } },
-    { url: "opencode://open-project?directory=C:/work/api", link: { type: "open-project", directory: "C:/work/api" } },
+    { url: "concorde://open-project?directory=/repo", link: { type: "open-project", directory: "/repo" } },
+    { url: "concorde://open-project?directory=C:/work/api", link: { type: "open-project", directory: "C:/work/api" } },
     { url: session, link: { type: "new-session", directory: "/repo", prompt: "fix the build" } },
     {
-      url: "opencode://new-session?directory=/repo",
+      url: "concorde://new-session?directory=/repo",
       link: { type: "new-session", directory: "/repo", prompt: undefined },
     },
-    { url: "opencode://open-project", link: undefined },
-    { url: "opencode://open-project?directory=%2Frepo%0A", link: undefined },
-    { url: "opencode://open-project?directory=%2Frepo%E2%80%AE", link: undefined },
-    { url: "opencode://open-project?directory=repo", link: undefined },
-    { url: "opencode://open-project?directory=~%2Frepo", link: undefined },
-    { url: "opencode://open-project?directory=C%3Arepo", link: undefined },
-    { url: "opencode://open-project?directory=%5Crepo", link: undefined },
-    { url: "opencode://open-project?directory=%2Frepo%2F..%2F..%2Fnet%2Fhost", link: undefined },
-    { url: "opencode://open-project?directory=%5C%5Chost%5Cshare", link: undefined },
-    { url: "opencode://open-project?directory=%5C%5C%3F%5CUNC%5Chost%5Cshare", link: undefined },
-    { url: "opencode://open-project?directory=%2F%2Fhost%2Fshare", link: undefined },
-    { url: "opencode://open-project?directory=%2F%5Chost%5Cshare", link: undefined },
-    { url: "opencode://open-project?directory=%2FNet%2Fhost%2Fshare", link: undefined },
-    { url: "opencode://open-project?directory=file%3A%2F%2Fhost%2Fshare", link: undefined },
-    { url: "opencode://console/authorized?window=a", link: undefined },
+    { url: "concorde://open-project", link: undefined },
+    { url: "concorde://open-project?directory=%2Frepo%0A", link: undefined },
+    { url: "concorde://open-project?directory=%2Frepo%E2%80%AE", link: undefined },
+    { url: "concorde://open-project?directory=repo", link: undefined },
+    { url: "concorde://open-project?directory=~%2Frepo", link: undefined },
+    { url: "concorde://open-project?directory=C%3Arepo", link: undefined },
+    { url: "concorde://open-project?directory=%5Crepo", link: undefined },
+    { url: "concorde://open-project?directory=%2Frepo%2F..%2F..%2Fnet%2Fhost", link: undefined },
+    { url: "concorde://open-project?directory=%5C%5Chost%5Cshare", link: undefined },
+    { url: "concorde://open-project?directory=%5C%5C%3F%5CUNC%5Chost%5Cshare", link: undefined },
+    { url: "concorde://open-project?directory=%2F%2Fhost%2Fshare", link: undefined },
+    { url: "concorde://open-project?directory=%2F%5Chost%5Cshare", link: undefined },
+    { url: "concorde://open-project?directory=%2FNet%2Fhost%2Fshare", link: undefined },
+    { url: "concorde://open-project?directory=file%3A%2F%2Fhost%2Fshare", link: undefined },
+    { url: "concorde://console/authorized?window=a", link: undefined },
     { url: "https://open-project?directory=/repo", link: undefined },
-    { url: "opencode://open-project/%E0%A4%A%", link: undefined },
+    { url: "concorde://open-project/%E0%A4%A%", link: undefined },
   ])("reads $url", ({ url, link }) => {
     expect(parseDeepLink(url)).toEqual(link)
   })
@@ -104,7 +104,7 @@ describe("deep links", () => {
 
   test("a link that started the app is asked about at once, and opens once the app's server is ready", () => {
     const result = replay([
-      { type: "links.received", urls: [project, "opencode://console/authorized?window=a"] },
+      { type: "links.received", urls: [project, "concorde://console/authorized?window=a"] },
       { type: "server.lost" },
       { type: "link.accepted", attempt: 1 },
       { type: "links.received", urls: [session] },
@@ -141,7 +141,7 @@ describe("deep links", () => {
   test("a link the app doesn't open changes nothing", () => {
     const next = transitionDeepLinks(INITIAL_DEEP_LINK_STATE, {
       type: "links.received",
-      urls: ["opencode://other", "opencode://open-project?directory=%5C%5Chost%5Cshare"],
+      urls: ["concorde://other", "concorde://open-project?directory=%5C%5Chost%5Cshare"],
     })
 
     expect(next.state).toBe(INITIAL_DEEP_LINK_STATE)

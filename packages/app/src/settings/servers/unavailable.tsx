@@ -48,6 +48,7 @@ export function SettingsServerUnavailable(props: {
     props.entry.connection?.type === "http" && !ServerConnection.builtin(props.entry.connection)
       ? props.entry.connection
       : undefined
+  const signedOut = () => props.entry.availability.status === "unauthorized"
 
   const edit = () => {
     const server = http()
@@ -72,10 +73,15 @@ export function SettingsServerUnavailable(props: {
           <div class="settings-server-unavailable" role="status">
             <Icon name="outline-hexagonal-warning" class="settings-server-unavailable-icon" />
             <div class="settings-server-unavailable-title">
-              {language.t("settings.server.unreachable.title", { server: props.entry.name })}
+              {signedOut()
+                ? language.t("session.error.signedOut")
+                : language.t("settings.server.unreachable.title", { server: props.entry.name })}
             </div>
             <div class="settings-server-unavailable-description">
-              {language.t("settings.server.unreachable.description", { server: props.entry.name })}
+              {language.t(
+                signedOut() ? "session.error.signedOut.description" : "settings.server.unreachable.description",
+                { server: props.entry.name },
+              )}
             </div>
             <div class="settings-server-unavailable-actions">
               <Button
@@ -88,7 +94,7 @@ export function SettingsServerUnavailable(props: {
                 {language.t("settings.server.unreachable.retry")}
               </Button>
               <Button size="normal" variant="ghost-muted" onClick={edit}>
-                {language.t("settings.server.unreachable.edit")}
+                {language.t(signedOut() ? "session.error.signedOut.signIn" : "settings.server.unreachable.edit")}
               </Button>
             </div>
           </div>

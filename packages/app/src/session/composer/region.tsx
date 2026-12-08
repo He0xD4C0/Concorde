@@ -8,6 +8,7 @@ import { useNavigate } from "@solidjs/router"
 import { Match } from "effect"
 import { createEffect, createMemo, on, onCleanup, onMount, Show, type Accessor } from "solid-js"
 import { Composer } from "@/composer/composer"
+import { SessionConfigurationFields } from "../configuration-fields"
 import { VoiceComposer } from "@/voice/composer"
 import { useComposerState } from "@/composer/persistence"
 import { createComposerControls } from "@/composer/selection"
@@ -62,6 +63,7 @@ export function createActiveSessionRegion(input: {
   timeline: SessionTimelineInteraction
   region: Region
   visible: Accessor<boolean>
+  conversationVisible: Accessor<boolean>
 }) {
   const command = useCommand()
   const data = useData()
@@ -166,7 +168,7 @@ export function createActiveSessionRegion(input: {
   }
 
   const handleKeyDown = (event: KeyboardEvent) => {
-    if (event.defaultPrevented) return
+    if (event.defaultPrevented || !input.conversationVisible()) return
     const path = event.composedPath()
     const target = path.find((item): item is HTMLElement => item instanceof HTMLElement)
     const active = activeElement()
@@ -341,6 +343,7 @@ export function createActiveSessionRegion(input: {
     centered: input.screen.centered,
     // A reader far enough up to see the jump-to-latest button stays put; anyone closer is taken to the new prompt.
     onResponseSubmit: () => {
+      if (!input.conversationVisible()) return
       const scroll = input.timeline.scroll
 
       if (input.timeline.follow.following() || !(scroll.overflow && scroll.jump)) input.timeline.actions.resume()
@@ -351,6 +354,7 @@ export function createActiveSessionRegion(input: {
       promptRef = element
     },
     setDockRef: input.timeline.view.setDockRef,
+    conversationVisible: input.conversationVisible,
   }
 
   const active = createMemo(
@@ -434,12 +438,21 @@ export function ActiveSessionComposerRegion(props: {
   screen: SessionScreen
   model: SessionComposerController
   suggestionBoundary: () => HTMLElement | undefined
+  conversationVisible: boolean
 }) {
   const location = useWorkspaceLocation()
   const data = useData()
   const server = useServerSDK()
   const language = useLanguage()
   const openRoute = useOpenSessionRoute()
+  const configuration = () => {
+    const info = props.session.data.info()
+    return info ? data.session.configuration(info.id) : undefined
+  }
+  const configurationError = () => {
+    const current = configuration()
+    return current?.status === "failed" ? errorMessage(current.error, language.t("common.requestFailed")) : undefined
+  }
 
   // Only the server's LocationNotFoundError for the session's own Location replaces the composer.
   // A refetched session info (on reconnect) must not remount the keyed view and close its open menu.
@@ -604,6 +617,7 @@ export function ActiveSessionComposerRegion(props: {
   return (
     <SessionComposerRegion
       controller={props.model.region}
+      conversationVisible={props.conversationVisible}
       subagent={
         <Show when={props.session.data.info()}>
           {(info) => (
@@ -664,11 +678,69 @@ export function ActiveSessionComposerRegion(props: {
                 }
               >
                 <VoiceComposer session={props.session.data.info()}>
+                  <div aria-live="polite">
+                    <Show when={configuration()}>
+                      {(save) => (
+                        <div class="flex flex-wrap items-center gap-2 px-2 pb-1 text-12-regular">
+                          <Show when={configurationError()} fallback={<span>{language.t("concorde.session.saving")}</span>}>
+                            {(error) => <span>{error()}</span>}
+                          </Show>
+                          <Show when={save().status === "failed"}>
+                            <button
+                              type="button"
+                              class="underline"
+                              onClick={() => {
+                                const info = props.session.data.info()
+                                if (info) void data.session.configure(info.id, save().desired)
+                              }}
+                            >
+                              {language.t("trace.retry")}
+                            </button>
+                            <button
+                              type="button"
+                              class="min-h-6 underline"
+                              data-prevent-autofocus
+                              onClick={() => {
+                                const info = props.session.data.info()
+                                if (!info) return
+                                data.session.discardConfiguration(info.id)
+                                props.model.region.focusPrompt()
+                              }}
+                            >
+                              {language.t("concorde.session.keepCurrentSettings")}
+                            </button>
+                          </Show>
+                        </div>
+                      )}
+                    </Show>
+                  </div>
                   <Composer
                     model={props.model.composer}
                     borderUnderlay
                     readOnly={props.model.queue.undoing()}
                     suggestionBoundary={props.suggestionBoundary}
+                    sessionControls={
+                      <Show when={!props.session.data.isChild() && props.session.data.info()}>
+                        {(info) => (
+                          <SessionConfigurationFields
+                            access={info().concorde?.access ?? "workspace"}
+                            workerModel={info().concorde?.workerModel}
+                            disabled={configuration()?.status === "saving"}
+                            onAccess={(access) => {
+                              const session = info()
+                              void data.session.configure(session.id, { access, workerModel: session.concorde?.workerModel })
+                            }}
+                            onModel={(workerModel) => {
+                              const session = info()
+                              void data.session.configure(session.id, {
+                                access: session.concorde?.access ?? "workspace",
+                                workerModel,
+                              })
+                            }}
+                          />
+                        )}
+                      </Show>
+                    }
                   />
                 </VoiceComposer>
               </Show>

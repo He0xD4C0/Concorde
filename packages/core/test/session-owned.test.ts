@@ -149,7 +149,7 @@ const setup = Effect.fnUntraced(function* (options?: {
     // This fixture supplies only the instance services exercised by Session.
     provide: (session) => Effect.provide(servicesFor(session.location) as Layer.Layer<Instance.Services>),
   })
-  const sessions = yield* Session.make().pipe(
+  const sessions = yield* Session.make((effect) => effect).pipe(
     Effect.satisfiesServicesType<
       | Bus.Service
       | Database.Service
@@ -518,6 +518,8 @@ describe("Session-owned handles", () => {
               expect(input).toEqual({
                 command: started.command,
                 cwd: source.directory,
+                environment: undefined,
+                workspaceRoot: source.directory,
                 timeout: 0,
                 metadata: { sessionID, background: true },
               })

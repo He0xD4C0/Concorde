@@ -29,7 +29,12 @@ export type LocationSyncState =
   | { readonly status: "disposed" }
 
 export type LocationSyncEvent =
-  | { readonly type: "target.updated"; readonly location: LocationRef; readonly connected: boolean }
+  | {
+      readonly type: "target.updated"
+      readonly location: LocationRef
+      readonly connected: boolean
+      readonly recheck?: boolean
+    }
   /** The server resolved the Location, so its folder exists. */
   | { readonly type: "info.resolved"; readonly attempt: number }
   | { readonly type: "sync.succeeded"; readonly attempt: number }
@@ -123,6 +128,7 @@ function targetUpdated(
 
     // Reconnecting checks the folder again without hiding the missing view meanwhile.
     if (state.status === "missing") return sync(state.location, attempt, true)
+    if (event.recheck) return sync(state.location, attempt, missingLocation(state, state.location) !== undefined)
 
     return unchanged(state)
   }

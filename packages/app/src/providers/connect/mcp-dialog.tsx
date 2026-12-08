@@ -1,6 +1,7 @@
-import { Component, createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js"
+import { Component, createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js"
 import fuzzysort from "fuzzysort"
-import type { McpServer } from "@opencode/client/promise"
+import type { ExperimentalMcpAddInput, McpServer } from "@opencode/client/promise"
+import { useServerSDK } from "@/runtime/server/client"
 import { useData } from "@/runtime/server/current"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import { Button } from "@opencode/ui/button"
@@ -25,6 +26,111 @@ const statusLabels = {
   disabled: "mcp.status.disabled",
 } as const
 
+function McpServerForm(props: { save: AddServer; exists: (name: string) => boolean; close: () => void }) {
+  const language = useLanguage()
+  const [transport, setTransport] = createSignal<"local" | "remote">("local")
+  const [busy, setBusy] = createSignal(false)
+  const [error, setError] = createSignal("")
+  const field = "w-full rounded-sm border border-v2-border-border-base bg-v2-background-bg-base px-2 py-1"
+  const submit = async (event: SubmitEvent & { currentTarget: HTMLFormElement }) => {
+    event.preventDefault()
+    if (busy()) return
+    const fields = new FormData(event.currentTarget)
+    const value = (key: string) => String(fields.get(key) ?? "")
+    const name = value("name").trim()
+    if (props.exists(name)) return setError(language.t("concorde.mcp.duplicate"))
+    const command = value("executable").trim()
+    const url = value("url").trim()
+    const validTarget = transport() === "local" ? !!command : URL.canParse(url) && ["http:", "https:"].includes(new URL(url).protocol)
+    if (!name || !validTarget) return setError(language.t("concorde.mcp.invalid"))
+    const args = value("arguments").replace(/\r\n/g, "\n").replace(/\n+$/, "")
+    const config: ExperimentalMcpAddInput["config"] = transport() === "local"
+      ? { type: "local", command: [command, ...(args ? args.split("\n") : [])] }
+      : { type: "remote", url }
+    setBusy(true)
+    setError("")
+    try {
+      await props.save(name, config)
+      props.close()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : language.t("common.requestFailed"))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <form onSubmit={submit} class="flex flex-col gap-3 p-4">
+    <h2>{language.t("concorde.mcp.add")}</h2>
+    <p>{language.t("concorde.mcp.scope")}</p>
+    <label>{language.t("concorde.mcp.name")}<input class={field} name="name" required autofocus /></label>
+    <label>{language.t("concorde.mcp.transport")}<select class={field} name="transport" onChange={event => setTransport(event.currentTarget.value === "local" ? "local" : "remote")}><option value="local">stdio</option><option value="remote">Streamable HTTP</option></select></label>
+    <Show when={transport() === "local"} fallback={<label>{language.t("concorde.mcp.url")}<input class={field} type="url" name="url" required /></label>}>
+      <label>{language.t("concorde.mcp.command")}<input class={field} name="executable" required /></label>
+      <label>{language.t("concorde.mcp.arguments")}<textarea class={field} rows={3} name="arguments" /></label>
+    </Show>
+    <Show when={error()}><p role="alert">{error()}</p></Show>
+    <div class="flex justify-end gap-2">
+      <Button type="button" variant="ghost" disabled={busy()} onClick={props.close}>{language.t("common.cancel")}</Button>
+      <Button type="submit" variant="submit" disabled={busy()}>{language.t("concorde.mcp.add")}</Button>
+    </div>
+  </form>
+}
+
+type Grant = NonNullable<NonNullable<McpServer["toolAccess"]>[number]["grant"]>
+type GrantSave = (server: string, tool: string, grant: Grant | null) => Promise<void>
+const grantChoices = ["primary-read", "primary-search", "both-read", "executor-read", "executor-write", "executor-command"] as const
+
+function ToolPermissions(props: { servers: McpServer[]; save: GrantSave }) {
+  const language = useLanguage()
+  const [selected, setSelected] = createSignal("")
+  const [chosenTool, setChosenTool] = createSignal("")
+  const [draftGrant, setDraftGrant] = createSignal<Grant | null>(null)
+  const [busy, setBusy] = createSignal(false)
+  const [feedback, setFeedback] = createSignal("")
+  const server = () => props.servers.find((item) => item.name === selected()) ?? props.servers[0]
+  const tools = () => server()?.toolAccess ?? []
+  const tool = () => tools().find((item) => item.name === chosenTool()) ?? tools()[0]
+  createEffect(() => {
+    const current = tool()
+    setDraftGrant(current?.grant ?? null)
+  })
+  const change = async (event: SubmitEvent & { currentTarget: HTMLFormElement }) => {
+    event.preventDefault()
+    const target = server()
+    const current = tool()
+    if (!target || !current || busy()) return
+    const grant = draftGrant()
+    setBusy(true)
+    setFeedback("")
+    try {
+      await props.save(target.name, current.name, grant)
+      setFeedback(language.t("concorde.mcp.saved"))
+    } catch (cause) {
+      setFeedback(cause instanceof Error ? cause.message : language.t("common.requestFailed"))
+    } finally { setBusy(false) }
+  }
+  return <form onSubmit={change} class="flex flex-col gap-2 p-3"><fieldset disabled={busy()} class="flex flex-col gap-2">
+    <legend>{language.t("concorde.mcp.access")}</legend>
+    <label>{language.t("concorde.mcp.name")}<select value={server()?.name} onChange={e => { setSelected(e.currentTarget.value); setChosenTool(""); setFeedback("") }}>
+      <For each={props.servers}>{item => <option value={item.name}>{item.name}</option>}</For>
+    </select></label>
+    <Show when={tool()} fallback={<p>{language.t("concorde.mcp.noTools")}</p>}>
+      <label>{language.t("concorde.mcp.tool")}<select value={tool()?.name} onChange={e => { setChosenTool(e.currentTarget.value); setFeedback("") }}>
+        <For each={tools()}>{item => <option value={item.name}>{item.name}</option>}</For>
+      </select></label>
+      <label>{language.t("concorde.mcp.roles")}<select name="grant" value={draftGrant() ?? ""} onChange={(event) => {
+        const value = event.currentTarget.value
+        setDraftGrant(grantChoices.find((item) => item === value) ?? null)
+      }}>
+        <option value="">{language.t("concorde.mcp.none")}</option>
+        <For each={grantChoices}>{item => <option value={item}>{language.t(`concorde.mcp.${item}` as const)}</option>}</For>
+      </select></label>
+      <p>{language.t("concorde.mcp.trusted")}</p>
+      <Button type="submit" variant="submit">{language.t("concorde.mcp.save")}</Button>
+    </Show>
+    <p role="status">{feedback()}</p>
+  </fieldset></form>
+}
+
 /** The MCPs dialog for the current workspace. */
 export const DialogSelectMcp: Component = () => {
   const sdk = useWorkspaceLocation()
@@ -35,20 +141,40 @@ export const DialogSelectMcp: Component = () => {
 /** Lists the MCP servers of `directory`; `server` opens directly on that server's error. */
 export const DialogMcp: Component<{ directory: string; server?: string }> = (props) => {
   const data = useData()
+  const api = useServerSDK().api
   const mcp = useMcpController(() => props.directory)
 
   createEffect(() => void data.location.mcp.server.sync({ directory: props.directory }).catch(() => undefined))
+  const refresh = (directory: string) => {
+    const ref = { directory }
+    data.location.mcp.server.invalidate(ref)
+    return data.location.mcp.server.sync(ref)
+  }
 
   return (
     <McpDialog
       servers={data.location.mcp.server.list({ directory: props.directory })}
       server={props.server}
       mcp={mcp.controller()}
+      onAdd={async (name, config) => {
+        const directory = props.directory
+        await api.experimental.config.update({ mcpServer: { name, config } })
+        await refresh(directory)
+      }}
+      onGrant={async (server, tool, grant) => {
+        const directory = props.directory
+        await api.experimental.config.update({ mcpTool: { server, tool, grant } })
+        await refresh(directory)
+      }}
     />
   )
 }
 
+type AddServer = (name: string, config: ExperimentalMcpAddInput["config"]) => Promise<void>
+
 export function McpDialog(props: {
+  onAdd?: AddServer
+  onGrant?: GrantSave
   servers: McpServer[] | undefined
   server?: string
   mcp: Pick<McpController, "state" | "dispatch" | "onFocus">
@@ -56,6 +182,8 @@ export function McpDialog(props: {
   const language = useLanguage()
   const platform = usePlatform()
   const [query, setQuery] = createSignal("")
+  const [adding, setAdding] = createSignal(false)
+  const [granting, setGranting] = createSignal(false)
 
   const servers = createMemo(() => props.servers ?? [])
   const statusOf = (name: string) => servers().find((server) => server.name === name)?.status
@@ -228,6 +356,20 @@ export function McpDialog(props: {
       </Show>
       <div class="contents" ref={listRef} style={{ display: detail() ? "none" : undefined }}>
         <DialogBody class="command-palette-body">
+          <Show when={!adding()} fallback={<McpServerForm save={props.onAdd!} exists={name => servers().some(server => server.name === name)} close={() => setAdding(false)} />}>
+            <Show when={(props.onGrant && servers().length) || props.onAdd}>
+              <div class="flex shrink-0 flex-wrap gap-2 px-2 pt-2">
+                <Show when={props.onGrant && servers().length}>
+                  <Button variant="neutral" onClick={() => setGranting(!granting())}>{language.t("concorde.mcp.access")}</Button>
+                </Show>
+                <Show when={props.onAdd}>
+                  <Button variant="neutral" size="normal" onClick={() => setAdding(true)}>{language.t("concorde.mcp.add")}</Button>
+                </Show>
+              </div>
+            </Show>
+            <Show when={granting() && props.onGrant}>
+              {(save) => <ToolPermissions servers={servers()} save={save()} />}
+            </Show>
           <SearchList
             query={query()}
             onQuery={setQuery}
@@ -309,6 +451,7 @@ export function McpDialog(props: {
               )
             }}
           </SearchList>
+          </Show>
         </DialogBody>
       </div>
     </Dialog>

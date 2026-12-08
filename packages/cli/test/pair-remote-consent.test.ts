@@ -110,9 +110,9 @@ test("pair --remote without a terminal fails before enabling anything, and help 
   expect(pair.exitCode).toBe(1)
   expect(pair.output).toBe(
     [
-      "This will expose your OpenCode server to the internet.",
+      "This will expose your Concorde server to the internet.",
       "Traffic is end-to-end encrypted, and access requires your server password.",
-      "To pair locally instead, run `opencode pair` without the --remote flag.",
+      "To pair locally instead, run `concorde pair` without the --remote flag.",
       "Run interactively or pass --yes to continue.",
       "",
     ].join(os.EOL),
@@ -120,4 +120,12 @@ test("pair --remote without a terminal fails before enabling anything, and help 
   expect(await Array.fromAsync(new Bun.Glob("**/service*.json").scan({ cwd: root, dot: true }))).toEqual([])
   expect(help.exitCode).toBe(0)
   expect(help.output).toContain("--yes")
+  const remoteServer = await cli(["--server", "http://127.0.0.1:1", "pair", "--remote", "--yes"])
+  expect(remoteServer.exitCode).toBe(1)
+  expect(remoteServer.output).toContain("--remote cannot be combined with --server")
+  expect(await Array.fromAsync(new Bun.Glob("**/service*.json").scan({ cwd: root, dot: true }))).toEqual([])
+  expect((await cli(["service", "set", "disabled", "true"])).exitCode).toBe(0)
+  const privateServer = await cli(["pair", "--list"])
+  expect(privateServer.exitCode).toBe(1)
+  expect(privateServer.output).toContain("Pairing requires a persistent server")
 })

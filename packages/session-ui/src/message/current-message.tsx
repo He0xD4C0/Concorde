@@ -68,6 +68,7 @@ export function SessionUserMessage(props: {
 }
 
 export function SessionAssistantContent(props: {
+  sessionID?: string
   message: SessionMessageAssistant
   content: SessionMessageAssistant["content"][number]
   contentID: string
@@ -117,6 +118,8 @@ export function SessionAssistantContent(props: {
         {(tool) => (
           <ToolDisplay
             id={props.contentID}
+            callID={tool().id}
+            sessionID={props.sessionID}
             tool={tool().name}
             input={currentToolInput(tool())}
             metadata={currentToolMetadata(tool())}

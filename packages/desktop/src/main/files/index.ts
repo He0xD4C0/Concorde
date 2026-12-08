@@ -132,12 +132,10 @@ function make(
         }),
       )
 
-      if (result.canceled) return false
-
-      if (!result.filePath) return false
+      if (result.canceled || !result.filePath) return null
       yield* fs.writeFile(result.filePath, new TextEncoder().encode(content))
 
-      return true
+      return path.basename(result.filePath)
     }),
     openPath: Effect.fn("DesktopFiles.openPath")(function* (target: string, application?: string) {
       if (!application) {

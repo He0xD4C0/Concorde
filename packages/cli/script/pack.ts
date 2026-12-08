@@ -2,50 +2,82 @@
 import { $ } from "bun"
 import pkg from "../package.json"
 import { Script } from "@opencode/script"
-import { archiveDir, npmDir } from "@opencode/script/pack"
-import { existsSync } from "fs"
-import { chmod, mkdir, rm, utimes } from "node:fs/promises"
+import { archiveDir, npmDir, packTarball } from "@opencode/script/pack"
+import { chmod, copyFile, cp, mkdir, readdir, stat, utimes } from "node:fs/promises"
 import path from "node:path"
+import {
+  buildKey,
+  fileInfo,
+  removeBuildPath,
+  stagingPath,
+  withBuild,
+  withBuildLock,
+} from "../../../script/build-workspace"
 
 // Packs the built CLI (dist/) into npm tarballs in dist/npm and standalone archives in dist/archives at
 // the repository root. The release workflow signs the macOS and Windows packages and archives afterwards.
 const dir = path.resolve(import.meta.dir, "..")
 const root = path.join(dir, "dist")
+const aggregate = process.env.CONCORDE_PACK_STAGE
 process.chdir(dir)
-await mkdir(npmDir, { recursive: true })
-await mkdir(archiveDir, { recursive: true })
 
-await packDistribution({
-  root,
-  name: pkg.name,
-  command: "opencode",
-  legacyCommand: "opencode2",
-  binary: "opencode",
-  packagePrefix: "@opencode/cli-",
-  archive: (target) => target.startsWith("linux-"),
-})
-if (existsSync(path.join(root, "node"))) {
-  await packDistribution({
-    root: path.join(root, "node"),
-    name: "@opencode/cli-node",
-    command: "opencode2-node",
-    binary: "opencode2-node",
-    packagePrefix: "@opencode/cli-node-",
-    archive: () => true,
+if (aggregate) await packAll(await stagingPath(aggregate))
+else
+  await withBuild("npm-pack", [npmDir, archiveDir], async (stage, publish) => {
+    await packAll(stage)
+    const outputs = []
+    for (const [name, destination] of [
+      ["npm", npmDir],
+      ["archives", archiveDir],
+    ] as const) {
+      const folder = path.join(stage, name)
+      if (!(await fileInfo(folder))) continue
+      for (const file of await readdir(folder))
+        outputs.push({ source: path.join(folder, file), destination: path.join(destination, file) })
+    }
+    await publish(outputs)
   })
+
+async function packAll(stage: string) {
+  await withBuildLock(buildKey("cli", root), () =>
+    withBuildLock(buildKey("cli-node", path.join(root, "node")), async () => {
+      await packDistribution(stage, {
+        root,
+        name: pkg.name,
+        command: "opencode",
+        legacyCommand: "opencode2",
+        binary: "opencode",
+        packagePrefix: "@opencode/cli-",
+        archive: (target) => target.startsWith("linux-"),
+      })
+      if (await fileInfo(path.join(root, "node"))) {
+        await packDistribution(stage, {
+          root: path.join(root, "node"),
+          name: "@opencode/cli-node",
+          command: "opencode2-node",
+          binary: "opencode2-node",
+          packagePrefix: "@opencode/cli-node-",
+          archive: () => true,
+        })
+      }
+    }),
+  )
 }
 
-async function packDistribution(input: {
-  root: string
-  name: string
-  command: string
-  legacyCommand?: string
-  binary: string
-  packagePrefix: string
-  archive: (target: string) => boolean
-}) {
+async function packDistribution(
+  stage: string,
+  input: {
+    root: string
+    name: string
+    command: string
+    legacyCommand?: string
+    binary: string
+    packagePrefix: string
+    archive: (target: string) => boolean
+  },
+) {
   const binaries: Record<string, string> = {}
-  for (const filepath of new Bun.Glob("*/package.json").scanSync({ cwd: input.root })) {
+  for (const filepath of Array.from(new Bun.Glob("*/package.json").scanSync({ cwd: input.root })).sort()) {
     const item = await Bun.file(`${input.root}/${filepath}`).json()
     if (!item.name.startsWith(input.packagePrefix)) continue
     binaries[item.name] = item.version
@@ -57,9 +89,11 @@ async function packDistribution(input: {
   if (!version) throw new Error(`No binary packages found for ${input.name}`)
   if (version !== Script.version) throw new Error(`Expected ${Script.version}, got ${version} for ${input.name}`)
 
-  await $`mkdir -p ${input.root}/${input.name}/bin`
-  await $`cp ./script/postinstall.mjs ${input.root}/${input.name}/postinstall.mjs`
-  await Bun.file(`${input.root}/${input.name}/bin/${input.command}.exe`).write(
+  const dispatcher = path.join(stage, "dispatchers", input.command)
+  await mkdir(path.join(dispatcher, "bin"), { recursive: true })
+  await copyFile(path.join(dir, "script/postinstall.mjs"), path.join(dispatcher, "postinstall.mjs"))
+  await Bun.write(
+    path.join(dispatcher, "bin", input.command + ".exe"),
     [
       `echo "Error: ${input.name}'s postinstall script was not run." >&2`,
       'echo "" >&2',
@@ -69,62 +103,76 @@ async function packDistribution(input: {
       "",
     ].join("\n"),
   )
-  await Bun.file(`${input.root}/${input.name}/package.json`).write(
-    JSON.stringify(
-      {
-        name: input.name,
-        bin: {
-          [input.command]: `./bin/${input.command}.exe`,
-          ...(input.legacyCommand ? { [input.legacyCommand]: `./bin/${input.command}.exe` } : {}),
-        },
-        ...(input.command !== input.binary ? { opencodeSourceBinary: input.binary } : {}),
-        scripts: { postinstall: "node ./postinstall.mjs" },
-        version,
-        license: pkg.license,
-        repository: { type: "git", url: "git+https://github.com/anomalyco/opencode.git" },
-        os: ["darwin", "linux", "win32"],
-        cpu: ["arm64", "x64"],
-        optionalDependencies: binaries,
-      },
-      null,
-      2,
-    ),
-  )
-
-  await Promise.all(Object.keys(binaries).map((name) => pack(`${input.root}/${name.replace("@opencode/", "")}`)))
-  await pack(`${input.root}/${input.name}`)
-  await Promise.all(
-    Object.keys(binaries)
-      .map((name) => name.slice(input.packagePrefix.length))
-      .filter(input.archive)
-      .map((target) =>
-        archive(
-          path.join(input.root, `${input.packagePrefix.replace("@opencode/", "")}${target}`, "bin"),
-          target,
-          input.binary,
-        ),
-      ),
-  )
-}
-
-async function pack(directory: string) {
-  if (process.platform !== "win32") await $`chmod -R 755 .`.cwd(directory)
-  await $`bun pm pack --destination ${npmDir}`.cwd(directory)
-}
-
-async function archive(bin: string, target: string, binary: string) {
-  const executable = `${binary}${target.startsWith("windows-") ? ".exe" : ""}`
-  const source = path.join(bin, executable)
-  if (!(await Bun.file(source).exists()) || !Bun.file(source).size) throw new Error(`Missing binary: ${source}`)
-  // GitHub artifact downloads lose execute bits. Fixed timestamps make retries reproducible.
-  await chmod(source, 0o755)
-  await utimes(source, new Date("1980-01-01T00:00:00Z"), new Date("1980-01-01T00:00:00Z"))
-  const extension = target.startsWith("linux-") ? "tar.gz" : "zip"
-  const output = path.join(archiveDir, `${binary}-${target}.${extension}`)
-  await rm(output, { force: true })
-  if (extension === "tar.gz") {
-    await $`tar --mtime=@0 --owner=0 --group=0 --numeric-owner -czf ${output} -C ${bin} ${executable}`
+  const manifest = {
+    name: input.name,
+    bin: {
+      [input.command]: `./bin/${input.command}.exe`,
+      ...(input.legacyCommand ? { [input.legacyCommand]: `./bin/${input.command}.exe` } : {}),
+    },
+    ...(input.command !== input.binary ? { opencodeSourceBinary: input.binary } : {}),
+    scripts: { postinstall: "node ./postinstall.mjs" },
+    version,
+    license: pkg.license,
+    os: ["darwin", "linux", "win32"],
+    cpu: ["arm64", "x64"],
+    optionalDependencies: binaries,
   }
-  if (extension === "zip") await $`zip -X -q ${output} ${executable}`.cwd(bin)
-  return output
+  await Bun.write(path.join(dispatcher, "package.json"), JSON.stringify(manifest, null, 2))
+  const npm = path.join(stage, "npm")
+  const archives = path.join(stage, "archives")
+  for (const name of Object.keys(binaries)) {
+    const target = name.slice(input.packagePrefix.length)
+    const directory = path.join(input.root, name.replace("@opencode/", ""))
+    const executable = input.binary + (target.startsWith("windows-") ? ".exe" : "")
+    const source = path.join(directory, "bin", executable)
+    const info = await stat(source)
+    if (!info.isFile() || !info.size) throw new Error(`Missing CLI executable: ${source}`)
+    const binaryManifest = await Bun.file(path.join(directory, "package.json")).json()
+    let packageDir = directory
+    if (process.platform !== "win32" && !(info.mode & 0o111)) {
+      packageDir = path.join(stage, "binaries", path.basename(directory))
+      await cp(directory, packageDir, { recursive: true })
+      await chmod(path.join(packageDir, "bin", executable), 0o755)
+    }
+    await packTarball(packageDir, npm, binaryManifest)
+    if (packageDir !== directory) await removeBuildPath(stage, packageDir)
+    if (input.archive(target)) {
+      await mkdir(archives, { recursive: true })
+      await archive(stage, archives, source, target, input.binary)
+    }
+  }
+  await packTarball(dispatcher, npm, manifest)
+}
+
+async function archive(stage: string, outputDir: string, source: string, target: string, binary: string) {
+  const bin = path.dirname(source)
+  const sandbox = path.join(bin, "sandbox")
+  const includeSandbox = (await fileInfo(sandbox))?.isDirectory()
+  const files = includeSandbox ? [path.basename(source), "sandbox"] : [path.basename(source)]
+  if (target.startsWith("linux-")) {
+    const output = path.join(outputDir, `${binary}-${target}.tar.gz`)
+    const script = path.resolve(import.meta.dir, "../../../script/package-tar.py")
+    await $`${process.env.PYTHON ?? "python"} ${script} ${output} ${bin} ${files}`
+    return
+  }
+  const directory = path.join(stage, "archive-source", target)
+  const file = path.join(directory, path.basename(source))
+  const timestamp = new Date("1980-01-01T00:00:00Z")
+  await mkdir(directory, { recursive: true })
+  await copyFile(source, file)
+  await chmod(file, 0o755)
+  await utimes(file, timestamp, timestamp)
+  if (includeSandbox) {
+    const destination = path.join(directory, "sandbox")
+    await cp(sandbox, destination, { recursive: true })
+    for (const name of await readdir(destination)) await utimes(path.join(destination, name), timestamp, timestamp)
+    await utimes(destination, timestamp, timestamp)
+  }
+  const output = path.join(outputDir, `${binary}-${target}.zip`)
+  if (process.platform === "win32") {
+    await $`tar -acf ${output} ${files}`.cwd(directory)
+  } else {
+    await $`zip -X -q -r ${output} ${files}`.cwd(directory)
+  }
+  await removeBuildPath(stage, directory)
 }

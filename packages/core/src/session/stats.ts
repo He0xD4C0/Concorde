@@ -1,5 +1,6 @@
 export * as SessionStats from "./stats.js"
 
+import { canonicalProjectID } from "../project/sql.js"
 import { DateTime, Effect, Option, Schema, type Types } from "effect"
 import { and, eq, gte, inArray, lt, sql } from "drizzle-orm"
 import { Model } from "@opencode/schema/model"
@@ -80,6 +81,7 @@ export class InvalidRangeError extends Schema.TaggedError<InvalidRangeError>()("
 
 export const get = Effect.fn("SessionStats.get")(function* (input: Input = {}) {
   const db = (yield* Database.Service).db
+  if (input.projectID) input = { ...input, projectID: yield* canonicalProjectID(db, input.projectID) }
   const to = input.to ?? Date.now()
   if (input.from !== undefined && input.from >= to) return yield* new InvalidRangeError({ from: input.from, to })
   const project = input.projectID === undefined ? sql`` : sql`AND session.project_id = ${input.projectID}`

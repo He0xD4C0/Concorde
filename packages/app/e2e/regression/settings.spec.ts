@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import type { ConfigEntry, OpenCodeEvent, SessionMessageInfo, WorktreeDirectory } from "@opencode/client/promise"
-import { NO_PROVIDER, REMOTE_SERVER, SERVER, holdRoute, project, seed, session } from "../utils/app"
+import { NO_PROVIDER, REMOTE_SERVER, SERVER, holdRoute, project, seed, session, sessionHref } from "../utils/app"
 import { mockMissingLocation, mockOpenCodeServer } from "../utils/mock-server"
 import { mockRemoteServer, mockWorkspace, openSession, openSettings, type WorkspaceInput } from "../utils/workspace"
 import { CONSOLE_URL, consoleGateway, consoleSignIn } from "../utils/console"
@@ -19,7 +19,6 @@ const sandboxes = Array.from({ length: 12 }, (_, index) => `${directory}/workspa
 const override =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Crect width='16' height='16' fill='red'/%3E%3C/svg%3E"
 
-const contributors = "https://api.github.com/repos/anomalyco/opencode/contributors?anon=1&per_page=1"
 
 test.use({ serviceWorkers: "block" })
 
@@ -65,16 +64,17 @@ test("settings has its own route and returns through app history", async ({ page
   const home = page.getByRole("button", { name: "Home", exact: true })
   await expect(page).toHaveURL("/settings")
   await expect(settings.getByRole("tab")).toHaveText([
+    "Host preferences",
+    "Providers",
+    "Extensions",
+    "Projects",
+    "Worktrees",
     "Preferences",
     "Appearance",
     "Notifications",
     "Shortcuts",
-    "Providers",
-    "Models",
-    "Extensions",
-    "Projects",
-    "Worktrees",
-    "Server",
+    "Model visibility",
+    "Connections",
     "Experimental",
     "About",
   ])
@@ -464,19 +464,19 @@ test("another server's settings page survives refresh", async ({ page }) => {
   await expect(page).toHaveURL(url)
 })
 
-test("single-server settings expose scoped pages without a server picker", async ({ page }) => {
-  const { settings } = await open(page, { hostname: "hailmary" })
-  await expect(settings.getByRole("tab", { name: "Server", exact: true })).toBeVisible()
-  await expect(settings.getByRole("tab", { name: "Servers", exact: true })).toHaveCount(0)
+test("a single host is visible above the settings navigation", async ({ page }) => {
+  const { settings } = await open(page, { hostname: "local-box" })
+  const host = settings.locator('[data-action="settings-server-select"]:visible')
+  await expect(host).toBeInViewport()
+  await expect(settings.getByRole("tab", { name: "Connections", exact: true })).toBeVisible()
 
-  for (const name of ["Projects", "Worktrees", "Providers", "Models", "Extensions"]) {
+  for (const name of ["Projects", "Worktrees", "Providers", "Model visibility", "Extensions"]) {
     await settings.getByRole("tab", { name, exact: true }).click()
     await expect(settings.getByRole("tab", { name, exact: true })).toHaveAttribute("aria-selected", "true")
-    await expect(settings.locator('[data-action="settings-server-select"]')).toHaveCount(0)
-    await expect(settings.getByText(/hailmary|This computer|Local server/i)).toHaveCount(0)
+    await expect(host).toBeInViewport()
   }
 
-  await settings.getByRole("tab", { name: "Server", exact: true }).click()
+  await settings.getByRole("tab", { name: "Host preferences", exact: true }).click()
   await expect(settings.getByText("Terminal shell", { exact: true })).toBeVisible()
   await settings.getByText("zsh", { exact: true }).click()
 
@@ -512,26 +512,115 @@ test("several servers share one selected server across per-server pages", async 
   const connected = settings.locator('[data-component="connected-providers-section"]')
 
   await settings.getByRole("tab", { name: "Providers", exact: true }).click()
-  // The server the app runs beside is named by its hostname; only the menu that chooses a server adds "This computer".
-  await expect(switcher).toHaveText("Serverhailmary")
+  await expect(switcher).toHaveAccessibleName("Host This computer")
   await expect(connected.getByText("No connected providers")).toBeVisible()
   await switcher.click()
-  await expect(page.getByRole("menuitemradio")).toHaveText(["hailmary· This computer", "Build server", /^Offline box/])
+  await expect(page.getByRole("menuitemradio")).toHaveText(["This computer", "Build server", /^Offline box/])
   await page.getByRole("menuitemradio", { name: "Build server", exact: true }).click()
   await expect(connected.getByText("OpenRouter", { exact: true })).toBeVisible()
   await expect(page).toHaveURL(
     (url) => url.searchParams.get("server") === REMOTE_SERVER && url.searchParams.get("tab") === "providers",
   )
 
-  await settings.getByRole("tab", { name: "Models", exact: true }).click()
-  await expect(switcher).toHaveText("ServerBuild server")
-  await expect(settings.getByRole("switch", { name: "Kimi K2.5", exact: true })).toBeVisible()
+  await settings.getByRole("tab", { name: "Model visibility", exact: true }).click()
+  await expect(switcher).toHaveAccessibleName("Host Build server")
+  const model = settings.getByRole("switch", { name: "Kimi K2.5", exact: true })
+  await expect(model).toBeVisible()
+  await expect(model).toBeChecked()
+  await model.press("Space")
+  await expect(model).not.toBeChecked()
+  await expect(settings.getByText("Uses the catalog from Build server. Visibility is saved on this device.")).toBeVisible()
 
   await switcher.click()
   await page.getByRole("menuitemradio", { name: /^Offline box/ }).click()
+  await expect(settings.getByRole("tab", { name: "Host preferences", exact: true })).toHaveAttribute("aria-selected", "true")
+  await expect(switcher).toHaveAccessibleName("Host Offline box")
   await expect(settings.getByRole("status").filter({ hasText: "Can't reach Offline box" })).toBeVisible()
   await expect(settings.getByRole("button", { name: "Retry", exact: true })).toBeVisible()
   await expect(settings.getByRole("button", { name: "Edit server", exact: true })).toBeVisible()
+})
+
+test("settings opens on the session host and keeps a pending shell update bound to it", async ({ page }) => {
+  const remoteDirectory = "/remote/settings-demo"
+  const remote = session({ id: "ses_host_settings", directory: remoteDirectory, title: "Remote settings session" })
+  const shells = [
+    { path: "/bin/zsh", name: "zsh", acceptable: true },
+    { path: "/bin/bash", name: "bash", acceptable: true },
+  ]
+  await mockRemoteServer(page, {
+    name: "Build server",
+    directory: remoteDirectory,
+    sessions: [remote],
+    shells,
+    configEntries: [{ type: "document", path: "/config/settings.jsonc", info: { shell: "/bin/bash" } }],
+  })
+  await mockWorkspace(page, {
+    name: "Settings demo",
+    directory,
+    sessions: [],
+    shells,
+    configEntries: [{ type: "document", path: "/config/settings.jsonc", info: { shell: "/bin/zsh" } }],
+    seed: { tabs: [{ session: remote.id, server: REMOTE_SERVER }] },
+  })
+  const href = sessionHref(remote.id, REMOTE_SERVER)
+  await page.goto(href)
+  await expect(page.locator('[data-component="composer-editor"]')).toBeEditable()
+  await page.keyboard.press("Control+,")
+  const settings = page.getByTestId("settings-screen")
+  const host = settings.locator('[data-action="settings-server-select"]:visible')
+  await expect(host).toHaveAccessibleName("Host Build server")
+  await settings.getByRole("tab", { name: "Host preferences" }).click()
+
+  const isConfig = (url: URL) => url.pathname === "/api/experimental/config"
+  const pending = await holdRoute(page, isConfig, { method: "PATCH" })
+  try {
+    await settings.getByText("bash", { exact: true }).click()
+    await page.getByRole("option", { name: "zsh", exact: true }).click()
+    const request = await pending.arrived
+    expect(new URL(request.url()).origin).toBe(REMOTE_SERVER)
+    expect(request.postDataJSON()).toEqual({ shell: "zsh" })
+
+    await page.setViewportSize({ width: 600, height: 730 })
+    await expect(host).toBeInViewport()
+    await host.focus()
+    await host.press("Enter")
+    const local = page.getByRole("menuitemradio", { name: "This computer", exact: true })
+    await expect(local).toBeInViewport()
+    await local.focus()
+    await local.press("Enter")
+    await expect(host).toHaveAccessibleName("Host This computer")
+    await expect(settings.getByRole("heading", { name: "Host preferences", exact: true })).toBeVisible()
+    const completed = page.waitForResponse((response) => response.request() === request)
+    pending.release()
+    expect((await completed).ok()).toBe(true)
+    expect(pending.requests).toHaveLength(1)
+    await expect(host).toHaveAccessibleName("Host This computer")
+    await settings.getByRole("button", { name: "Back to app" }).click()
+    await expect(page).toHaveURL(href)
+  } finally {
+    pending.release()
+  }
+})
+
+test("removing the selected settings host waits for explicit selection", async ({ page }) => {
+  await mockRemoteServer(page, { name: "Build server" })
+  const { settings } = await open(page)
+  const host = settings.locator('[data-action="settings-server-select"]:visible')
+
+  await host.click()
+  await page.getByRole("menuitemradio", { name: "Build server", exact: true }).click()
+  await settings.getByRole("tab", { name: "Connections", exact: true }).click()
+  const remote = settings.getByRole("region", { name: "Build server", exact: true })
+  await remote.getByRole("button", { name: "More options" }).click()
+  await page.getByRole("menuitem", { name: "Remove", exact: true }).click()
+  await expect(remote).toBeHidden()
+  await expect(page).toHaveURL((url) => url.searchParams.get("server") === "" && url.searchParams.get("tab") === "servers")
+  await expect(host).not.toHaveAccessibleName("Host This computer")
+
+  await host.click()
+  await page.getByRole("menuitemradio", { name: "This computer", exact: true }).click()
+  await expect(settings.getByRole("heading", { name: "Host preferences", exact: true })).toBeVisible()
+  await expect(host).toHaveAccessibleName("Host This computer")
 })
 
 for (const server of [
@@ -559,7 +648,8 @@ for (const server of [
       `/settings?server=${encodeURIComponent(server.url)}&project=${encodeURIComponent(remote)}&tab=general`,
     )
     const settings = page.getByTestId("settings-screen")
-    await expect(settings.getByRole("status").filter({ hasText: `Can't reach ${server.name}` })).toBeVisible()
+    const status = server.password ? "Signed out of this server" : `Can't reach ${server.name}`
+    await expect(settings.getByRole("status").filter({ hasText: status })).toBeVisible()
     await expect(settings.getByRole("heading", { name: "Projects", exact: true })).toBeVisible()
     await expect(page).toHaveURL(
       (url) =>
@@ -567,6 +657,20 @@ for (const server of [
         url.searchParams.get("tab") === "projects" &&
         !url.searchParams.has("project"),
     )
+
+    if (server.password) {
+      await settings.getByRole("button", { name: "Sign in again", exact: true }).click()
+      const dialog = page.getByRole("dialog")
+      const password = dialog.getByLabel("Password", { exact: true })
+      if (!(await password.isVisible())) await dialog.getByRole("button", { name: "Use password", exact: true }).click()
+      await password.fill(server.password)
+      await dialog.getByRole("button", { name: "Save", exact: true }).click()
+      await expect(dialog).toBeHidden()
+      await expect(settings.getByRole("status").filter({ hasText: status })).toBeHidden()
+      await expect(settings.locator('[data-action="settings-server-select"]:visible')).toHaveAccessibleName(
+        `Host ${server.name}`,
+      )
+    }
   })
 }
 
@@ -1369,51 +1473,18 @@ test.describe("pages open before slow data", () => {
     await expect(await skill).toHaveURL(`${consoleUrl}/org_acme/extensions?kind=skills&search=funnel`)
   })
 
-  for (const fails of [false, true]) {
-    test(`about ${fails ? "keeps its fallback when contributors fail" : "updates contributors later"}`, async ({
-      page,
-    }) => {
-      const { settings } = await open(page)
-      const gate = Promise.withResolvers<void>()
-      await page.route(contributors, async (route) => {
-        await gate.promise
-
-        if (fails) return route.abort("failed")
-        await route.fulfill({
-          json: [],
-          headers: {
-            "access-control-allow-origin": "*",
-            "access-control-expose-headers": "Link",
-            Link: `<${contributors}&page=1004>; rel="last"`,
-          },
-        })
-      })
-      const requested = page.waitForRequest(contributors)
-      await settings.getByRole("tab", { name: "About", exact: true }).click()
-      await requested
-      await expect(settings.getByText("Released under the MIT License", { exact: true })).toBeVisible()
-      await expect(settings.getByRole("link", { name: "935 others", exact: true })).toBeVisible()
-      await expect(settings.getByRole("button", { name: "Back to app" })).toBeVisible()
-
-      const website = settings.getByRole("link", { name: "www.opencode.ai", exact: true })
-      await website.focus()
-
-      const settled = fails
-        ? page.waitForEvent("requestfailed", (request) => request.url() === contributors)
-        : page.waitForResponse(contributors)
-
-      gate.resolve()
-      await settled
-      await expect(settings.getByRole("link", { name: fails ? "935 others" : "988 others", exact: true })).toBeVisible()
-      await expect(website).toBeFocused()
-    })
-  }
+  test("about shows Concorde and its license", async ({ page }) => {
+    const { settings } = await open(page)
+    await settings.getByRole("tab", { name: "About", exact: true }).click()
+    await expect(settings.getByRole("img", { name: "Concorde" })).toBeVisible()
+    await expect(settings.getByText("Released under the MIT License", { exact: true })).toBeVisible()
+    await expect(settings.getByRole("button", { name: "Third-party notices" })).toBeVisible()
+  })
 })
 
 test("the version's Copied tooltip closes when another settings page opens", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"])
   const { settings } = await open(page)
-  await page.route(contributors, (route) => route.abort("failed"))
   await settings.getByRole("tab", { name: "About", exact: true }).click()
   await settings.getByRole("button", { name: "Copy", exact: true }).click()
   const tooltip = page.getByRole("tooltip")
@@ -2603,7 +2674,7 @@ test("models: a Console provider picked on Providers opens its collapsed group, 
     .locator('[data-component="settings-models-console"]')
     .getByRole("button", { name: "OpenCode Anomaly", exact: true })
 
-  await settings.getByRole("tab", { name: "Models", exact: true }).click()
+  await settings.getByRole("tab", { name: "Model visibility", exact: true }).click()
   await group.click()
   await expect(group).toHaveAttribute("aria-expanded", "false")
 
@@ -2627,7 +2698,7 @@ test("the add server dialog keeps focus above fullscreen settings", async ({ pag
   await mockRemoteServer(page, { directory: "/remote/settings-demo" })
   const { settings } = await open(page)
   await expect(page.getByRole("dialog")).toHaveCount(0)
-  await settings.getByRole("tab", { name: "Servers", exact: true }).click()
+  await settings.getByRole("tab", { name: "Connections", exact: true }).click()
   await settings.getByRole("button", { name: "Add server" }).click()
 
   const editor = page.getByRole("dialog", { name: "Add server" })
@@ -2662,7 +2733,7 @@ test("the add server dialog pairs from a one-time link and explains a spent one"
   const link = `${paired}/auth/connect/one-time-code`
 
   const addServer = async () => {
-    await settings.getByRole("tab", { name: "Servers", exact: true }).click()
+    await settings.getByRole("tab", { name: "Connections", exact: true }).click()
     await settings.getByRole("button", { name: "Add server" }).click()
     const editor = page.getByRole("dialog", { name: "Add server" })
     await editor.getByLabel("Pairing link", { exact: true }).fill(link)
@@ -2677,7 +2748,7 @@ test("the add server dialog pairs from a one-time link and explains a spent one"
 
   const spent = await addServer()
   await expect(spent.getByRole("alert")).toHaveText(
-    "This pairing link expired or was already used. Run opencode pair to get a new one.",
+    "This pairing link expired or was already used. Run concorde pair to get a new one.",
   )
 })
 
@@ -2696,7 +2767,7 @@ test("a server check that answers after its dialog closed saves nothing and leav
   })
   const check = await holdRoute(page, /^http:\/\/127\.0\.0\.1:4098\/api\/info/)
   const { settings } = await open(page)
-  await settings.getByRole("tab", { name: "Servers", exact: true }).click()
+  await settings.getByRole("tab", { name: "Connections", exact: true }).click()
   await settings.getByRole("button", { name: "Add server" }).click()
   const editor = page.getByRole("dialog", { name: "Add server" })
   await editor.getByRole("button", { name: "Use password", exact: true }).click()
@@ -2743,7 +2814,7 @@ test("a pairing code with several addresses keeps the first one that works with 
   }
 
   const { settings } = await open(page)
-  await settings.getByRole("tab", { name: "Servers", exact: true }).click()
+  await settings.getByRole("tab", { name: "Connections", exact: true }).click()
   await settings.getByRole("button", { name: "Add server" }).click()
   const editor = page.getByRole("dialog", { name: "Add server" })
   await editor
@@ -2806,9 +2877,6 @@ for (const viewport of [
   { name: "mobile", width: 390, height: 844, bottom: true },
 ]) {
   test(`settings layout (${viewport.name}): every page scrolls inside settings with room below`, async ({ page }) => {
-    await page.route("https://api.github.com/repos/anomalyco/opencode/contributors?*", (route) =>
-      route.fulfill({ json: [] }),
-    )
     const { settings } = await open(page)
     await page.setViewportSize(viewport)
     const panel = settings.locator(".settings-content > .settings-panel:visible")
@@ -2828,16 +2896,17 @@ for (const viewport of [
     await expect(main).toHaveJSProperty("scrollTop", 0)
 
     if (viewport.name === "desktop") {
-      // Wheel over the settings gutter or the page list scrolls the page beside it.
+      // The settings gutter scrolls the page, and the longer navigation has its own scrollport.
       await settings.hover({ position: { x: 16, y: 200 } })
       await page.mouse.wheel(0, 200)
       await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
-      const top = await scroller.evaluate((element) => element.scrollTop)
-      await settings.getByRole("tab", { name: "Preferences", exact: true }).hover()
+      const nav = settings.getByRole("tablist")
+      await nav.hover({ position: { x: 20, y: 200 } })
       await page.mouse.wheel(0, 200)
-      await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBeGreaterThan(top)
+      await expect.poll(() => nav.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
       await expect(settings.getByRole("button", { name: "Back to app" })).toBeInViewport()
     }
+    await expect(settings.locator('[data-action="settings-server-select"]:visible')).toBeInViewport()
 
     const pages = [
       "Preferences",
@@ -2847,9 +2916,9 @@ for (const viewport of [
       "Projects",
       "Worktrees",
       "Providers",
-      "Models",
+      "Model visibility",
       "Extensions",
-      "Server",
+      "Connections",
       "About",
     ]
 

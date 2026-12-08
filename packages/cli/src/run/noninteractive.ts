@@ -95,6 +95,22 @@ export async function runNonInteractivePrompt(input: Input) {
   }
 
   const replyPermission = async (request: PermissionRequest) => {
+    if (request.metadata?.concordeApproval === "command") {
+      if (input.standalone) {
+        const message = "Command rejected because a private non-interactive run cannot receive manual approval."
+        UI.println(UI.Style.TEXT_WARNING_BOLD + "!", UI.Style.TEXT_NORMAL + message)
+        await input.client.permission.reply({
+          sessionID: request.sessionID,
+          requestID: request.id,
+          decision: "reject",
+          message,
+        })
+        return
+      }
+      UI.println(UI.Style.TEXT_WARNING_BOLD + "!", UI.Style.TEXT_NORMAL +
+        "Command awaiting approval in session " + request.sessionID + " (request " + request.id + "): " + request.resources.join("\n"))
+      return
+    }
     if (!input.auto)
       UI.println(
         UI.Style.TEXT_WARNING_BOLD + "!",

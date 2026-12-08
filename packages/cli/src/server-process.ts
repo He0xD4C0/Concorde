@@ -48,6 +48,8 @@ export const run = Effect.fnUntraced(function* (options: Options) {
 const processEffect = Effect.fnUntraced(function* (options: Options) {
   const inherited = process.env.OPENCODE_PTY_HANDOFF
   delete process.env.OPENCODE_PTY_HANDOFF
+  const binarySha256 = process.env.CONCORDE_DESKTOP_CORE_SHA256
+  delete process.env.CONCORDE_DESKTOP_CORE_SHA256
   const handoff =
     inherited === undefined
       ? undefined
@@ -73,7 +75,7 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
       const port = options.port ?? config.port ?? (options.mode === "service" ? ServiceConfig.defaultPort() : undefined)
       const findIncumbent =
         registrationFile !== undefined && port !== undefined
-          ? Service.incumbent({ file: registrationFile, url: serviceURL(hostname, port) })
+          ? Service.incumbent({ file: registrationFile, url: serviceURL(hostname, port), binarySha256 })
           : undefined
       if (findIncumbent !== undefined && (yield* findIncumbent) !== undefined) return
       // Desktop can launch the service directly without injecting its saved environment.
@@ -83,11 +85,10 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
         yield* RetainedImage.retain(global.cache, "service")
       const { start } = yield* Effect.promise(() => import("@opencode/server/process"))
       const environmentPassword = yield* Env.password
-      // Keep the lease credential out of the environment inherited by tools.
-      if (options.mode === "stdio") {
-        delete process.env.OPENCODE_PASSWORD
-        delete process.env.OPENCODE_SERVER_PASSWORD
-      }
+      // The server owns the credential. Tool processes must not inherit it.
+      delete process.env.CONCORDE_PASSWORD
+      delete process.env.OPENCODE_PASSWORD
+      delete process.env.OPENCODE_SERVER_PASSWORD
       const password =
         options.mode === "service"
           ? config.password || randomBytes(32).toString("base64url")
@@ -121,14 +122,10 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
           },
           config: {
             directory: process.env.OPENCODE_CONFIG_DIR,
-            project: !truthy(
+            // Keep the instruction discovery opt-out without enabling project config in the standalone Core.
+            project: truthy(
               process.env.OPENCODE_CONFIG_PROJECT_DISABLE ?? process.env.OPENCODE_DISABLE_PROJECT_CONFIG,
-            ),
-            // Config reads .claude only for skills; CLAUDE.md is gated under instructions.
-            claude: !(
-              truthy(process.env.OPENCODE_DISABLE_CLAUDE_CODE) ||
-              truthy(process.env.OPENCODE_DISABLE_CLAUDE_CODE_SKILLS)
-            ),
+            ) ? false : undefined,
             file: process.env.OPENCODE_CONFIG,
             content: process.env.OPENCODE_CONFIG_CONTENT,
           },
@@ -157,6 +154,7 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
                   if (!config.password) yield* ServiceConfig.password(password)
                   return yield* ServiceRegistration.register({
                     address,
+                    binarySha256,
                     password,
                     id: instanceID,
                     file: registrationFile,
@@ -185,7 +183,7 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
             return yield* Effect.fail(
               new Error(
                 `Managed service port ${port} on ${hostname} is already in use by ${owner ?? "another process"}. ` +
-                  "Configure another port with `opencode service set port <port>` and start the service again.",
+                  "Configure another port with `concorde service set port <port>` and start the service again.",
                 { cause: error },
               ),
             )

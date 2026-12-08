@@ -1,5 +1,6 @@
 import { Data, Match, Predicate } from "effect"
 import { isScriptFilePartID } from "./facts"
+import type { TurnErrorKind } from "./turn-phase-machine"
 
 export type PartRef = {
   messageID: string
@@ -70,7 +71,7 @@ export namespace TimelineRow {
   export class Error extends Data.TaggedClass("Error")<{
     userMessageID: string
     text: string
-    kind?: "free-limit" | "go-limit" | "budget-limit" | "model-budget-limit"
+    kind?: TurnErrorKind
     resetAt?: number
   }> {}
 
@@ -240,7 +241,7 @@ export type TimelineRowMap = {
   Error: {
     userMessageID: string
     text: string
-    kind?: "free-limit" | "go-limit" | "budget-limit" | "model-budget-limit"
+    kind?: TurnErrorKind
     resetAt?: number
   }
   CompactionQueued: { userMessageID: string; inboxID: string }

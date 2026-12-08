@@ -47,6 +47,7 @@ export const SessionTable = sqliteTable(
     summary_deletions: integer(),
     summary_files: integer(),
     summary_diffs: text({ mode: "json" }).$type<FileDiff.LegacyInfo[]>(),
+    concorde: text({ mode: "json" }).$type<Session.Concorde>(),
     metadata: text({ mode: "json" }).$type<Session.Metadata>(),
     cost: real().notNull().default(0),
     tokens_input: integer().notNull().default(0),
@@ -125,6 +126,17 @@ export const SessionPartTable = sqliteTable(
     primaryKey({ columns: [table.message_id, table.ordinal] }),
     index("session_part_session_message_idx").on(table.session_id, table.message_id, table.ordinal),
   ],
+)
+
+export const SessionToolOutputTable = sqliteTable(
+  "session_tool_output",
+  {
+    session_id: text().$type<SessionSchema.ID>().notNull().references(() => SessionTable.id, { onDelete: "cascade" }),
+    message_id: text().$type<SessionMessage.ID>().notNull().references(() => SessionMessageTable.id, { onDelete: "cascade" }),
+    call_id: text().notNull(),
+    data: blob({ mode: "buffer" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.session_id, table.message_id, table.call_id] })],
 )
 
 export const SessionInboxTable = sqliteTable(

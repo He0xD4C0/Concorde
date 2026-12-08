@@ -1,5 +1,5 @@
 export const dict = {
-  "desktop.menu.app": "OpenCode",
+  "desktop.menu.app": "Concorde",
   "desktop.menu.file": "Datoteka",
   "desktop.menu.edit": "Uredi",
   "desktop.menu.view": "Prikaz",
@@ -39,11 +39,9 @@ export const dict = {
   "desktop.menu.nextProject": "Sljedeći projekt",
   "desktop.menu.minimize": "Minimiziraj",
   "desktop.menu.maximize": "Maksimiziraj",
-  "desktop.menu.documentation": "Dokumentacija za OpenCode",
-  "desktop.menu.supportForum": "Forum za podršku",
-  "desktop.menu.shareFeedback": "Pošalji povratne informacije",
-  "desktop.menu.reportBug": "Prijavi pogrešku",
-  "desktop.menu.ariaLabel": "Izbornik OpenCode",
+  "desktop.menu.documentation": "Dokumentacija za Concorde",
+
+  "desktop.menu.ariaLabel": "Izbornik Concorde",
   "desktop.cli.installed.title": "CLI je instaliran",
   "desktop.cli.installed.message":
     "CLI je instaliran u {{path}}\n\nPonovno pokrenite terminal kako biste mogli koristiti naredbu 'opencode2'.",
@@ -53,9 +51,9 @@ export const dict = {
   "desktop.recovery.action.exportLogs": "Izvezi zapisnike",
   "desktop.recovery.action.keepWaiting": "Nastavi čekati",
   "desktop.recovery.action.quit": "Izađi",
-  "desktop.recovery.loadFailed": "OpenCode se nije uspio učitati",
-  "desktop.recovery.terminated": "Prozor aplikacije OpenCode neočekivano je zatvoren",
-  "desktop.recovery.unresponsive": "OpenCode ne reagira",
+  "desktop.recovery.loadFailed": "Concorde se nije uspio učitati",
+  "desktop.recovery.terminated": "Prozor aplikacije Concorde neočekivano je zatvoren",
+  "desktop.recovery.unresponsive": "Concorde ne reagira",
   "desktop.recovery.unresponsive.detail":
     "Možete ponovno pokrenuti aplikaciju, otvoriti zapisnike ili nastaviti čekati.",
   "desktop.recovery.loadFailed.detail": "Prozor: {{window}}\nURL: {{url}}\nPogreška: {{code}} {{description}}",
@@ -154,7 +152,7 @@ export const dict = {
   "provider.connect.status.waiting": "Čeka se autorizacija",
   "provider.connect.status.failed": "Autorizacija nije uspjela: {{error}}",
   "provider.connect.apiKey.description":
-    "Enter vaš {{provider}} API ključ za povezivanje vašeg računa i korištenje {{provider}} modela u OpenCode.",
+    "Enter vaš {{provider}} API ključ za povezivanje vašeg računa i korištenje {{provider}} modela u Concorde.",
   "provider.connect.apiKey.label": "{{provider}} API ključ",
   "provider.connect.apiKey.placeholder": "Ključ API",
   "provider.connect.apiKey.required": "Potreban je ključ API",
@@ -268,8 +266,7 @@ export const dict = {
   "error.page.action.checkUpdates": "Provjerite ima li ažuriranja",
   "error.page.action.updateTo": "Ažurirajte na {{version}}",
   "error.page.circular": "[Kružni]",
-  "error.page.report.prefix": "Prijavite ovu grešku OpenCode timu",
-  "error.page.report.discord": "na Discord",
+
   "error.page.version": "Verzija: {{version}}",
   "error.dev.rootNotFound":
     "Korijenski element nije pronađen. Jeste li ga zaboravili dodati u svoj index.html? Ili je možda atribut id-a pogrešno napisan?",
@@ -291,7 +288,7 @@ export const dict = {
   "error.chain.modelNotFound": "Model nije pronađen: {{provider}}/{{model}}",
   "error.chain.checkConfig": "Provjerite nazive dobavljača/modela svoje konfiguracije (opencode.json).",
   "error.chain.mcpFailed":
-    'MCP poslužitelj "{{name}}" nije uspio. Napomena, OpenCode još ne podržava MCP autentifikaciju.',
+    'MCP poslužitelj "{{name}}" nije uspio. Napomena, Concorde još ne podržava MCP autentifikaciju.',
   "error.chain.providerAuthFailed": "Provjera autentičnosti davatelja nije uspjela ({{provider}}): {{message}}",
   "error.chain.providerInitFailed":
     'Inicijalizacija pružatelja "{{provider}}" nije uspjela. Provjerite vjerodajnice i konfiguraciju.',
@@ -395,16 +392,16 @@ export const dict = {
   "settings.general.section.notifications": "Obavijesti sustava",
   "settings.general.section.sounds": "Zvučni efekti",
   "settings.general.row.language.title": "Jezik",
-  "settings.general.row.language.description": "Promijenite jezik prikaza za OpenCode",
+  "settings.general.row.language.description": "Promijenite jezik prikaza za Concorde",
   "settings.general.row.shell.title": "Terminal školjka",
   "settings.general.row.shell.description": "Ljuska koju koriste alati terminala i agenta",
   "settings.general.row.shell.autoDefault": "Automatski (zadano)",
   "settings.general.row.shell.terminalOnly": "samo terminal",
   "settings.general.row.colorScheme.title": "Shema boja",
   "settings.general.row.colorScheme.description":
-    "Odaberite hoće li OpenCode slijediti sistemsku, svijetlu ili tamnu temu",
+    "Odaberite hoće li Concorde slijediti sistemsku, svijetlu ili tamnu temu",
   "settings.general.row.theme.title": "Tema",
-  "settings.general.row.theme.description": "Prilagodite način na koji je OpenCode tematiziran.",
+  "settings.general.row.theme.description": "Prilagodite način na koji je Concorde tematiziran.",
   "settings.general.row.font.title": "Font koda",
   "settings.general.row.font.description": "Prilagodite font koji se koristi u blokovima koda",
   "settings.general.row.terminalFont.title": "Font Terminal",
@@ -610,7 +607,7 @@ export const dict = {
   "command.project.copyID": "Kopiraj ID projekta",
   "command.session.copyID": "Kopiraj ID sesije",
   "server.row.incompatible":
-    "Ovaj poslužitelj koristi OpenCode {{version}}, koji nije kompatibilan s ovom aplikacijom. Nadogradite ga na OpenCode V2 kako biste nastavili.",
+    "Ovaj poslužitelj koristi Concorde {{version}}, koji nije kompatibilan s ovom aplikacijom. Nadogradite ga na Concorde kako biste nastavili.",
   "toast.session.copyID.failed.title": "Kopiranje ID-a sesije nije uspjelo",
   "toast.session.copyID.failed.description": "Došlo je do pogreške pri kopiranju ID-a sesije",
   "toast.project.copyID.failed.title": "Kopiranje ID-a projekta nije uspjelo",
@@ -620,7 +617,7 @@ export const dict = {
   "error.page.action.reload": "Ponovno učitaj",
   "session.error.incompatible": "Ova verzija poslužitelja nije podržana",
   "session.error.incompatible.description":
-    "{{server}} koristi OpenCode {{version}}, koji nije kompatibilan s ovom aplikacijom. Nadogradite poslužitelj na OpenCode V2 kako biste nastavili.",
+    "{{server}} koristi Concorde {{version}}, koji nije kompatibilan s ovom aplikacijom. Nadogradite poslužitelj na Concorde kako biste nastavili.",
   "session.background.moveInline": "Pritisnite {{keybind}} za premještanje aktivnog rada u pozadinu",
   "session.background.runningCount.few": "{{count}} stavke izvršavaju se u pozadini",
   "dialog.server.menu.hide": "Sakrij s popisa projekata",
@@ -674,12 +671,11 @@ export const dict = {
   "settings.about.otherContributor.other": "{{count}} drugih",
   "settings.about.firstPublished": "Prvi put objavljeno u Missouriju, SAD",
   "settings.about.firstIllustrated": "Prvi put ilustrirano u Londonu, Engleska",
-  "settings.about.website": "www.opencode.ai",
-  "settings.about.description": "OpenCode, agent za kodiranje otvorenog koda",
-  "settings.about.trademark": "OpenCode je registrirani zaštitni znak Anomaly Innovations, Inc.",
+
+  "settings.about.description": "Concorde, agent za kodiranje otvorenog koda",
+
   "settings.about.typeset": "Označeno u Inter i OpenMono",
-  "settings.about.tagline": "AI ne može izgraditi odličan softver, bez vas",
-  "settings.about.copyright": "© Anomaly Innovations, Inc.",
+
   "project.settings.title": "Uredi projekt",
   "settings.timeline.title": "Vremenska linija",
   "settings.timeline.detail": "Detalj vremenske trake",
@@ -729,8 +725,8 @@ export const dict = {
   "server.connect.address.invalid": "Unesite ispravnu HTTP ili HTTPS adresu poslužitelja.",
   "server.connect.failed": "Povezivanje nije uspjelo. Provjerite adresu poslužitelja i lozinku, pa pokušajte ponovno.",
   "server.connect.scan": "Skeniraj QR kod",
-  "server.connect.scan.description": "Usmjerite kameru prema QR kodu koji prikazuje opencode pair.",
-  "server.connect.scan.invalid": "Ovo nije OpenCode kod za uparivanje. Skenirajte kod koji prikazuje opencode pair.",
+  "server.connect.scan.description": "Usmjerite kameru prema QR kodu koji prikazuje concorde pair.",
+  "server.connect.scan.invalid": "Ovo nije Concorde kod za uparivanje. Skenirajte kod koji prikazuje concorde pair.",
   "server.connect.camera": "Kamera za uparivanje",
   "server.connect.camera.starting": "Otvaranje kamere…",
   "server.connect.mixedContent":
@@ -771,18 +767,18 @@ export const dict = {
     "Odaberite pružatelja pretrage kojeg agenti koriste za pretraživanje weba",
   "settings.projects.search.placeholder": "Pretraži projekte",
   "project.settings.name.title": "Naziv projekta",
-  "project.settings.name.description": "Naziv koji se prikazuje za ovaj projekt u cijelome OpenCode-u",
+  "project.settings.name.description": "Naziv koji se prikazuje za ovaj projekt u cijelome Concorde-u",
   "project.settings.icon.description": "Preporučeno: 128 × 128 px. Kliknite ili povucite sliku da biste je poslali.",
   "project.settings.color.description": "Koristi se za ikonu projekta kada nije postavljena prilagođena slika",
   "project.settings.worktree.startup.description": "Pokreće se jednom nakon kreiranja novog radna stabla",
   "project.settings.worktree.startup.hint.base": "Koristite $OPENCODE_WORKTREE_BASE za osnovni radno stablo.",
   "project.settings.worktree.startup.hint.new": "Koristite $OPENCODE_WORKTREE_PATH za novi radno stablo.",
   "project.settings.extensions.empty.mcps.title": "Još nema MCP-ova",
-  "project.settings.extensions.empty.mcps.description": "MCP-ovi dostupni OpenCode-u pojavit će se ovdje",
+  "project.settings.extensions.empty.mcps.description": "MCP-ovi dostupni Concorde-u pojavit će se ovdje",
   "project.settings.extensions.empty.plugins.title": "Još nema dodataka",
-  "project.settings.extensions.empty.plugins.description": "Dodaci dostupni OpenCode-u pojavit će se ovdje",
+  "project.settings.extensions.empty.plugins.description": "Dodaci dostupni Concorde-u pojavit će se ovdje",
   "project.settings.extensions.empty.skills.title": "Još nema vještina",
-  "project.settings.extensions.empty.skills.description": "Vještine dostupne OpenCode-u pojavit će se ovdje",
+  "project.settings.extensions.empty.skills.description": "Vještine dostupne Concorde-u pojavit će se ovdje",
   "project.settings.extensions.lsp.configured": "Konfigurirani jezični poslužitelji",
   "project.settings.extensions.lsp.status.enabled": "Omogućeno u konfiguraciji",
   "project.settings.extensions.lsp.status.disabled": "Onemogućeno u konfiguraciji",
@@ -803,7 +799,7 @@ export const dict = {
   "settings.timeline.collapsed.label": "Aktivnost {{activity}} je sažeta",
   "session.new.workspace.search.empty": "Nema odgovarajućih radnih stabala",
   "settings.workspaces.description": "Pregledajte radno stabloove i upravljajte korištenjem diska",
-  "settings.workspaces.empty.description": "Worktreeovi kreirani u OpenCode-u pojavit će se ovdje",
+  "settings.workspaces.empty.description": "Worktreeovi kreirani u Concorde-u pojavit će se ovdje",
   "settings.workspaces.sessions.filtered.one": "{{count}} sesija",
   "settings.workspaces.sessions.filtered.few": "{{count}} sesije",
   "settings.workspaces.sessions.filtered.other": "{{count}} sesija",
@@ -843,7 +839,7 @@ export const dict = {
   "voice.captions.hide": "Sakrij titlove",
   "voice.connecting": "Povezivanje…",
   "voice.you": "Vi:",
-  "voice.assistant": "OpenCode:",
+  "voice.assistant": "Concorde:",
   "voice.failure.unavailable": "Za glasovne pozive potreban je OpenAI API ključ na ovom poslužitelju.",
   "voice.failure.microphone": "Za poziv je potreban pristup mikrofonu.",
   "voice.failure.dropped": "Poziv je prekinut.",
@@ -894,7 +890,7 @@ export const dict = {
   "palette.group.settings": "Postavke",
   "palette.session.location": "{{project}} · {{server}}",
   "dialog.provider.title": "Integracije",
-  "dialog.provider.description": "Povežite usluge kako bi ih OpenCode mogao koristiti.",
+  "dialog.provider.description": "Povežite usluge kako bi ih Concorde mogao koristiti.",
   "dialog.provider.group.services": "Usluge",
   "dialog.provider.environmentOnly": "Samo iz okruženja",
   "dialog.provider.signInRequired": "Potrebna je prijava →",
@@ -950,7 +946,7 @@ export const dict = {
   "provider.connect.models.description": "Odaberite model za početak. Model možete promijeniti u bilo kojem trenutku.",
   "provider.connect.models.available": "Dostupni modeli",
   "provider.connect.chatgptWelcome.title": "ChatGPT je povezan",
-  "provider.connect.chatgptWelcome.description": "Prihvatljivi zahtjevi u OpenCodeu mogu koristiti vaš ChatGPT plan.",
+  "provider.connect.chatgptWelcome.description": "Prihvatljivi zahtjevi u Concordeu mogu koristiti vaš ChatGPT plan.",
   "provider.connect.chatgptWelcome.usage": "Upravljajte potrošnjom u postavkama ChatGPT-a",
   "provider.connect.chatgptWelcome.confirm": "Razumijem",
   "provider.connect.models.list": "Modeli dostupni od pružatelja {{provider}}",
@@ -1002,7 +998,7 @@ export const dict = {
     "Nismo uspjeli otvoriti preglednik. Odaberite Otvori preglednik za ponovni pokušaj.",
   "provider.connect.oauth.paste.toggle": "Prijavljujete se s drugog uređaja?",
   "provider.connect.oauth.paste.description":
-    "Ako preglednik ne može pristupiti računalu na kojem radi OpenCode, zalijepite URL na koji je preusmjeren.",
+    "Ako preglednik ne može pristupiti računalu na kojem radi Concorde, zalijepite URL na koji je preusmjeren.",
   "provider.connect.oauth.expired": "Autorizacija je istekla",
   "model.details.input.text": "Tekst",
   "model.details.input.image": "Slika",
@@ -1039,7 +1035,7 @@ export const dict = {
   "dialog.mcp.signIn": "Prijava",
   "dialog.mcp.signIn.open": "Prijava u {{name}}",
   "dialog.mcp.signIn.description":
-    "Otvorit će se preglednik kako biste se mogli prijaviti u {{name}}. Ako ne može pristupiti računalu na kojem radi OpenCode, ispod zalijepite URL na koji je preusmjeren.",
+    "Otvorit će se preglednik kako biste se mogli prijaviti u {{name}}. Ako ne može pristupiti računalu na kojem radi Concorde, ispod zalijepite URL na koji je preusmjeren.",
   "dialog.mcp.signIn.syncFailed": "Prijava je uspjela, ali osvježavanje {{name}} nije: {{error}}",
   "dialog.mcp.error.details":
     "MCP poslužitelj: {{name}}\nStatus: neuspjelo\nKonfiguracija: mcp.servers.{{name}}\nPogreška: {{error}}",
@@ -1068,22 +1064,22 @@ export const dict = {
   "server.connect.link": "Poveznica za uparivanje",
   "server.connect.link.placeholder": "http://192.168.1.2:4096/auth/connect/…",
   "server.connect.link.invalid":
-    "Zalijepite cijelu poveznicu za uparivanje iz opencode pair ili iz Postavke → Uparivanje na računalu poslužitelja.",
+    "Zalijepite cijelu poveznicu za uparivanje iz concorde pair ili iz Postavke → Uparivanje na računalu poslužitelja.",
   "server.connect.password.prompt": "Nemate poveznicu za uparivanje?",
   "server.connect.password.use": "Koristi lozinku",
   "server.connect.password.hint":
-    "Da biste je vidjeli, pokrenite opencode service get password na računalu poslužitelja.",
+    "Da biste je vidjeli, pokrenite concorde service get password na računalu poslužitelja.",
   "server.connect.link.prompt": "Imate poveznicu za uparivanje?",
   "server.connect.link.use": "Koristi poveznicu za uparivanje",
   "server.connect.pair.link":
     "Pokrenite ovu naredbu na računalu poslužitelja da biste dobili poveznicu za uparivanje i QR kod.",
   "server.connect.scan.failed": "Ovaj preglednik nije mogao pročitati QR kod. Ručno unesite podatke za povezivanje.",
   "server.connect.link.expired":
-    "Ova poveznica za uparivanje je istekla ili je već iskorištena. Pokrenite opencode pair da biste dobili novu.",
+    "Ova poveznica za uparivanje je istekla ili je već iskorištena. Pokrenite concorde pair da biste dobili novu.",
   "server.connect.link.unreachable":
     "Nije moguće pristupiti {{url}}. Provjerite može li ovaj uređaj pristupiti poslužitelju, a zatim pokušajte ponovno.",
   "server.connect.link.legacy":
-    "Ovaj kod za uparivanje potječe iz starije verzije OpenCodea. Ažurirajte OpenCode na poslužitelju, a zatim ponovno pokrenite opencode pair.",
+    "Ovaj kod za uparivanje potječe iz starije verzije Concordea. Ažurirajte Concorde na poslužitelju, a zatim ponovno pokrenite concorde pair.",
   "server.connect.camera.native":
     "Ova stranica ne može koristiti kameru preko HTTP-a. Zalijepite poveznicu za uparivanje iznad.",
   "dialog.server.signedOut":
@@ -1105,7 +1101,7 @@ export const dict = {
   "home.sessions.load.failed": "Učitavanje sesija nije uspjelo",
   "home.sessions.load.timeout": "Poslužitelj predugo nije odgovarao",
   "tips.browse.title": "Upravljajte svojim preglednikom",
-  "tips.browse.description": "Neka OpenCode radi u vašem pregledniku s vašim karticama, prijavama i proširenjima.",
+  "tips.browse.description": "Neka Concorde radi u vašem pregledniku s vašim karticama, prijavama i proširenjima.",
   "tips.browse.install": "Instaliraj",
   "tips.hex.title": "Koristite svoj glas",
   "tips.hex.description":
@@ -1301,7 +1297,7 @@ export const dict = {
     'Prekidači isključuju samo desktop sučelje dodatka. Dodajte "-<id>" u plugins u globalnoj datoteci opencode.json da biste isključili njegov poslužiteljski dio, ili "-" i ID njegova TUI dodatka u plugins u datoteci cli.json da biste isključili njegov TUI dio.',
   "settings.about.copyVersionFailed": "Kopiranje verzije nije uspjelo",
   "settings.about.notices.title": "Obavijesti trećih strana",
-  "settings.about.notices.description": "OpenCode uključuje sljedeći softver otvorenog koda.",
+  "settings.about.notices.description": "Concorde uključuje sljedeći softver otvorenog koda.",
   "settings.about.notices.license": "Tekst licence",
   "settings.about.notices.fonts.title": "Fontovi u pregledima Office dokumenata",
   "settings.about.notices.fonts.description":

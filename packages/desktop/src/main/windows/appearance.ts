@@ -26,7 +26,7 @@ let backgroundColor: string | undefined
 
 export function windowAppearance(path: Path.Path, paths: DesktopPaths.Resolved) {
   return {
-    title: "OpenCode",
+    title: "Concorde",
     icon: iconPath(path, paths),
     backgroundColor: backgroundColor ?? storedBackgroundColor(),
     ...platformFrame(tone(), storedZoomLevel()),
@@ -148,7 +148,9 @@ export function wireFocus(win: BrowserWindow) {
 }
 
 function iconsDir(path: Path.Path, paths: DesktopPaths.Resolved) {
-  return app.isPackaged ? path.join(process.resourcesPath, "icons") : path.join(paths.developmentResourcesRoot, "icons")
+  return app.isPackaged
+    ? path.join(process.resourcesPath, "icons")
+    : path.join(paths.developmentResourcesRoot, "../icons/concorde")
 }
 
 function iconPath(path: Path.Path, paths: DesktopPaths.Resolved) {

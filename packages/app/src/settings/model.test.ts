@@ -6,6 +6,7 @@ import {
   settingsSchema,
   settingsPersistence,
   defaultSettings,
+  desktopSettings,
   questionComposerAvailable,
   recentSessionsAvailable,
   resolveSidebarOrganize,
@@ -130,6 +131,18 @@ describe("settings schema", () => {
         errors: "nope-03",
         interfaceEnabled: true,
       },
+    })
+  })
+
+  test("starts desktop with grouped side tabs and retains an explicit layout or sidebar choice", () => {
+    const restore = Schema.decodeUnknownSync(Persistence.withInitial(settingsPersistence, desktopSettings))
+    expect(restore({})).toMatchObject({
+      appearance: { tabLayout: "vertical" },
+      general: { sidebarOrganize: "customize" },
+    })
+    expect(restore({ appearance: { tabLayout: "horizontal" }, general: { sidebarOrganize: "list" } })).toMatchObject({
+      appearance: { tabLayout: "horizontal" },
+      general: { sidebarOrganize: "list" },
     })
   })
 

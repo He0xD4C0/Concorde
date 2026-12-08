@@ -65,8 +65,8 @@ export async function hashNodeAssets(assets: readonly NodeAsset[]) {
   return hash.digest("hex").slice(0, 16)
 }
 
-export async function copyNodeAssets(assets: readonly NodeAsset[]) {
-  const root = path.join(dir, "dist-node", "assets")
+export async function copyNodeAssets(assets: readonly NodeAsset[], output: string) {
+  const root = path.join(output, "assets")
   await Promise.all(
     assets.map(async (asset) => {
       const target = path.join(root, asset.key)
@@ -76,8 +76,8 @@ export async function copyNodeAssets(assets: readonly NodeAsset[]) {
   )
 }
 
-export async function seaAssetMap() {
-  const root = path.join(dir, "dist-node", "assets")
+export async function seaAssetMap(output: string) {
+  const root = path.join(output, "assets")
   return Object.fromEntries(
     (await collectFiles(root)).map((key) => [key.replaceAll(path.sep, "/"), path.join(root, key)]),
   )

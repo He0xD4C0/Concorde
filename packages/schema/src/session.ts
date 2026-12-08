@@ -9,7 +9,7 @@ import { Project } from "./project.js"
 import { AbsolutePath, DateTimeUtcFromMillis, optional, RelativePath, statics } from "./schema.js"
 import { SessionEvent } from "./session-event.js"
 import { SessionID } from "./session-id.js"
-import { SessionMetadata } from "./session-metadata.js"
+import { SessionConcorde, SessionMetadata } from "./session-metadata.js"
 import { Money } from "./money.js"
 import { Permission } from "./permission.js"
 import { TokenUsage } from "./token-usage.js"
@@ -18,6 +18,9 @@ import { SessionFork } from "./session-fork.js"
 
 export const ID = SessionID
 export type ID = SessionID
+
+export const Concorde = SessionConcorde
+export type Concorde = SessionConcorde
 
 export const Metadata = SessionMetadata
 export type Metadata = SessionMetadata
@@ -56,6 +59,7 @@ export const Info = Schema.Struct({
   title: Schema.String.pipe(optional),
   location: Location.Ref,
   subpath: RelativePath.pipe(optional),
+  concorde: Concorde.pipe(optional),
   metadata: Metadata.pipe(optional),
   /** Evaluated after the agent's rules; the last matching rule wins. */
   permissions: Permission.Ruleset.pipe(optional),

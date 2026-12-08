@@ -4,8 +4,10 @@ import { createStore } from "solid-js/store"
 import { useQueries } from "@tanstack/solid-query"
 import type { SessionInfo } from "@opencode/client/promise"
 import { Button } from "@opencode/ui/button"
+import { ActivityRing } from "@opencode/ui/activity-ring"
 import { Icon } from "@opencode/ui/icon"
 import { IconButton } from "@opencode/ui/icon-button"
+import { Tooltip } from "@opencode/ui/tooltip"
 import { displayName } from "@opencode/ui/project-avatar"
 import { homeSessionsQuery } from "@/home/sessions/queries"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -105,6 +107,7 @@ export type SidebarStripGrouping = {
 export function SidebarCustomized(props: {
   currentTab: Tab | undefined
   onNewSession: () => void
+  projectNavigation?: { add: () => void; canAdd: boolean; browse: () => void }
   children: (strip: SidebarStripGrouping) => JSX.Element
 }) {
   const language = useLanguage()
@@ -172,7 +175,7 @@ export function SidebarCustomized(props: {
   const needsStatus = () => view.ordering === "attention" || local.filters.status.length > 0
 
   const status = (ctx: ServerCtx | undefined, session: SessionInfo | undefined): SidebarStatus => {
-    if (!ctx || !session || !needsStatus()) return "idle"
+    if (!ctx || !session) return "idle"
 
     return sessionStatus(ctx, session.id, {
       root: !session.parentID,
@@ -229,7 +232,7 @@ export function SidebarCustomized(props: {
         open: true,
         active: isActive(tab.server, tab.sessionId),
         parentKey: undefined,
-        status: status(ctx, session),
+        status: needsStatus() ? status(ctx, session) : "idle",
         updated: session?.time.updated ?? 0,
         created: session?.time.created ?? 0,
         order,
@@ -271,7 +274,7 @@ export function SidebarCustomized(props: {
             open: false,
             active: isActive(server, session.id),
             parentKey: session.parentID ? sessionRowKey(server, session.parentID) : undefined,
-            status: status(ctx, session),
+            status: needsStatus() ? status(ctx, session) : "idle",
             updated: session.time.updated,
             created: session.time.created,
             order: 0,
@@ -286,7 +289,15 @@ export function SidebarCustomized(props: {
     return [...openRows, ...sessionRows]
   })
 
-  const result = createMemo(() => sidebarView(rows(), state()))
+  const projects = createMemo(() =>
+    props.projectNavigation
+      ? global.servers.list().flatMap((conn) => {
+          const server = ServerConnection.key(conn)
+          return (ctxOf(server)?.projects.used() ?? []).map(({ id }) => ({ id, server }))
+        })
+      : [],
+  )
+  const result = createMemo(() => sidebarView(rows(), state(), projects()))
 
   const groups = createMemo(() => result().groups.flatMap((group) => [group, ...(group.children ?? [])]))
 
@@ -347,7 +358,7 @@ export function SidebarCustomized(props: {
   const openSession = (row: Row) => {
     if (!row.conn || !row.session) return
     actions.openProjectSession(row.conn, row.project?.worktree ?? row.session.location.directory, row.session, {
-      preview: true,
+      preview: !props.projectNavigation,
     })
   }
 
@@ -552,6 +563,14 @@ export function SidebarCustomized(props: {
     const section = () => !!group().children
 
     const project = () => (group().kind === "project" ? projectLabels().get(group().id) : undefined)
+    const empty = () => !!props.projectNavigation && !!project() && group().rows.length === 0
+    const activity = createMemo(() => {
+      const current = group()
+      if (!props.projectNavigation || !current.collapsed) return
+      const rows = current.children?.flatMap((child) => child.rows) ?? current.rows
+      const statuses = new Set(rows.map((row) => (needsStatus() ? row.status : status(ctxOf(row.server), row.session))))
+      return (["input", "running", "failed", "unread"] as const).find((value) => statuses.has(value))
+    })
 
     const label = () => {
       if (group().kind === "server") {
@@ -595,6 +614,7 @@ export function SidebarCustomized(props: {
           "h-6 mt-2 first:mt-0": section(),
         }}
         data-sidebar-group={group().key}
+        data-project-section={props.projectNavigation && project() ? "" : undefined}
       >
         <button
           type="button"
@@ -605,8 +625,8 @@ export function SidebarCustomized(props: {
             "text-[12px] font-medium text-v2-text-text-faint hover:text-v2-text-text-muted focus-visible:text-v2-text-text-muted":
               section(),
           }}
-          aria-expanded={!group().collapsed}
-          onClick={() => setView("collapsed", group().key, !view.collapsed[group().key])}
+          aria-expanded={empty() ? undefined : !group().collapsed}
+          onClick={() => (empty() ? newSession() : setView("collapsed", group().key, !group().collapsed))}
         >
           <span class="flex size-4 shrink-0 items-center justify-center">
             <Show
@@ -624,6 +644,29 @@ export function SidebarCustomized(props: {
           <span class="min-w-0 flex-1 truncate" dir="auto">
             {label()}
           </span>
+          <Show when={props.projectNavigation}>
+            <Show when={activity()}>
+              {(value) => (
+                <span
+                  role="img"
+                  aria-label={language.t(`sidebar.view.status.${value()}`)}
+                  title={language.t(`sidebar.view.status.${value()}`)}
+                  data-slot="project-activity"
+                  data-status={value()}
+                >
+                  <Show when={value() === "running"} fallback={<span />}>
+                    <ActivityRing width={14} height={14} />
+                  </Show>
+                </span>
+              )}
+            </Show>
+            <Icon
+              name={empty() ? "plus" : "chevron-down"}
+              class="shrink-0 text-v2-icon-icon-faint"
+              classList={{ "-rotate-90 rtl:rotate-90": !empty() && group().collapsed }}
+              aria-hidden="true"
+            />
+          </Show>
         </button>
         <span class="relative flex size-5 shrink-0 items-center justify-center">
           <Show when={group().collapsed && group().open > 0}>
@@ -636,7 +679,7 @@ export function SidebarCustomized(props: {
               {group().open}
             </span>
           </Show>
-          <Show when={project()}>
+          <Show when={project() && !empty()}>
             <span class="hover-reveal absolute inset-0 flex items-center justify-center group-hover/sidebar-group:opacity-100 focus-within:opacity-100">
               <IconButton
                 icon={<Icon name="edit" />}
@@ -671,11 +714,43 @@ export function SidebarCustomized(props: {
   const filterCount = () => local.filters.status.length + local.filters.server.length + local.filters.project.length
 
   return (
-    <div class="flex min-h-0 flex-1 flex-col [app-region:no-drag]">
-      <div class="flex h-7 shrink-0 items-center gap-1.5 ps-2 pe-1">
+    <div
+      class="flex min-h-0 flex-1 flex-col [app-region:no-drag]"
+      data-slot={props.projectNavigation ? "project-session-navigation" : undefined}
+    >
+      <div data-slot="sidebar-section-heading" class="flex h-7 shrink-0 items-center gap-1.5 ps-2 pe-1">
         <span class="min-w-0 flex-1 truncate text-[13px] leading-[var(--line-height-compact)] font-medium text-v2-text-text-muted">
-          {language.t("sidebar.view.sessions")}
+          {language.t(
+            props.projectNavigation && (grouping() === "project" || grouping() === "server-project")
+              ? "home.projects"
+              : "sidebar.view.sessions",
+          )}
         </span>
+        <Show when={props.projectNavigation}>
+          {(navigation) => (
+            <>
+              <Tooltip placement="bottom" value={language.t("home.projects.all")}>
+                <IconButton
+                  icon={<Icon name="folder" />}
+                  variant="ghost-muted"
+                  size="small"
+                  aria-label={language.t("home.projects.all")}
+                  onClick={() => navigation().browse()}
+                />
+              </Tooltip>
+              <Tooltip placement="bottom" value={language.t("session.new.project.add")}>
+                <IconButton
+                  icon={<Icon name="folder-add-left" />}
+                  variant="ghost-muted"
+                  size="small"
+                  aria-label={language.t("session.new.project.add")}
+                  disabled={!navigation().canAdd}
+                  onClick={() => navigation().add()}
+                />
+              </Tooltip>
+            </>
+          )}
+        </Show>
         <SidebarViewMenu
           state={state()}
           servers={serverOptions()}
@@ -688,13 +763,15 @@ export function SidebarCustomized(props: {
           onResetFilters={() => setLocal("filters", { status: [], server: [], project: [] })}
           onMarkRead={markAllRead}
         />
-        <IconButton
-          icon={<Icon name="plus" />}
-          variant="ghost-muted"
-          size="small"
-          aria-label={language.t("command.session.new")}
-          onClick={props.onNewSession}
-        />
+        <Show when={!props.projectNavigation}>
+          <IconButton
+            icon={<Icon name="plus" />}
+            variant="ghost-muted"
+            size="small"
+            aria-label={language.t("command.session.new")}
+            onClick={props.onNewSession}
+          />
+        </Show>
       </div>
       <div class="flex min-h-0 flex-1 flex-col pt-1">
         {props.children({ sections: sections(), tabFooter, tabLabel })}

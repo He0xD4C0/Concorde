@@ -129,9 +129,7 @@ it.live(
 
       yield* until(async () => (await tools()).length > 0)
       expect((yield* Effect.promise(tools)).map((tool) => [tool.server, tool.name])).toEqual([["tui", "open_terminal"]])
-      yield* until(() =>
-        Effect.runPromise(server.inLocation(registryIDs)).then((ids) => ids.includes("tui_open_terminal")),
-      )
+      expect(yield* server.inLocation(registryIDs)).not.toContain("tui_open_terminal")
 
       const call = (sessionID: string) =>
         Effect.runPromise(
@@ -208,6 +206,50 @@ it.live(
       yield* Effect.promise(() => connection.close())
       yield* until(() => events.length === 4)
     }),
+  20_000,
+)
+
+it.live("revokes ticketed and direct MCP sockets while leaving another client connected", () =>
+  Effect.gen(function* () {
+    const server = yield* serve()
+    const pair = () => Effect.promise(async () => {
+      const response = await fetch(new URL("/api/pair", server.base), { method: "POST", headers: { authorization } })
+      expect(response.status).toBe(200)
+      const { code } = await response.json() as { code: string }
+      const redeem = await fetch(new URL(`/auth/connect/${code}`, server.base))
+      expect(redeem.headers.get("cache-control")).toBe("no-store")
+      const { token } = await redeem.json() as { token: string }
+      return { token, header: { authorization: `Bearer ${token}` } }
+    })
+    const first = yield* pair()
+    const second = yield* pair()
+    const ticket = (name: string) => Effect.promise(async () => {
+      const url = new URL("/api/experimental/client-mcp/token", server.base)
+      url.searchParams.set("location[directory]", server.directory)
+      url.searchParams.set("name", name)
+      const response = await fetch(url, { method: "POST", headers: { ...first.header, "x-opencode-ticket": "1" } })
+      expect(response.status).toBe(200)
+      return ((await response.json()) as { data: { ticket: string } }).data.ticket
+    })
+    const live = yield* connectClient(server.url({ name: "ticketed", ticket: yield* ticket("ticketed") }))
+    const direct = yield* connectClient(server.url({ name: "direct" }), first.header)
+    const other = yield* connectClient(server.url({ name: "other" }), second.header)
+    const unused = yield* ticket("unused")
+    yield* until(() => live.state.initialized && direct.state.initialized && other.state.initialized)
+    yield* Effect.promise(async () => {
+      const response = await fetch(new URL(`/api/pair/clients/${first.token.split(".")[1]}`, server.base), {
+        method: "DELETE", headers: { authorization },
+      })
+      expect(await response.json()).toBe(true)
+    })
+    yield* until(() => live.state.closed && direct.state.closed)
+    expect(other.state.closed).toBeFalse()
+    const rejected = yield* connectClient(server.url({ name: "unused", ticket: unused }))
+    yield* until(() => rejected.state.closed)
+    expect(rejected.state.open).toBeFalse()
+    other.socket.close()
+    yield* until(() => other.state.closed)
+  }),
   20_000,
 )
 

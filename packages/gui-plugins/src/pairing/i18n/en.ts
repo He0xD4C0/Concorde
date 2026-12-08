@@ -6,6 +6,11 @@ export default {
   "pair.description":
     "Connect a phone, tablet, or another computer from anywhere through an end-to-end encrypted tunnel.",
   "pair.open": "Pair device",
+  "pair.clients": "Paired devices",
+  "pair.refresh": "Refresh",
+  "pair.clientsError": "Could not update paired devices. Try again.",
+  "pair.noClients": "No paired devices.",
+  "pair.revoke": "Revoke access",
   "pair.unavailable": "Pairing is unavailable right now.",
   "dialog.description": "Scan the code with the OpenCode app on another device, or copy the link.",
   "remote.title": "Remote access",

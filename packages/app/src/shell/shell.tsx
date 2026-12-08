@@ -55,7 +55,7 @@ export default function Layout(props: ParentProps) {
     tabsAside: HTMLElement | undefined
     tabsPanel: HTMLElement | undefined
   }>({
-    tabsWidth: 240,
+    tabsWidth: platform.platform === "desktop" ? 292 : 240,
     tabsMount: undefined,
     tabsAside: undefined,
     tabsPanel: undefined,
@@ -249,6 +249,7 @@ export default function Layout(props: ParentProps) {
           <aside
             id="vertical-tabs-sidebar"
             data-slot="vertical-tabs-sidebar"
+            aria-label={language.t("sidebar.view.sessions")}
             data-focus-scope
             data-state={preferences.appearance.sidebarOpen() ? "open" : "closed"}
             data-peek={peek.shown() ? "" : undefined}

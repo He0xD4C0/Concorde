@@ -4,7 +4,7 @@ import { createSimpleContext } from "@opencode/ui/context"
 import { useLayout, type LayoutRoute } from "@/shell/state/layout"
 import { useTabs } from "@/shell/tabs/tabs"
 import { useProjectNavigation } from "@/shell/project-navigation"
-import { useServers } from "@/runtime/server/registry"
+import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { useCommand } from "@/shell/commands/command"
 import { createSettingsPages } from "@/runtime/plugin/settings-pages"
 import { useSettingsServers } from "./servers/inventory"
@@ -27,6 +27,7 @@ import {
   isRootTab,
   parseSettingsView,
   settingsViewUrl,
+  settingsViewForHost,
   type SettingsPluginTab,
   type SettingsProjectTab,
   type SettingsRootTab,
@@ -77,27 +78,31 @@ export const { use: useSettingsSurface, provider: SettingsSurfaceProvider } = cr
     const sourceServer = createMemo(() => {
       const route = source()
 
-      if (projectNavigation() && open())
-        return tabs.restoreTab(route)?.server ?? tabs.lastTarget()?.server ?? layout.home.selection().server
-
       if (route.type === "session") return route.server
 
       if (route.type === "draft")
         return tabs.store.find((item) => item.type === "draft" && item.draftID === route.draftID)?.server
 
-      return layout.home.selection().server
+      if (route.type !== "home" && projectNavigation() && open()) return tabs.restoreTab(route)?.server
     })
 
     const server = createMemo(() => {
       const list = servers()
-      const key = view().server ?? sourceServer()
+      const selected = view().server ?? sourceServer()
+      // An empty key records that the previous host was removed and needs an explicit replacement.
+      if (selected !== undefined) return list.find((item) => item.key === selected)
 
       return (
-        list.find((item) => item.key === key) ??
-        list.find((item) => !!item.connection && registry.local(item.connection)) ??
+        list.find((item) => item.connection && ServerConnection.builtin(item.connection)) ??
+        list.find((item) => registry.local(item.connection)) ??
         list[0]
       )
     })
+
+    const preserveHost = (destination: SettingsView): SettingsView =>
+      destination.type === "root" && destination.server === undefined && open()
+        ? { ...destination, server: view().server ?? server()?.key }
+        : destination
 
     const [searchState, setSearchState] = createSignal(createSettingsSearchState())
     let focus: HTMLElement | undefined
@@ -200,7 +205,7 @@ export const { use: useSettingsSurface, provider: SettingsSurfaceProvider } = cr
       active: open,
       route: source,
       view,
-      /** The server per-server pages show; undefined only while no server is listed. */
+      /** The server per-server pages show, if the current target is in the inventory. */
       server,
       sourceServer,
       plugins,
@@ -225,11 +230,11 @@ export const { use: useSettingsSurface, provider: SettingsSurfaceProvider } = cr
           dispatch({ type: "scrolled", scrollTop })
         },
         open(destination: SettingsView, id: string) {
-          dispatch({ type: "result.opened", id, destination })
+          dispatch({ type: "result.opened", id, destination: preserveHost(destination) })
         },
         /** Opens a Command Palette pick without starting a sidebar search. */
         reveal(destination: SettingsView) {
-          dispatch({ type: "palette.opened", destination })
+          dispatch({ type: "palette.opened", destination: preserveHost(destination) })
         },
         clear() {
           dispatch({ type: "cleared" })
@@ -255,17 +260,15 @@ export const { use: useSettingsSurface, provider: SettingsSurfaceProvider } = cr
         },
       },
       open(tab: SettingsRootTab | SettingsPluginTab = "general") {
-        show({ type: "root", tab })
+        show({ type: "root", tab, server: open() ? (view().server ?? server()?.key) : undefined })
       },
-      /** Shows another server on the per-server pages, staying on the current page. */
-      selectServer(server: string) {
-        const current = view()
-
-        if (current.type !== "root") return
-        show({ ...current, server, target: undefined })
+      selectServer(key: string) {
+        if (server()?.key === key) return
+        dispatch({ type: "cleared" })
+        show(settingsViewForHost(view(), key))
       },
-      openServers(server?: string) {
-        show({ type: "root", tab: "servers", server })
+      openServers(key?: string) {
+        show({ type: "root", tab: "servers", server: key ?? view().server ?? server()?.key })
       },
       replace(view: SettingsView) {
         show(view)
@@ -284,6 +287,11 @@ export const { use: useSettingsSurface, provider: SettingsSurfaceProvider } = cr
               : current
 
         show({ ...next, target: undefined, subtab: undefined })
+      },
+      serverEdited(previous: string, key: string) {
+        const current = view()
+        if ((current.server ?? sourceServer() ?? server()?.key) !== previous) return
+        show({ ...current, server: key, target: undefined })
       },
       subtab(subtab: SettingsView["subtab"]) {
         show({ ...view(), subtab, target: undefined })

@@ -1,3 +1,4 @@
+import * as CommandTranscript from "./session/command-transcript.js"
 export * as Shell from "./shell.js"
 
 import path from "path"
@@ -39,6 +40,7 @@ import { SessionSchema } from "./session/schema.js"
 import { Config } from "./config.js"
 import { ToolOutput } from "./tool-output.js"
 import { ShellResult } from "./shell/result.js"
+import { workspaceCommand } from "./shell/workspace-mxc.js"
 
 export class NotFoundError extends Schema.TaggedError<NotFoundError>()("Shell.NotFoundError", {
   id: Shell.ID,
@@ -66,6 +68,7 @@ export const ToolCall = Schema.Struct({
 export type ToolCall = typeof ToolCall.Type
 
 type CreateInput = Shell.CreateInput & {
+  workspaceRoot?: string
   shell?: string
   toolCall?: ToolCall
   // A call waits on the command. A server that takes the command over moves it to the background, which clears
@@ -92,6 +95,7 @@ const decodeStored = Schema.decodeUnknownOption(Stored)
 // A command this server spawned itself. It dies with its Location.
 type Spawned = {
   kind: "spawned"
+  toolCall?: ToolCall
   // Immutable snapshot; lifecycle updates replace it via immer `produce`.
   info: Info
   size: number
@@ -421,6 +425,7 @@ const commandRuns = <E>(host: CommandHost<E>) =>
         run.timeoutFiber = undefined
         // Resolve waiters before retention eviction, so an evicted command still reports its
         // terminal Info rather than the removal NotFoundError.
+        yield* CommandTranscript.archive(global.data, run.toolCall, run.info.file)
         yield* Deferred.succeed(run.done, run.info)
         yield* bus.publish(
           Shell.Event.Exited,
@@ -596,6 +601,7 @@ const commandRuns = <E>(host: CommandHost<E>) =>
             yield* attach(run, deadline === undefined ? undefined : Math.max(0, deadline - Date.now()))
             continue
           }
+          yield* CommandTranscript.archive(global.data, run.toolCall, run.info.file)
           yield* Deferred.succeed(run.done, run.info)
           finished.push(run)
         }
@@ -775,9 +781,7 @@ const layer = () =>
       })
 
       const byToolCall = Effect.fn("Shell.byToolCall")(function* (call: ToolCall) {
-        return runs
-          ?.list()
-          .find(
+        return [...commands.values(), ...(runs?.list() ?? [])].find(
             (run) =>
               run.toolCall?.sessionID === call.sessionID &&
               run.toolCall.assistantMessageID === call.assistantMessageID &&
@@ -1010,7 +1014,7 @@ const layer = () =>
         }
         yield* annotate(info)
 
-        if (runs && target.local) {
+        if (runs && target.local && input.workspaceRoot === undefined) {
           const created = yield* runs
             .create({
               info,
@@ -1045,11 +1049,19 @@ const layer = () =>
         const manager = runFork(
           Effect.scoped(
             Effect.gen(function* () {
+              const launch = input.workspaceRoot === undefined ? undefined : yield* Effect.acquireRelease(
+                Effect.tryPromise({
+                  try: () => workspaceCommand(input.workspaceRoot!, invocation.cwd, invocation.command),
+                  catch: (cause) => new AppProcess.AppProcessError({ command: invocation.command, cause }),
+                }),
+                (command) => Effect.promise(command.dispose),
+              )
               const handle = yield* target.spawner
                 .spawn(
-                  ChildProcess.make(invocation.shell, args, {
-                    cwd: invocation.cwd,
-                    env: invocation.env,
+                  ChildProcess.make(launch?.program ?? invocation.shell, launch?.args ?? args, {
+                    cwd: launch?.cwd ?? invocation.cwd,
+                    env: launch ? launch.env : invocation.env,
+                    extendEnv: launch === undefined,
                     stdin: "ignore",
                     detached: process.platform !== "win32",
                     forceKillAfter: STOP_GRACE,
@@ -1060,6 +1072,7 @@ const layer = () =>
                 )
               const command: Spawned = {
                 kind: "spawned",
+                toolCall: input.toolCall,
                 info: produce(info, (draft) => {
                   draft.pid = handle.pid
                 }),
@@ -1167,6 +1180,7 @@ const layer = () =>
                   })
                   // Resolve waiters before retention eviction, so an evicted command still reports its
                   // terminal Info rather than the removal NotFoundError.
+                  yield* CommandTranscript.archive(global.data, command.toolCall, command.info.file)
                   yield* Deferred.succeed(command.done, command.info)
                   yield* bus.publish(Shell.Event.Exited, {
                     id,

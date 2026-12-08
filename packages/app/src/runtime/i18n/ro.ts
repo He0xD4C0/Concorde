@@ -1,5 +1,5 @@
 export const dict = {
-  "desktop.menu.app": "OpenCode",
+  "desktop.menu.app": "Concorde",
   "desktop.menu.file": "Fișier",
   "desktop.menu.edit": "Editare",
   "desktop.menu.view": "Vizualizare",
@@ -38,18 +38,16 @@ export const dict = {
   "desktop.menu.nextProject": "Proiectul următor",
   "desktop.menu.minimize": "Minimizează",
   "desktop.menu.maximize": "Maximizează",
-  "desktop.menu.documentation": "Documentație OpenCode",
-  "desktop.menu.supportForum": "Forum de suport",
-  "desktop.menu.shareFeedback": "Trimite feedback",
-  "desktop.menu.reportBug": "Raportează o problemă",
-  "desktop.menu.ariaLabel": "Meniu OpenCode",
+  "desktop.menu.documentation": "Documentație Concorde",
+
+  "desktop.menu.ariaLabel": "Meniu Concorde",
   "desktop.recovery.action.relaunch": "Relansează",
   "desktop.recovery.action.exportLogs": "Exportă jurnalele",
   "desktop.recovery.action.keepWaiting": "Așteaptă în continuare",
   "desktop.recovery.action.quit": "Închide",
-  "desktop.recovery.loadFailed": "OpenCode nu a putut fi încărcat",
-  "desktop.recovery.terminated": "Fereastra OpenCode s-a închis neașteptat",
-  "desktop.recovery.unresponsive": "OpenCode nu răspunde",
+  "desktop.recovery.loadFailed": "Concorde nu a putut fi încărcat",
+  "desktop.recovery.terminated": "Fereastra Concorde s-a închis neașteptat",
+  "desktop.recovery.unresponsive": "Concorde nu răspunde",
   "desktop.recovery.unresponsive.detail": "Poți reporni aplicația, deschide jurnalele sau aștepta în continuare.",
   "desktop.recovery.loadFailed.detail": "Fereastră: {{window}}\nURL: {{url}}\nEroare: {{code}} {{description}}",
   "desktop.recovery.terminated.detail": "Fereastră: {{window}}\nMotiv: {{reason}}\nCod: {{code}}",
@@ -151,7 +149,7 @@ export const dict = {
   "provider.connect.status.waiting": "Se așteaptă autorizarea",
   "provider.connect.status.failed": "Autorizare eșuată: {{error}}",
   "provider.connect.apiKey.description":
-    "Introdu cheia API {{provider}} pentru a-ți conecta contul și a folosi modelele {{provider}} în OpenCode.",
+    "Introdu cheia API {{provider}} pentru a-ți conecta contul și a folosi modelele {{provider}} în Concorde.",
   "provider.connect.apiKey.label": "Cheie API {{provider}}",
   "provider.connect.apiKey.placeholder": "Cheie API",
   "provider.connect.apiKey.required": "Cheia API este obligatorie",
@@ -265,8 +263,7 @@ export const dict = {
   "error.page.action.checkUpdates": "Caută actualizări",
   "error.page.action.updateTo": "Actualizează la {{version}}",
   "error.page.circular": "[Ciclic]",
-  "error.page.report.prefix": "Te rugăm să raportezi această eroare echipei OpenCode",
-  "error.page.report.discord": "pe Discord",
+
   "error.page.version": "Versiune: {{version}}",
   "error.dev.rootNotFound":
     "Elementul root nu a fost găsit. L-ai adăugat în index.html? Sau poate atributul id este scris greșit?",
@@ -286,7 +283,7 @@ export const dict = {
   "error.chain.didYouMean": "Ai vrut să scrii: {{suggestions}}",
   "error.chain.modelNotFound": "Modelul nu a fost găsit: {{provider}}/{{model}}",
   "error.chain.checkConfig": "Verifică numele provider/model în config (opencode.json)",
-  "error.chain.mcpFailed": 'Serverul MCP "{{name}}" a eșuat. Atenție, OpenCode nu suportă încă autentificarea MCP.',
+  "error.chain.mcpFailed": 'Serverul MCP "{{name}}" a eșuat. Atenție, Concorde nu suportă încă autentificarea MCP.',
   "error.chain.providerAuthFailed": "Autentificarea providerului a eșuat ({{provider}}): {{message}}",
   "error.chain.providerInitFailed":
     'Nu s-a putut inițializa providerul "{{provider}}". Verifică datele de autentificare și configurația.',
@@ -391,15 +388,15 @@ export const dict = {
   "settings.general.section.notifications": "Notificări de sistem",
   "settings.general.section.sounds": "Efecte sonore",
   "settings.general.row.language.title": "Limbă",
-  "settings.general.row.language.description": "Schimbă limba de afișare pentru OpenCode",
+  "settings.general.row.language.description": "Schimbă limba de afișare pentru Concorde",
   "settings.general.row.shell.title": "Shell terminal",
   "settings.general.row.shell.description": "Shell folosit de terminal și instrumentele agentului",
   "settings.general.row.shell.autoDefault": "Auto (implicit)",
   "settings.general.row.shell.terminalOnly": "doar terminal",
   "settings.general.row.colorScheme.title": "Scheamă de culori",
-  "settings.general.row.colorScheme.description": "Alege dacă OpenCode urmează sistemul, tema deschisă sau închisă",
+  "settings.general.row.colorScheme.description": "Alege dacă Concorde urmează sistemul, tema deschisă sau închisă",
   "settings.general.row.theme.title": "Temă",
-  "settings.general.row.theme.description": "Personalizează tema OpenCode.",
+  "settings.general.row.theme.description": "Personalizează tema Concorde.",
   "settings.general.row.font.title": "Font cod",
   "settings.general.row.font.description": "Personalizează fontul folosit în blocurile de cod",
   "settings.general.row.terminalFont.title": "Font terminal",
@@ -613,7 +610,7 @@ export const dict = {
   "command.project.copyID": "Copiază ID-ul proiectului",
   "command.session.copyID": "Copiază ID-ul sesiunii",
   "server.row.incompatible":
-    "Acest server rulează OpenCode {{version}}, care nu este compatibil cu această aplicație. Actualizați-l la OpenCode V2 pentru a continua.",
+    "Acest server rulează Concorde {{version}}, care nu este compatibil cu această aplicație. Actualizați-l la Concorde pentru a continua.",
   "toast.session.copyID.failed.title": "ID-ul sesiunii nu a putut fi copiat",
   "toast.session.copyID.failed.description": "A apărut o eroare la copierea ID-ului sesiunii",
   "toast.project.copyID.failed.title": "ID-ul proiectului nu a putut fi copiat",
@@ -623,7 +620,7 @@ export const dict = {
   "error.page.action.reload": "Reîncarcă",
   "session.error.incompatible": "Această versiune de server nu este acceptată",
   "session.error.incompatible.description":
-    "{{server}} rulează OpenCode {{version}}, care nu este compatibil cu această aplicație. Actualizați serverul la OpenCode V2 pentru a continua.",
+    "{{server}} rulează Concorde {{version}}, care nu este compatibil cu această aplicație. Actualizați serverul la Concorde pentru a continua.",
   "session.background.moveInline": "Apăsați {{keybind}} pentru a muta activitatea în curs în fundal",
   "session.background.runningCount.few": "{{count}} elemente rulează în fundal",
   "dialog.server.menu.hide": "Ascunde din lista de proiecte",
@@ -678,12 +675,11 @@ export const dict = {
   "settings.about.otherContributor.other": "{{count}} de alți colaboratori",
   "settings.about.firstPublished": "Prima dată publicată în Missouri, SUA",
   "settings.about.firstIllustrated": "Ilustrat pentru prima dată la Londra, Anglia",
-  "settings.about.website": "www.opencode.ai",
-  "settings.about.description": "OpenCode, agentul de codare open source",
-  "settings.about.trademark": "OpenCode este o marcă înregistrată a Anomaly Innovations, Inc.",
+
+  "settings.about.description": "Concorde, agentul de codare open source",
+
   "settings.about.typeset": "Compoziție în Inter și OpenMono",
-  "settings.about.tagline": "AI nu poate construi un software grozav fără tine",
-  "settings.about.copyright": "© Anomaly Innovations, Inc.",
+
   "project.settings.title": "Editați proiectul",
   "settings.timeline.title": "Cronologie",
   "settings.timeline.detail": "Detalii cronologie",
@@ -724,8 +720,8 @@ export const dict = {
   "server.connect.address.invalid": "Introduceți o adresă validă de server HTTP sau HTTPS.",
   "server.connect.failed": "Nu s-a putut conecta. Verificați adresa serverului și parola, apoi încercați din nou.",
   "server.connect.scan": "Scanează codul QR",
-  "server.connect.scan.description": "Îndreptați camera către codul QR afișat de opencode pair.",
-  "server.connect.scan.invalid": "Acesta nu este un cod de asociere OpenCode. Scanați codul afișat de opencode pair.",
+  "server.connect.scan.description": "Îndreptați camera către codul QR afișat de concorde pair.",
+  "server.connect.scan.invalid": "Acesta nu este un cod de asociere Concorde. Scanați codul afișat de concorde pair.",
   "server.connect.camera": "Împerecherea camerei",
   "server.connect.camera.starting": "Deschiderea camerei…",
   "server.connect.mixedContent":
@@ -761,7 +757,7 @@ export const dict = {
     "Selectați furnizorul de căutare pe care agenții îl folosesc pentru a căuta pe web",
   "settings.projects.search.placeholder": "Căutați proiecte",
   "project.settings.name.title": "Numele proiectului",
-  "project.settings.name.description": "Numele afișat pentru acest proiect în OpenCode",
+  "project.settings.name.description": "Numele afișat pentru acest proiect în Concorde",
   "project.settings.icon.description": "Recomandat: 128×128px. Faceți clic sau trageți pentru a încărca o imagine.",
   "project.settings.color.description":
     "Folosit pentru pictograma proiectului când nu este setată nicio imagine personalizată",
@@ -769,11 +765,11 @@ export const dict = {
   "project.settings.worktree.startup.hint.base": "Utilizați $OPENCODE_WORKTREE_BASE pentru arborele de lucru de bază.",
   "project.settings.worktree.startup.hint.new": "Utilizați $OPENCODE_WORKTREE_PATH pentru noul arbore de lucru.",
   "project.settings.extensions.empty.mcps.title": "Nu MCPs încă",
-  "project.settings.extensions.empty.mcps.description": "MCPs disponibil pentru OpenCode va apărea aici",
+  "project.settings.extensions.empty.mcps.description": "MCPs disponibil pentru Concorde va apărea aici",
   "project.settings.extensions.empty.plugins.title": "Nu există încă pluginuri",
-  "project.settings.extensions.empty.plugins.description": "Pluginurile disponibile pentru OpenCode vor apărea aici",
+  "project.settings.extensions.empty.plugins.description": "Pluginurile disponibile pentru Concorde vor apărea aici",
   "project.settings.extensions.empty.skills.title": "Nu există încă abilități",
-  "project.settings.extensions.empty.skills.description": "Abilitățile disponibile pentru OpenCode vor apărea aici",
+  "project.settings.extensions.empty.skills.description": "Abilitățile disponibile pentru Concorde vor apărea aici",
   "project.settings.extensions.lsp.configured": "Servere de limbă configurate",
   "project.settings.extensions.lsp.status.enabled": "Activat în config",
   "project.settings.extensions.lsp.status.disabled": "Dezactivat în config",
@@ -794,7 +790,7 @@ export const dict = {
   "settings.timeline.collapsed.label": "{{activity}} s-a prăbușit",
   "session.new.workspace.search.empty": "Nu se potrivesc arbori de lucru",
   "settings.workspaces.description": "Examinați arborele de lucru și gestionați utilizarea discului",
-  "settings.workspaces.empty.description": "Arborele de lucru creat în OpenCode vor apărea aici",
+  "settings.workspaces.empty.description": "Arborele de lucru creat în Concorde vor apărea aici",
   "settings.workspaces.sessions.filtered.one": "{{count}} sesiune",
   "settings.workspaces.sessions.filtered.other": "{{count}} sesiuni",
   "settings.workspaces.deleteAll.confirm.one": "Aceasta va șterge definitiv arborele de lucru selectat de {{count}}.",
@@ -850,22 +846,22 @@ export const dict = {
   "voice.captions.hide": "Ascunde subtitrările",
   "voice.connecting": "Se conectează…",
   "voice.you": "Tu:",
-  "voice.assistant": "OpenCode:",
+  "voice.assistant": "Concorde:",
   "voice.failure.unavailable": "Apelurile vocale necesită o cheie API OpenAI pe acest server.",
   "voice.failure.microphone": "Pentru a apela este necesar accesul la microfon.",
   "voice.failure.dropped": "Apelul s-a întrerupt.",
   "voice.failure.connection": "Apelul nu a putut fi conectat.",
-  "desktop.microphoneUsage": "OpenCode folosește microfonul pentru apeluri vocale.",
+  "desktop.microphoneUsage": "Concorde folosește microfonul pentru apeluri vocale.",
   "desktop.documentsFolderUsage":
-    "OpenCode folosește fișiere din folderul Documente pentru proiectele pe care le deschizi și comenzile pe care le rulezi acolo.",
+    "Concorde folosește fișiere din folderul Documente pentru proiectele pe care le deschizi și comenzile pe care le rulezi acolo.",
   "desktop.desktopFolderUsage":
-    "OpenCode folosește fișiere de pe Desktop pentru proiectele pe care le deschizi și comenzile pe care le rulezi acolo.",
+    "Concorde folosește fișiere de pe Desktop pentru proiectele pe care le deschizi și comenzile pe care le rulezi acolo.",
   "desktop.downloadsFolderUsage":
-    "OpenCode folosește fișiere din folderul Descărcări pentru proiectele pe care le deschizi și comenzile pe care le rulezi acolo.",
+    "Concorde folosește fișiere din folderul Descărcări pentru proiectele pe care le deschizi și comenzile pe care le rulezi acolo.",
   "desktop.networkVolumesUsage":
-    "OpenCode folosește fișiere de pe volume de rețea pentru proiectele pe care le deschizi și comenzile pe care le rulezi acolo.",
+    "Concorde folosește fișiere de pe volume de rețea pentru proiectele pe care le deschizi și comenzile pe care le rulezi acolo.",
   "desktop.removableVolumesUsage":
-    "OpenCode folosește fișiere de pe volume amovibile pentru proiectele pe care le deschizi și comenzile pe care le rulezi acolo.",
+    "Concorde folosește fișiere de pe volume amovibile pentru proiectele pe care le deschizi și comenzile pe care le rulezi acolo.",
   "desktop.contextMenu.spellcheck": "Verificare ortografică",
   "desktop.contextMenu.spellcheckLanguages": "Limbi pentru verificarea ortografică",
   "session.location.unavailable": "Locația sesiunii nu este disponibilă",
@@ -907,7 +903,7 @@ export const dict = {
   "palette.group.settings": "Setări",
   "palette.session.location": "{{project}} · {{server}}",
   "dialog.provider.title": "Integrări",
-  "dialog.provider.description": "Conectează servicii pe care OpenCode să le poată folosi.",
+  "dialog.provider.description": "Conectează servicii pe care Concorde să le poată folosi.",
   "dialog.provider.group.services": "Servicii",
   "dialog.provider.environmentOnly": "Doar din mediu",
   "dialog.provider.signInRequired": "Autentificare necesară →",
@@ -939,7 +935,7 @@ export const dict = {
   "provider.connect.opencode.freeName": "OpenCode Free",
   "provider.connect.console.retry": "Încearcă din nou",
   "provider.connect.console.serviceKeyDescription":
-    "Conectează-te folosind o cheie API de cont de serviciu din OpenCode Console.",
+    "Conectează-te folosind o cheie API de cont de serviciu din Concorde Console.",
   "provider.connect.console.instructions":
     "Continuă în browser. Confirmă că acolo apare același cod ca cel de mai jos.",
   "provider.connect.console.deviceCode": "Cod dispozitiv",
@@ -964,7 +960,7 @@ export const dict = {
   "provider.connect.models.description": "Alege un model cu care să începi. Poți schimba modelul oricând.",
   "provider.connect.models.available": "Modele disponibile",
   "provider.connect.chatgptWelcome.title": "ChatGPT conectat",
-  "provider.connect.chatgptWelcome.description": "Cererile eligibile din OpenCode pot folosi abonamentul tău ChatGPT.",
+  "provider.connect.chatgptWelcome.description": "Cererile eligibile din Concorde pot folosi abonamentul tău ChatGPT.",
   "provider.connect.chatgptWelcome.usage": "Gestionează utilizarea în setările ChatGPT",
   "provider.connect.chatgptWelcome.confirm": "Am înțeles",
   "provider.connect.models.list": "Modele disponibile de la {{provider}}",
@@ -1016,7 +1012,7 @@ export const dict = {
     "Nu am putut deschide browserul. Selectează Deschide browserul pentru a încerca din nou.",
   "provider.connect.oauth.paste.toggle": "Te autentifici de pe alt dispozitiv?",
   "provider.connect.oauth.paste.description":
-    "Dacă browserul nu poate accesa mașina pe care rulează OpenCode, lipește URL-ul către care a fost redirecționat.",
+    "Dacă browserul nu poate accesa mașina pe care rulează Concorde, lipește URL-ul către care a fost redirecționat.",
   "provider.connect.oauth.expired": "Autorizarea a expirat",
   "model.details.input.text": "Text",
   "model.details.input.image": "Imagine",
@@ -1053,7 +1049,7 @@ export const dict = {
   "dialog.mcp.signIn": "Autentifică-te",
   "dialog.mcp.signIn.open": "Autentifică-te la {{name}}",
   "dialog.mcp.signIn.description":
-    "Browserul se deschide ca să te autentifici la {{name}}. Dacă nu poate accesa mașina pe care rulează OpenCode, lipește mai jos URL-ul către care a fost redirecționat.",
+    "Browserul se deschide ca să te autentifici la {{name}}. Dacă nu poate accesa mașina pe care rulează Concorde, lipește mai jos URL-ul către care a fost redirecționat.",
   "dialog.mcp.signIn.syncFailed": "Autentificat, dar {{name}} nu a putut fi reîmprospătat: {{error}}",
   "dialog.mcp.error.details":
     "Server MCP: {{name}}\nStare: eșuat\nConfigurație: mcp.servers.{{name}}\nEroare: {{error}}",
@@ -1081,21 +1077,21 @@ export const dict = {
   "server.connect.link": "Link de asociere",
   "server.connect.link.placeholder": "http://192.168.1.2:4096/auth/connect/…",
   "server.connect.link.invalid":
-    "Lipește linkul de asociere complet din opencode pair sau din Setări → Asociere de pe computerul serverului.",
+    "Lipește linkul de asociere complet din concorde pair sau din Setări → Asociere de pe computerul serverului.",
   "server.connect.password.prompt": "Nu ai link de asociere?",
   "server.connect.password.use": "Folosește parola",
-  "server.connect.password.hint": "Pentru a o vedea, rulează opencode service get password pe computerul serverului.",
+  "server.connect.password.hint": "Pentru a o vedea, rulează concorde service get password pe computerul serverului.",
   "server.connect.link.prompt": "Ai un link de asociere?",
   "server.connect.link.use": "Folosește linkul de asociere",
   "server.connect.pair.link":
     "Rulează această comandă pe computerul serverului pentru a obține un link de asociere și un cod QR.",
   "server.connect.scan.failed": "Acest browser nu a putut citi codul QR. Introdu manual detaliile conexiunii.",
   "server.connect.link.expired":
-    "Acest link de asociere a expirat sau a fost deja folosit. Rulează opencode pair pentru a obține unul nou.",
+    "Acest link de asociere a expirat sau a fost deja folosit. Rulează concorde pair pentru a obține unul nou.",
   "server.connect.link.unreachable":
     "{{url}} nu a putut fi accesat. Verifică dacă acest dispozitiv poate accesa serverul, apoi încearcă din nou.",
   "server.connect.link.legacy":
-    "Acest cod de asociere provine dintr-o versiune mai veche de OpenCode. Actualizează OpenCode pe server, apoi rulează din nou opencode pair.",
+    "Acest cod de asociere provine dintr-o versiune mai veche de Concorde. Actualizează Concorde pe server, apoi rulează din nou concorde pair.",
   "server.connect.camera.native":
     "Această pagină nu poate folosi camera prin HTTP. Lipește linkul de asociere mai sus.",
   "dialog.server.signedOut":
@@ -1118,7 +1114,7 @@ export const dict = {
   "home.sessions.load.timeout": "Serverul nu a răspuns suficient de rapid",
   "tips.browse.title": "Controlează browserul",
   "tips.browse.description":
-    "Lasă OpenCode să lucreze în browserul tău, cu filele, autentificările și extensiile tale.",
+    "Lasă Concorde să lucreze în browserul tău, cu filele, autentificările și extensiile tale.",
   "tips.browse.install": "Instalează",
   "tips.hex.title": "Folosește-ți vocea",
   "tips.hex.description":
@@ -1314,7 +1310,7 @@ export const dict = {
     'Comutatoarele dezactivează doar interfața desktop a unui plugin. Adaugă "-<id>" la plugins în opencode.json global pentru a-i dezactiva partea de server, sau "-" urmat de ID-ul pluginului TUI la plugins în cli.json pentru a-i dezactiva partea TUI.',
   "settings.about.copyVersionFailed": "Nu s-a putut copia versiunea",
   "settings.about.notices.title": "Notificări privind terțe părți",
-  "settings.about.notices.description": "OpenCode include următorul software open source.",
+  "settings.about.notices.description": "Concorde include următorul software open source.",
   "settings.about.notices.license": "Textul licenței",
   "settings.about.notices.fonts.title": "Fonturi din previzualizările Office",
   "settings.about.notices.fonts.description":

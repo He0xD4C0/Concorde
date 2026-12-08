@@ -33,6 +33,12 @@ export class ForkEmptyError extends Schema.TaggedError<ForkEmptyError>()("Sessio
   }
 }
 
+export class ForkExecutorError extends Schema.TaggedError<ForkExecutorError>()("Session.ForkExecutorError", {}) {
+  override get message() {
+    return "Only a primary session can be forked"
+  }
+}
+
 export class MessageDecodeError extends Schema.TaggedError<MessageDecodeError>()("Session.MessageDecodeError", {
   sessionID: SessionSchema.ID,
   messageID: SessionMessage.ID,

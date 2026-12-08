@@ -248,6 +248,7 @@ const makeRunnerState = (compaction?: SessionRunnerModel.Resolved["compaction"])
     systemUnavailable: false,
     systemLoadHook: Effect.void,
     activationHook: Effect.void,
+    productToolRoles: false,
     skillBaselines: new Map<Agent.ID, string>(),
     authorizations: new Array<Tool.Context>(),
     executions: new Array<string>(),
@@ -465,6 +466,19 @@ const layer = Layer.unwrap(
       Config.node.replace(config),
       PluginSupervisor.node.replace(Layer.empty),
       Plugin.node.replace(Layer.mock(Plugin.Service, { awaitActivation: Effect.suspend(() => state.activationHook) })),
+      // Runner mechanics use synthetic tool names and exercise Code Mode directly.
+      Tool.node.replace(
+        Tool.node.mapLayer((base) =>
+          Layer.effect(
+            Tool.Service,
+            Effect.map(Tool.Service, (registry) => ({
+              ...registry,
+              snapshot: (policy, options) =>
+                registry.snapshot(policy, state.productToolRoles ? options : { ...options, role: undefined }),
+            })),
+          ).pipe(Layer.provide(base)),
+        ),
+      ),
       SessionModelTransport.node.replace(modelTransport),
     ]
     const runnerLayer = AppNodeBuilder.build(SessionRunnerLLM.node, [
@@ -649,6 +663,87 @@ const scenario = (
       return yield* body(s)
     }),
   )
+
+scenario("keeps full tool text out of settled events and preserves it for paged reads and forks", function* (s) {
+  const text = "x".repeat(4095) + "😀" + "x".repeat(50 * 1024) + "tail outside the preview"
+  yield* transformTools(
+    yield* Tool.Service,
+    {
+      read: {
+        name: "read",
+        description: "Return a large result",
+        input: Schema.Struct({}),
+        output: Schema.Struct({}),
+        execute: () => Effect.succeed({ output: {}, content: text }),
+      },
+    },
+    { codemode: false },
+  )
+  const callID = "call_large"
+  const live = yield* s.bus.subscribe(SessionEvent.Tool.Success).pipe(
+    Stream.take(1),
+    Stream.runCollect,
+    Effect.forkScoped({ startImmediately: true }),
+  )
+  yield* s.llm.push(TestLLM.toolCall(callID, "read", {}), TestLLM.stop())
+  yield* s.runPrompt("Generate a large result")
+  const event = yield* s.db.select().from(EventTable).where(eq(EventTable.type, "session.tool.success.2")).get()
+  if (!event) throw new Error("Tool success was not recorded")
+  expect(event?.data).toMatchObject({ metadata: { truncated: true, concordeOutputStored: true } })
+  expect(JSON.stringify(event?.data)).not.toContain("tail outside the preview")
+  const [published] = yield* Fiber.join(live)
+  if (!published) throw new Error("Tool success was not published")
+  expect(event.data).toEqual(published.data)
+  expect(JSON.stringify(yield* s.messages)).not.toContain("tail outside the preview")
+
+  const store = yield* SessionStore.Service
+  const forked = yield* s.session.fork({ sessionID })
+  for (const id of [sessionID, forked.id]) {
+    const message = (yield* s.session.messages({ sessionID: id })).find(
+      (m) => m.type === "assistant" && m.content.some((part) => part.type === "tool" && part.id === callID),
+    )
+    if (!message) throw new Error("Tool message missing")
+    let offset: number | null = 0
+    const pages: string[] = []
+    while (offset !== null) {
+      const page: Effect.Success<ReturnType<SessionStore.Interface["toolOutput"]>> = yield* store.toolOutput(
+        { sessionID: id, messageID: message.id, callID },
+        offset,
+      )
+      if (!page) throw new Error("Full tool output missing")
+      expect(page.text).not.toContain("\uFFFD")
+      expect(page.total).toBe(Buffer.byteLength(text))
+      expect(Buffer.byteLength(page.text)).toBeLessThanOrEqual(4099)
+      pages.push(page.text)
+      offset = page.nextOffset
+    }
+    expect(pages.join("")).toBe(text)
+  }
+})
+
+scenario("enforces the primary role's tool boundary in a model request", function* (s) {
+  s.productToolRoles = true
+  const shell = {
+    name: "shell",
+    description: "Record accidental execution",
+    input: Schema.Struct({}),
+    output: Schema.Struct({}),
+    execute: () =>
+      Effect.sync(() => {
+        s.executions.push("shell")
+        return { output: {} }
+      }),
+  }
+  yield* transformTools(
+    yield* Tool.Service,
+    { shell, read: { ...shell, name: "read" } },
+    { codemode: false },
+  )
+  yield* s.llm.push(TestLLM.toolCall("call-shell", "shell", {}), [])
+  yield* s.runPrompt("Try a tool outside the primary role")
+  expect(s.requests[0]?.tools.map((tool) => tool.name)).toEqual(["read"])
+  expect(s.executions).toEqual([])
+})
 
 // Nominal retry gaps: exponential from 2s capped at 10s, for 10 retries.
 const RETRY_GAPS = [2_000, 4_000, 8_000, ...Array<number>(7).fill(10_000)]

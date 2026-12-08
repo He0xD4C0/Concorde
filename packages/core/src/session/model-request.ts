@@ -313,6 +313,9 @@ export const layer = Layer.effect(
           return t ? [[name, { ...t, description: d.description, inputSchema: d.input }] as const] : []
         }),
       )
+      const protocol = model.model.route.protocol
+      const nativeSearch = kind === "primary" && !session.parentID && input.tools?.nativeSearch
+        && ["openai-responses", "meta-responses", "alibaba-responses"].includes(protocol)
       const entries = Object.entries(shaped.options)
       const generation = Object.fromEntries(entries.filter(([k]) => GENERATION_KEYS.has(k))) as GenerationOptionsFields
       const providerOptions = Object.fromEntries(entries.filter(([k]) => !GENERATION_KEYS.has(k)))
@@ -345,7 +348,11 @@ export const layer = Layer.effect(
             model.model.provider,
           ),
         ),
-        tools: Array.from(hooked, ([name, t]) => ({ ...t, name })),
+        tools: Array.from(hooked, ([name, t]) =>
+          nativeSearch && t.name === "websearch"
+            ? { ...t, name: "web_search", native: { [protocol.slice(0, -"-responses".length)]: { type: "web_search" } } }
+            : { ...t, name },
+        ),
         toolChoice: input.toolChoice,
         ...generation,
         providerOptions: Object.keys(providerOptions).length === 0 ? undefined : providerOptions,

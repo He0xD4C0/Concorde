@@ -1,14 +1,16 @@
 export * as DesktopCli from "./desktop-cli"
 
-import { execFile, spawn } from "node:child_process"
-import { existsSync, readFileSync } from "node:fs"
+import { execFile } from "node:child_process"
+import { readFileSync } from "node:fs"
 import { promisify } from "node:util"
 import { app } from "electron"
 import { Context, Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
-import installer from "../../../../../install?raw"
+import { chmod, copyFile, mkdir, rename } from "node:fs/promises"
+import { dirname } from "node:path"
 import { DesktopPaths } from "../paths"
 import { BUNDLED_CLI_VERSION_KEY } from "../storage/keys"
 import { getStore } from "../storage/store"
+import { cliSha256, readBundledCliSha256, stageCli } from "./cli-stage"
 import { parseCliVersion, stageName } from "./cli-version"
 import { DesktopCliState } from "./desktop-cli-state"
 
@@ -21,6 +23,7 @@ export interface Resolved {
   readonly version: string
   readonly command: readonly string[]
   readonly binary?: string
+  readonly binarySha256?: string
 }
 
 export interface Interface {
@@ -46,9 +49,19 @@ export const layer = Layer.effect(
 
       if (!cli.binary) return yield* Effect.fail(new Error("Bundled CLI executable is unavailable"))
       const home = app.getPath("home")
-      yield* runInstaller(cli.binary, home)
-
-      return path.join(home, ".opencode", "bin", "opencode")
+      const destination = path.join(home, ".local", "bin", "concorde")
+      const source = cli.binary
+      yield* Effect.tryPromise({
+        try: async () => {
+          await mkdir(dirname(destination), { recursive: true })
+          const temp = destination + "." + process.pid + ".tmp"
+          await copyFile(source, temp)
+          await chmod(temp, 0o755)
+          await rename(temp, destination)
+        },
+        catch: error => error instanceof Error ? error : new Error(String(error)),
+      })
+      return destination
     })
 
     return Service.of({ resolve, install })
@@ -85,13 +98,18 @@ const resolveBundledCli = Effect.fn("DesktopCli.resolveBundled")(function* (isol
 
   const bundled = app.isPackaged
     ? path.join(process.resourcesPath, executableName())
-    : path.join(paths.developmentResourcesRoot, isolated ? developmentExecutableName() : executableName())
+    : process.env.CONCORDE_DESKTOP_PREVIEW_CORE ??
+      path.join(paths.developmentResourcesRoot, isolated ? developmentExecutableName() : executableName())
 
   yield* Effect.logInfo("v2 CLI executable resolved", { bundled, packaged: app.isPackaged })
   const version = yield* bundledVersion(bundled)
-  const binary = app.isPackaged || isolated ? yield* installCli(bundled, version) : bundled
+  if (!app.isPackaged && !isolated) return { version, binary: bundled, command: [bundled] }
 
-  return { version, binary, command: [binary] }
+  const binarySha256 = yield* Effect.tryPromise(async () =>
+    (app.isPackaged ? readBundledCliSha256(path.dirname(bundled)) : undefined) ?? await cliSha256(bundled),
+  )
+  const binary = yield* installCli(bundled, version, binarySha256)
+  return { version, binary, binarySha256, command: [binary] }
 })
 
 // Spawning the bundled executable for `--version` costs ~400 ms of startup on a 200 MB binary (and
@@ -141,29 +159,15 @@ const VersionCache = Schema.Struct({ path: Schema.String, identity: Schema.Strin
 
 const ExecFailure = Schema.Struct({ stdout: Schema.optional(Schema.String), stderr: Schema.optional(Schema.String) })
 
-const installCli = Effect.fn("DesktopCli.install")(function* (source: string, version: string) {
-  const fs = yield* FileSystem.FileSystem
+const installCli = Effect.fn("DesktopCli.install")(function* (source: string, version: string, digest: string) {
   const path = yield* Path.Path
-  // x64 and ARM64 installers share userData on Windows ARM64, so a same-version switch must not reuse the other copy.
-  const stage = stageName(version)
-  const directory = path.join(app.getPath("userData"), "cli", stage)
+  // A same-version replacement may still be running from its old stage on Windows.
+  const directory = path.join(app.getPath("userData"), "cli", stageName(version, process.arch, digest))
   const destination = path.join(directory, executableName())
-
-  if (existsSync(destination)) {
-    yield* Effect.logInfo("v2 CLI staged executable reused", { path: destination, version })
-
-    return destination
-  }
-
-  const temp = destination + `.${process.pid}.tmp`
-  yield* fs.makeDirectory(directory, { recursive: true })
-  yield* fs.copyFile(source, temp)
-
-  if (process.platform !== "win32") yield* fs.chmod(temp, 0o755)
-  yield* fs
-    .rename(temp, destination)
-    .pipe(Effect.catch((error) => fs.remove(temp, { force: true }).pipe(Effect.andThen(Effect.fail(error)))))
-  yield* Effect.logInfo("v2 CLI executable staged", { source, path: destination, version })
+  const reused = yield* Effect.tryPromise(() => stageCli(source, destination, digest))
+  yield* Effect.logInfo(reused ? "v2 CLI staged executable reused" : "v2 CLI executable staged", {
+    source, path: destination, version, digest,
+  })
 
   return destination
 })
@@ -191,39 +195,6 @@ const run = Effect.fn("DesktopCli.run")(function* (binary: string, args: string[
   yield* Effect.logInfo("v2 CLI command completed", { args, stdout, stderr })
 
   return stdout
-})
-
-// The installer runs `opencode --version`, which can take several seconds on first run while Gatekeeper scans it.
-const INSTALL_TIMEOUT_MS = 60_000
-
-const runInstaller = Effect.fn("DesktopCli.installForUser")(function* (binary: string, home: string) {
-  yield* Effect.callback<void, Error>((resume) => {
-    const child = spawn("/bin/bash", ["-s", "--", "--binary", binary], {
-      env: { ...process.env, HOME: home },
-      stdio: ["pipe", "ignore", "pipe"],
-    })
-
-    let stderr = ""
-    child.stderr.on("data", (chunk) => (stderr += chunk))
-    child.on("error", (error) => resume(Effect.fail(error)))
-    child.on("close", (code) => {
-      if (code === 0) return resume(Effect.void)
-      resume(Effect.fail(new Error(stderr.trim() || `CLI installer exited with code ${code}`)))
-    })
-    // bash can exit before it read the whole script; its `close` reports the failure.
-    child.stdin.on("error", () => {})
-    child.stdin.end(installer)
-
-    // A timeout or the app quitting leaves no installer writing into ~/.opencode behind.
-    return Effect.sync(() => {
-      if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL")
-    })
-  }).pipe(
-    Effect.timeoutOrElse({
-      duration: INSTALL_TIMEOUT_MS,
-      orElse: () => Effect.fail(new Error("CLI installation timed out")),
-    }),
-  )
 })
 
 function executableName() {

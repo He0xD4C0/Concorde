@@ -7,6 +7,23 @@ import { ProviderCompatibility } from "../model-compatibility.js"
 import { Provider } from "../provider.js"
 import { optional } from "../schema.js"
 
+export const compatiblePackages = {
+  chat: "@opencode/ai/providers/openai-compatible",
+  responses: "@opencode/ai/providers/openai/responses",
+  messages: "@opencode/ai/providers/anthropic-compatible",
+  gemini: "@opencode/ai/providers/google",
+} as const
+
+export const CompatibleEdit = Schema.Struct({
+  create: Schema.Boolean,
+  id: Schema.NonEmptyString.check(Schema.isPattern(/^[a-z0-9][a-z0-9._-]*$/)),
+  name: Schema.NonEmptyString,
+  protocol: Schema.Literals(["chat", "responses", "messages", "gemini"]),
+  baseURL: Schema.NonEmptyString,
+  models: Schema.NonEmptyArray(Schema.NonEmptyString),
+})
+export type CompatibleEdit = typeof CompatibleEdit.Type
+
 export const Settings = Schema.StructWithRest(Schema.Struct(Provider.Settings.schema.fields), [
   Schema.Record(Schema.String, Schema.UndefinedOr(Schema.Json)),
 ]).annotate({ identifier: "Config.Provider.Settings" })

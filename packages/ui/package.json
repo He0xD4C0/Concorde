@@ -29,6 +29,7 @@
     "src/assets/icons/app/*",
     "src/assets/icons/file-types/*",
     "src/assets/fonts/*",
+    "src/assets/favicon/*.png",
     "src/assets/audio/*",
     "LICENSE"
   ],
@@ -107,7 +108,7 @@
     "./audio/*": "./src/assets/audio/*"
   },
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "build": "bun ../../script/build-types.ts",
     "pack": "bun run script/pack.ts",
     "typecheck": "bun check --no-script",
     "typecheck:tsc": "tsc --noEmit",

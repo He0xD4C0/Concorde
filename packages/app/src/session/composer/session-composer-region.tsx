@@ -27,8 +27,10 @@ export function SessionComposerRegion(props: {
   above?: JSX.Element
   composer: JSX.Element
   subagent: JSX.Element
+  conversationVisible?: boolean
 }) {
   const controller = props.controller
+  const conversation = () => props.conversationVisible !== false
 
   const face = createMemo(() => {
     const websearch = controller.state.websearch.request()
@@ -55,7 +57,7 @@ export function SessionComposerRegion(props: {
         }}
       >
         <div class="relative z-[70] flex flex-col">
-          {props.above}
+          <Show when={conversation()}>{props.above}</Show>
           <ComposerMorph face={face()} instant={(face) => !!face.question}>
             {(current) => (
               <div class="flex flex-col">
@@ -63,7 +65,13 @@ export function SessionComposerRegion(props: {
                   <SessionWebSearchDock model={controller.state.websearch} onSubmit={controller.onResponseSubmit} />
                 </Grow>
                 <Grow when={current().question} instant fade card class={controller.child() ? "mb-2" : undefined}>
-                  {(request) => <SessionQuestionDock request={request} onSubmit={controller.onResponseSubmit} />}
+                  {(request) => (
+                    <SessionQuestionDock
+                      request={request}
+                      onSubmit={controller.onResponseSubmit}
+                      autoFocus={conversation()}
+                    />
+                  )}
                 </Grow>
 
                 <Grow when={current().elicitation} fade card class={controller.child() ? "mb-2" : undefined}>

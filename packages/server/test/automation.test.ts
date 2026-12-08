@@ -26,12 +26,10 @@ it.live(
       const dir = (yield* tmpdirScoped("opencode-automation-api-")).path
       const global = path.join(dir, "global")
       const enabled = path.join(dir, "enabled")
-      const ask = path.join(dir, "ask")
       yield* Effect.promise(async () => {
-        await Promise.all([global, enabled, ask].map((item) => fs.mkdir(item, { recursive: true })))
+        await Promise.all([global, enabled].map((item) => fs.mkdir(item, { recursive: true })))
         await fs.writeFile(path.join(global, "opencode.json"), JSON.stringify({ automations: true }))
         await fs.writeFile(path.join(enabled, "opencode.json"), JSON.stringify({}))
-        await fs.writeFile(path.join(ask, "opencode.json"), JSON.stringify({ permission: { execute: "ask" } }))
       })
       const handler = yield* ServerFetch.make({
         app: { version: "test" },
@@ -114,7 +112,14 @@ it.live(
           directory: enabled,
           action: { to: { session: session.id } },
         })
-        expect(standalone.sessionID).toBeUndefined()
+        expect(standalone.sessionID).toBe(session.id)
+        const otherPrimary = await api.session.create({ location: { directory: enabled } })
+        await expect(api.experimental.automation.create({
+          sessionID: session.id,
+          name: "cross-primary",
+          trigger: hourly,
+          action: { type: "prompt", prompt: "hello", to: { session: otherPrimary.id } },
+        })).rejects.toMatchObject({ _tag: "InvalidRequestError" })
         // A subagent target needs a creating Session to be the parent of each run's child.
         await expect(
           api.experimental.automation.create({
@@ -169,7 +174,7 @@ it.live(
             })
           ).status,
         ).toBe(400)
-        expect(await api.experimental.automation.list({ sessionID: session.id })).toEqual([])
+        expect(await api.experimental.automation.list({ sessionID: session.id })).toMatchObject([{ id: standalone.id }])
 
         // Turn off the directory that still owns the standalone automation. Even unfiltered lists must hide it.
         await fs.writeFile(path.join(enabled, "opencode.json"), JSON.stringify({ automations: false }))
@@ -190,20 +195,11 @@ it.live(
           _tag: "ForbiddenError",
         })
 
-        // A code action that would need an interactive approval is refused over stateless HTTP instead of hanging.
-        const askSession = await api.session.create({ location: { directory: ask } })
-        await expect(
-          api.experimental.automation.create({
-            sessionID: askSession.id,
-            name: "blocked",
-            trigger: hourly,
-            action: { type: "code", code: "return" },
-          }),
-        ).rejects.toMatchObject({ _tag: "ForbiddenError" })
+        for (const action of [{ type: "code", code: "return" }, { type: "shell", command: "echo test" }]) {
+          expect((await post({ sessionID: session.id, name: "legacy", trigger: hourly, action })).status).toBe(400)
+        }
       })
     }).pipe(Effect.scoped),
-  // Boots three Locations (enabled, enabled again on reload, ask) as one of the suite's first server boots, which
-  // still pay the cold Location load on Windows CI (see artifact.test.ts).
   30_000,
 )
 
@@ -217,12 +213,9 @@ it.live("runs due automations in standalone ServerProcess.start without lifecycl
       const session = await api.session.create({ location: { directory: dir } })
       const created = await api.experimental.automation.create({
         sessionID: session.id,
-        name: "models",
+        name: "reminder",
         trigger: { type: "at", at: "in 150 millis" },
-        action: {
-          type: "code",
-          code: 'const models = await tools.opencode.models({}); console.log("models=" + models.total); return { state: { total: models.total } }',
-        },
+        action: { type: "prompt", prompt: "Check the project status." },
       })
       expect(created.status).toBe("active")
 
@@ -236,8 +229,7 @@ it.live("runs due automations in standalone ServerProcess.start without lifecycl
         status: "done",
         runCount: 1,
         lastOutcome: "fired",
-        lastOutput: expect.stringContaining("models="),
-        state: { total: expect.any(Number) },
+        lastOutput: "Prompted " + session.id,
       })
     })
   }).pipe(Effect.scoped),

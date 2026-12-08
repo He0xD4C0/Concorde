@@ -23,6 +23,13 @@ export const Protocol = Schema.Literals(["legacy", "auto", "2026-07-28"]).annota
     'MCP protocol negotiation. "auto" (default) probes for the 2026-07-28 revision and falls back to legacy when the server does not support it. "legacy" opens with the initialize handshake and speaks protocol revisions up to 2025-11-25. "2026-07-28" requires that revision and fails otherwise.',
 })
 
+// Classification is a Core owner's decision about this particular server and tool.
+export const ToolGrant = Schema.Literals(["primary-read", "primary-search", "executor-read", "executor-write", "executor-command", "both-read"])
+export type ToolGrant = typeof ToolGrant.Type
+export const ToolGrants = Schema.Record(Schema.String, ToolGrant)
+export const permits = (grant: ToolGrant, role: "primary" | "executor") =>
+  grant === "both-read" || grant.startsWith(role + "-")
+
 export class LocalConfig extends Schema.Class<LocalConfig>("Mcp.LocalConfig")({
   type: Schema.Literal("local"),
   command: Schema.String.pipe(Schema.Array),
@@ -30,6 +37,7 @@ export class LocalConfig extends Schema.Class<LocalConfig>("Mcp.LocalConfig")({
     description: "Working directory for the MCP server process. Relative paths resolve from the workspace directory.",
   }),
   environment: Schema.Record(Schema.String, Schema.String).pipe(optional),
+  toolGrants: ToolGrants.pipe(optional),
   disabled: Schema.Boolean.pipe(optional),
   codemode: Schema.Boolean.pipe(optional).annotate({
     description: "Expose this server's tools through Code Mode. Defaults to true.",
@@ -59,6 +67,7 @@ export class RemoteConfig extends Schema.Class<RemoteConfig>("Mcp.RemoteConfig")
   url: Schema.String,
   headers: Schema.Record(Schema.String, Schema.String).pipe(optional),
   oauth: Schema.Union([OAuthConfig, Schema.Literal(false)]).pipe(optional),
+  toolGrants: ToolGrants.pipe(optional),
   disabled: Schema.Boolean.pipe(optional),
   codemode: Schema.Boolean.pipe(optional).annotate({
     description: "Expose this server's tools through Code Mode. Defaults to true.",
@@ -116,6 +125,7 @@ export interface Server extends Schema.Schema.Type<typeof Server> {}
 export const Server = Schema.Struct({
   name: Schema.String,
   status: Status,
+  toolAccess: Schema.Array(Schema.Struct({ name: Schema.String, grant: ToolGrant.pipe(optional) })).pipe(optional),
   // Display title from the connected server's `serverInfo.title`; absent while disconnected or when not provided.
   title: optional(Schema.String),
   // Set for remote servers registered as OAuth integrations; lets clients act on the right integration

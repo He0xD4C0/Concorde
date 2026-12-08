@@ -2,30 +2,36 @@
 
 import { $ } from "bun"
 import { createHash } from "node:crypto"
-import { mkdir, rm } from "fs/promises"
+import { mkdir, rename } from "fs/promises"
 import path from "path"
 import { Script } from "@opencode/script"
 import { embed } from "@opencode/script/highlights"
 import { createSolidTransformPlugin } from "@opentui/solid/bun-plugin"
 import type { BunPlugin } from "bun"
-import pkg from "../package.json"
 import { discoverPluginRuntimeSpecifiers, pluginRuntimeLoaderCode } from "@opencode/plugin/runtime-modules"
 import { buildAppArchive } from "./app-assets"
 import { verifyArtifact, verifySimulationGraph } from "./verify-artifact"
 import { resolveOpencodePty } from "./opencode-pty"
+import { copySandboxAssets } from "./sandbox-assets"
 import { NativeArch } from "../../../script/native-arch"
+import {
+  buildKey,
+  cliOutput,
+  fileInfo,
+  removeBuildPath,
+  root,
+  withBuild,
+  withBuildLock,
+} from "../../../script/build-workspace"
 import { bundledModelsSnapshot, modelsSnapshotPlugin } from "../../core/script/models-snapshot"
 
 const dir = path.resolve(import.meta.dirname, "..")
 const binary = "opencode"
-const outdir = path.resolve(
-  dir,
-  process.argv.find((arg) => arg.startsWith("--outdir="))?.slice("--outdir=".length) ?? "dist",
+const output = cliOutput(
+  path.resolve(dir, process.argv.find((arg) => arg.startsWith("--outdir="))?.slice("--outdir=".length) ?? "dist"),
+  path.join(dir, "dist"),
 )
-if (outdir === dir) throw new Error("--outdir must not be the package directory")
 process.chdir(dir)
-
-await rm(outdir, { recursive: true, force: true })
 
 const singleFlag = process.argv.includes("--single")
 const baselineFlag = process.argv.includes("--baseline")
@@ -69,26 +75,23 @@ const targets =
       : allTargets
 if (!targets.length) throw new Error(`Unknown build target: ${requestedTarget}`)
 
-// Bun 1.4.4 skips native packages for the other libc by default, but the musl targets need them.
-if (!skipInstall)
-  await $`bun install --os="*" --cpu="*" --libc="*" @opentui/core@${pkg.dependencies["@opentui/core"]} @opencode/pty@${pkg.dependencies["@opencode/pty"]}`
-const appArchive = path.join(dir, ".cache", "bun-app-archive.bin")
-await Bun.write(appArchive, await buildAppArchive(Script.channel, Script.version, { skipBuild: skipWebUi }))
-const appAssetsPlugin: BunPlugin = {
-  name: "opencode-app-assets",
-  setup(build) {
-    build.onResolve({ filter: /^virtual:opencode-app-assets$/ }, () => ({
-      path: "opencode-app-assets",
-      namespace: "opencode",
-    }))
-    build.onLoad({ filter: /^opencode-app-assets$/, namespace: "opencode" }, () => ({
-      loader: "js",
-      // Embedded as a file, not a string: its bytes go into the executable once and unencoded.
-      contents: `import { readFileSync } from "node:fs"
+function archivePlugin(appArchive: string): BunPlugin {
+  return {
+    name: "opencode-app-assets",
+    setup(build) {
+      build.onResolve({ filter: /^virtual:opencode-app-assets$/ }, () => ({
+        path: "opencode-app-assets",
+        namespace: "opencode",
+      }))
+      build.onLoad({ filter: /^opencode-app-assets$/, namespace: "opencode" }, () => ({
+        loader: "js",
+        // Embedded as a file, not a string: its bytes go into the executable once and unencoded.
+        contents: `import { readFileSync } from "node:fs"
 import archive from ${JSON.stringify(appArchive.replaceAll("\\", "/"))} with { type: "file" }
 export default () => readFileSync(archive)`,
-    }))
-  },
+      }))
+    },
+  }
 }
 const pluginRuntimeEntries = discoverPluginRuntimeSpecifiers()
 const pluginRuntimeModulesSource = [
@@ -109,7 +112,7 @@ const pluginRuntimePlugin: BunPlugin = {
     }))
     build.onLoad({ filter: /[/\\]internal[/\\]httpApi(?:Scalar|Swagger)\.js$/ }, () => ({
       contents:
-        'export const css = ""; export const javascript = \'document.body.textContent = "Scalar/Swagger UI assets are not bundled in OpenCode"\'',
+        'export const css = ""; export const javascript = \'document.body.textContent = "Scalar/Swagger UI assets are not bundled in Concorde"\'',
       loader: "js",
     }))
   },
@@ -127,7 +130,37 @@ const wsReexportPlugin: BunPlugin = {
   },
 }
 
-for (const item of targets) {
+const destinations = targets.map((item) => path.join(output, packageName(item)))
+await withBuild(buildKey("cli", output), [output], async (stage, publish) => {
+  for (const destination of destinations) {
+    if (!(await fileInfo(destination))) continue
+    const manifest = await Bun.file(path.join(destination, "package.json")).json()
+    if (manifest.name !== "@opencode/" + path.basename(destination))
+      throw new Error(`The CLI target directory contains unrelated files: ${destination}`)
+  }
+  if (!skipInstall) {
+    await withBuildLock("dependencies", async () => {
+      await $`bun install --frozen-lockfile --os="*" --cpu="*" --libc="*"`.cwd(root)
+    })
+  }
+  const appArchive = path.join(stage, "app-archive.bin")
+  const web = path.join(stage, "web")
+  await Bun.write(
+    appArchive,
+    await buildAppArchive(Script.channel, Script.version, {
+      skipBuild: skipWebUi,
+      outDir: web,
+    }),
+  )
+  await removeBuildPath(stage, web)
+  const appAssetsPlugin = archivePlugin(appArchive)
+  for (const item of targets) await buildTarget(item, stage, appAssetsPlugin)
+  await publish(
+    destinations.map((destination) => ({ source: path.join(stage, path.basename(destination)), destination })),
+  )
+})
+
+async function buildTarget(item: (typeof allTargets)[number], outdir: string, appAssetsPlugin: BunPlugin) {
   const opencodePty = await resolveOpencodePty({
     platform: item.os,
     arch: item.arch,
@@ -214,7 +247,7 @@ export default { path: file, version: ${JSON.stringify(opencodePty.version)}, sh
       outfile: path.join(outdir, name, "bin", binary),
       execArgv: [
         "--smol",
-        `--user-agent=opencode/${Script.channel}/${Script.version}/cli`,
+        `--user-agent=concorde/${Script.channel}/${Script.version}/cli`,
         "--use-system-ca",
         "--no-warnings",
         "--",
@@ -223,7 +256,7 @@ export default { path: file, version: ${JSON.stringify(opencodePty.version)}, sh
     },
     define: {
       OPENCODE_VERSION: `'${Script.version}'`,
-      OPENCODE_CLI_NAME: "'opencode'",
+      OPENCODE_CLI_NAME: "'concorde'",
       OPENCODE_CHANNEL: `'${Script.channel}'`,
       OPENCODE_ARTIFACT: `'cli'`,
       ...(highlights ? { OPENCODE_RELEASE_HIGHLIGHTS: JSON.stringify(highlights) } : {}),
@@ -236,7 +269,7 @@ export default { path: file, version: ${JSON.stringify(opencodePty.version)}, sh
 
   if (!result.success) {
     for (const log of result.logs) console.error(log)
-    process.exit(1)
+    throw new Error(`Could not compile ${name}`)
   }
   verifySimulationGraph(simulationInputs)
   await NativeArch.verify(path.join(outdir, name, "bin", item.os === "win32" ? `${binary}.exe` : binary), item.arch)
@@ -248,7 +281,6 @@ export default { path: file, version: ${JSON.stringify(opencodePty.version)}, sh
         name: `@opencode/${name}`,
         version: Script.version,
         license: "MIT",
-        repository: { type: "git", url: "git+https://github.com/anomalyco/opencode.git" },
         os: [item.os],
         cpu: [item.arch],
       },
@@ -256,6 +288,7 @@ export default { path: file, version: ${JSON.stringify(opencodePty.version)}, sh
       2,
     ),
   )
+  await copySandboxAssets(item.os, item.arch, path.join(outdir, name, "bin"))
   await verifyArtifact(path.join(outdir, name))
 }
 
@@ -273,12 +306,20 @@ async function compileExecutable(item: (typeof allTargets)[number]) {
   ]
     .filter(Boolean)
     .join("-")
-  const cache = path.join(outdir, ".bun", release)
-  const executable = path.join(cache, name, item.os === "win32" ? "bun.exe" : "bun")
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(release)) throw new Error("Invalid BUN_COMPILE_RELEASE")
+  const cache = path.join(root, ".cache", "toolchains", "bun", release)
+  return withBuildLock(buildKey("bun-runtime", path.join(cache, name)), () =>
+    cacheExecutable(cache, release, name, item.os),
+  )
+}
+
+async function cacheExecutable(cache: string, release: string, name: string, os: string) {
+  const executable = path.join(cache, name, os === "win32" ? "bun.exe" : "bun")
+  const temporary = path.join(cache, name + ".tmp")
+  await removeBuildPath(cache, temporary)
   if (await Bun.file(executable).exists()) return executable
 
   await mkdir(cache, { recursive: true })
-  const archive = path.join(cache, `${name}.zip`)
   const assets = await compileReleaseAssets(release)
   const url = assets.get(`${name}.zip`)
   if (!url) throw new Error(`Bun release ${release} does not include ${name}.zip`)
@@ -296,19 +337,27 @@ async function compileExecutable(item: (typeof allTargets)[number]) {
   if (!expected) throw new Error(`Missing checksum for ${name}.zip in Bun release ${release}`)
   // Stream to disk instead of `Bun.write(archive, response)`: passing the Response object
   // hangs forever if it gets GC'd mid-download (https://github.com/oven-sh/bun/issues/40278).
-  const hash = createHash("sha256")
-  const sink = Bun.file(archive).writer()
-  for await (const chunk of response.body!) {
-    hash.update(chunk)
-    await sink.write(chunk)
+  await mkdir(temporary)
+  try {
+    const archive = path.join(temporary, name + ".zip")
+    const hash = createHash("sha256")
+    const sink = Bun.file(archive).writer()
+    try {
+      for await (const chunk of response.body!) {
+        hash.update(chunk)
+        await sink.write(chunk)
+      }
+    } finally {
+      await sink.end()
+    }
+    if (hash.digest("hex") !== expected) throw new Error(`Checksum mismatch for ${name}.zip in Bun release ${release}`)
+    await $`unzip -oq ${archive} -d ${temporary}`
+    if (!(await Bun.file(path.join(temporary, name, path.basename(executable))).exists()))
+      throw new Error(`Missing Bun executable in ${name}.zip`)
+    await rename(path.join(temporary, name), path.join(cache, name))
+  } finally {
+    await removeBuildPath(cache, temporary)
   }
-  await sink.end()
-  if (hash.digest("hex") !== expected) {
-    await rm(archive)
-    throw new Error(`Checksum mismatch for ${name}.zip in Bun release ${release}`)
-  }
-  await $`unzip -oq ${archive} -d ${cache}`
-  await rm(archive)
   return executable
 }
 
@@ -358,4 +407,8 @@ function targetName(item: (typeof allTargets)[number]) {
   ]
     .filter(Boolean)
     .join("-")
+}
+
+function packageName(item: (typeof allTargets)[number]) {
+  return targetName(item).replace(/^opencode-/, "cli-")
 }

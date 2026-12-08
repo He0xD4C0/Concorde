@@ -12,11 +12,13 @@ export function runPtySocket<R>(input: {
   readonly onOpen?: Effect.Effect<void, never, R>
   readonly onMessage: (message: string | Uint8Array) => Effect.Effect<void, never, R>
   readonly detach: () => void
+  readonly valid?: () => boolean
 }) {
   const drain = Effect.gen(function* () {
     const writer = yield* input.socket.writer
     while (true) {
       const item = yield* Queue.take(input.outbox)
+      if (input.valid?.() === false) return
       yield* writer.write(item)
       if (item instanceof Socket.CloseEvent) return
     }
@@ -24,9 +26,17 @@ export function runPtySocket<R>(input: {
   const read = Effect.gen(function* () {
     const reader = yield* input.socket.reader
     if (input.onOpen) yield* input.onOpen
-    while (true) yield* Effect.forEach(yield* reader.pull, input.onMessage, { discard: true })
+    while (true) {
+      const frames = yield* reader.pull
+      if (input.valid?.() === false) return
+      yield* Effect.forEach(frames, input.onMessage, { discard: true })
+    }
   })
-  return Effect.raceFirst(drain, read).pipe(
+  const pumping = Effect.raceFirst(drain, read)
+  const watch = Effect.gen(function* () {
+    while (input.valid?.() !== false) yield* Effect.sleep("250 millis")
+  })
+  return (input.valid ? Effect.raceFirst(pumping, watch) : pumping).pipe(
     Effect.ensuring(Effect.sync(input.detach)),
     Effect.catchReason("SocketError", "SocketCloseError", () => Effect.void),
     Effect.orDie,

@@ -187,8 +187,8 @@ are not part of OpenCode or its clients, so ignore any part of a commit in them.
 between the endpoints, which includes V1 history merged into dev. Do not compare against V1 release tags or commits
 outside that range. Do not rely only on commit titles. Write a user-facing changelog with sections for Core, TUI,
 Desktop, SDK, and Extensions, omitting empty sections and changes that are entirely internal. Group bug fixes separately
-from improvements. Preserve community contributor attribution when it is available from merged pull requests, but never
-thank authors listed in .github/TEAM_MEMBERS. Leave out changes to the @opencode/ai package in packages/ai unless they
+from improvements. Preserve community contributor attribution when it is available from merged pull requests.
+Leave out changes to the @opencode/ai package in packages/ai unless they
 change how OpenCode itself behaves for users; then describe only that OpenCode behavior.
 
 Start the changelog with a "### Highlights" section: the few changes worth telling people about, written for humans.

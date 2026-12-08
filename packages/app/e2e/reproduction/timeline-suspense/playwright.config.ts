@@ -15,7 +15,7 @@ export default defineConfig({
     timeout: 10_000,
   },
   webServer: {
-    command: `bunx vite --config vite.config.ts --host 127.0.0.1 --port ${port} --strictPort`,
+    command: `bun x vite --config vite.config.ts --host 127.0.0.1 --port ${port} --strictPort`,
     cwd: import.meta.dirname,
     url: `http://127.0.0.1:${port}`,
     reuseExistingServer: false,

@@ -114,10 +114,10 @@ test("replaces thinking with an assistant error without a blank turn", async ({ 
   const assistant = assistantMessage([], { completed: false })
   const timeline = await setupTimeline(page, { messages: [userMessage(), assistant], cpuRate: 4 })
   await timeline.send(status("busy"), 150)
-  await expect(page.locator('[data-timeline-row="Thinking"]')).toBeVisible()
+  await expect(page.locator('[data-component="session-working"]')).toBeVisible()
 
   const regions = defineVisualRegions({
-    thinking: { selector: '[data-timeline-row="Thinking"]' },
+    thinking: { selector: '[data-component="session-working"]' },
     error: { selector: '[data-timeline-row="Error"]' },
   })
 
@@ -129,7 +129,7 @@ test("replaces thinking with an assistant error without a blank turn", async ({ 
     }),
     500,
   )
-  await expect(page.locator('[data-timeline-row="Thinking"]')).toHaveCount(0)
+  await expect(page.locator('[data-component="session-working"]')).toHaveCount(0)
   await expect(page.locator('[data-timeline-row="Error"]')).toContainText("Provider failed visibly")
   const trace = await stopVisualProbe<keyof typeof regions>(page)
   await reportVisualStability(

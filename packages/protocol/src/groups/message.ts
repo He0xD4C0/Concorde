@@ -3,7 +3,7 @@ import { SessionMessage } from "@opencode/schema/session-message"
 import { Location } from "@opencode/schema/location"
 import { Schema, Struct } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
-import { InvalidCursorError, SessionNotFoundError, UnknownError } from "../errors.js"
+import { InvalidCursorError, MessageNotFoundError, SessionNotFoundError, UnknownError } from "../errors.js"
 
 // Keyed by message type so a new message type cannot be left out of the filter.
 const MessageTypes = {
@@ -99,6 +99,29 @@ export const SessionMediaMessageResponse = Schema.Struct({ data: PublicMediaSess
 
 export const MessageGroup = HttpApiGroup.make("server.message")
   .add(
+    HttpApiEndpoint.get("session.tool.output", "/api/session/:sessionID/message/:messageID/tool/:callID/output", {
+      params: { sessionID: Session.ID, messageID: SessionMessage.ID, callID: Schema.String },
+      query: {
+        offset: Schema.optional(
+          Schema.NumberFromString.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
+        ).annotate({
+          description: "Byte offset returned as nextOffset by the previous page. Defaults to zero.",
+        }),
+      },
+      success: Schema.Struct({
+        text: Schema.String,
+        total: Schema.Int,
+        nextOffset: Schema.NullOr(Schema.Int),
+      }).annotate({ identifier: "SessionToolOutputPage" }),
+      error: MessageNotFoundError,
+    }).annotateMerge(
+      OpenApi.annotations({
+        identifier: "session.message.toolOutput",
+        summary: "Read a page of full tool output",
+        description:
+          "Get archived text for this tool call. Follow nextOffset until it is null. The total is measured in UTF-8 bytes.",
+      }),
+    ),
     HttpApiEndpoint.get("session.messages", "/api/session/:sessionID/message", {
       params: { sessionID: Session.ID },
       query: SessionMessagesQuery,

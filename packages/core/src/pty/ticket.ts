@@ -25,11 +25,13 @@ type Stored = {
   readonly target: string
   readonly directory?: string
   readonly workspaceID?: Workspace.ID
+  readonly valid?: () => boolean
 }
 
 export interface Interface {
-  issue(input: Scope): Effect.Effect<typeof ConnectToken.Type>
+  issue(input: Scope, valid?: () => boolean): Effect.Effect<typeof ConnectToken.Type>
   consume(input: Scope & { readonly ticket: string }): Effect.Effect<boolean>
+  redeem(input: Scope & { readonly ticket: string }): Effect.Effect<{ readonly valid?: () => boolean } | undefined>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/PtyTicket") {}
@@ -57,15 +59,23 @@ export const make = (ttl: Duration.Input = DEFAULT_TTL) =>
   Effect.gen(function* () {
     const cache = yield* Cache.make<string, Stored>({ capacity: CAPACITY, lookup: noLookup, timeToLive: ttl })
     const expiresIn = Math.max(1, Math.round(Duration.toSeconds(Duration.fromInputUnsafe(ttl))))
+    const redeem = Effect.fn("PtyTicket.redeem")(function* (input: Scope & { readonly ticket: string }) {
+      let matched: Stored | undefined
+      const consumed = yield* Cache.invalidateWhen(cache, input.ticket, (record) => {
+        if (!matches(record, stored(input))) return false
+        matched = record
+        return true
+      })
+      return consumed && matched && matched.valid?.() !== false ? matched : undefined
+    })
     return Service.of({
-      issue: Effect.fn("PtyTicket.issue")(function* (input) {
+      issue: Effect.fn("PtyTicket.issue")(function* (input, valid) {
         const ticket = crypto.randomUUID()
-        yield* Cache.set(cache, ticket, stored(input))
+        yield* Cache.set(cache, ticket, { ...stored(input), valid })
         return { ticket, expires_in: expiresIn }
       }),
-      consume: Effect.fn("PtyTicket.consume")(function* (input) {
-        return yield* Cache.invalidateWhen(cache, input.ticket, (record) => matches(record, stored(input)))
-      }),
+      consume: (input) => Effect.map(redeem(input), (record) => record !== undefined),
+      redeem,
     })
   })
 

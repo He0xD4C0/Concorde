@@ -8,11 +8,14 @@ import { Clock, Context, DateTime, Effect, Layer, Schema } from "effect"
 import { map } from "effect/Array"
 import path from "path"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
+import { Global } from "@opencode/util/global"
+import * as CommandTranscript from "./command-transcript.js"
 import { App } from "../app.js"
 import { Bus } from "../bus.js"
 import { Database } from "../database/database.js"
 import { DatabaseBatch } from "../database/batch.js"
 import { Instance } from "../instance/service.js"
+import { Job } from "../job.js"
 import { Location } from "../location.js"
 import { Project } from "../project.js"
 import { upsertProject } from "../project/sql.js"
@@ -23,7 +26,8 @@ import { SessionBlob } from "./blob.js"
 import { SessionEvent } from "./event.js"
 import { SessionMessage } from "./message.js"
 import { SessionProjector } from "./projector.js"
-import { SessionMessageTable, SessionTable } from "./sql.js"
+import { SessionMessageTable, SessionTable, SessionToolOutputTable } from "./sql.js"
+import * as SessionToolOutput from "./tool-output.js"
 
 export const Data = SessionTransfer.Data
 export type Data = SessionTransfer.Data
@@ -33,6 +37,15 @@ export class ImportConflictError extends Schema.TaggedError<ImportConflictError>
   { sessionID: Session.ID },
 ) {}
 
+export class ImportParentError extends Schema.TaggedError<ImportParentError>()(
+  "SessionTransfer.ImportParentError",
+  {},
+) {
+  override get message() {
+    return "An imported executor must belong to a primary session in the destination project"
+  }
+}
+
 export interface Interface {
   readonly export: (input: {
     sessionID: Session.ID
@@ -41,7 +54,7 @@ export interface Interface {
   readonly import: (input: {
     data: Data
     location: Location.Ref
-  }) => Effect.Effect<Session.Info, ImportConflictError | Session.NotFoundError>
+  }) => Effect.Effect<Session.Info, ImportConflictError | ImportParentError | Session.NotFoundError>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/SessionTransfer") {}
@@ -53,8 +66,10 @@ const layer = Layer.effect(
     const bus = yield* Bus.Service
     const { db } = yield* Database.Service
     const instances = yield* Instance.Service
+    const jobs = yield* Job.Service
     const projects = yield* Project.Service
     const sessions = yield* Session.Service
+    const global = yield* Global.Service
     const encodeMessage = Schema.encodeSync(SessionMessage.Info)
 
     return Service.of({
@@ -63,7 +78,43 @@ const layer = Layer.effect(
           info: yield* sessions.get(input.sessionID),
           messages: (yield* sessions.messages({ sessionID: input.sessionID, order: "asc" })).filter(isSettled),
         }
-        return input.sanitize ? sanitize(data) : data
+        if (input.sanitize) return sanitize(data)
+        // Explicit exports keep the portable inline representation used by existing backups.
+        const outputs = yield* db
+          .select()
+          .from(SessionToolOutputTable)
+          .where(eq(SessionToolOutputTable.session_id, input.sessionID))
+          .all()
+          .pipe(Effect.orDie)
+        const byMessage = Map.groupBy(outputs, (row) => row.message_id)
+        return {
+          ...data,
+          messages: yield* Effect.forEach(data.messages, Effect.fnUntraced(function* (message) {
+            const archived = byMessage.get(message.id)
+            if (message.type !== "assistant") return message
+            return {
+              ...message,
+              content: yield* Effect.forEach(message.content, Effect.fnUntraced(function* (part) {
+                if (part.type !== "tool" || !("metadata" in part.state) || !part.state.metadata) return part
+                const row = archived?.find((item) => item.call_id === part.id)
+                const full = row ? Buffer.from(row.data).toString("utf8") : part.name === "shell" && part.state.metadata.truncated === true
+                  ? yield* Effect.tryPromise(() => CommandTranscript.text(global.data, {
+                    sessionID: input.sessionID, assistantMessageID: message.id, callID: part.id,
+                  })).pipe(Effect.orDie)
+                  : undefined
+                if (full === undefined) return part
+                const { concordeOutputStored: _, ...metadata } = part.state.metadata
+                return {
+                  ...part,
+                  state: {
+                    ...part.state,
+                    metadata: { ...metadata, concordeFullText: full },
+                  },
+                }
+              })),
+            }
+          })),
+        }
       }),
       import: Effect.fn("SessionTransfer.import")(function* (input) {
         const sessionID = input.data.info.id
@@ -74,14 +125,42 @@ const layer = Layer.effect(
           .get()
           .pipe(Effect.orDie)
         if (recorded) return yield* new ImportConflictError({ sessionID })
-        if (input.data.info.parentID) yield* sessions.get(input.data.info.parentID)
-        const project = yield* projects.resolve(input.location.directory)
+        const parent = input.data.info.parentID ? yield* sessions.get(input.data.info.parentID) : undefined
+        if (parent?.parentID) return yield* new ImportParentError()
+        if (parent) {
+          const destination = yield* projects.resolve(input.location.directory, { persist: false })
+          if (parent.projectID !== destination.id) return yield* new ImportParentError()
+        }
+        const location = parent?.location ?? input.location
+        const project = yield* projects.resolve(location.directory)
+        const concorde = {
+          access: "workspace" as const,
+          ...(parent ? parent.concorde : input.data.info.concorde),
+        }
         yield* upsertProject(db, project).pipe(Effect.orDie)
         const importedAt = yield* Clock.currentTimeMillis
         const subpath = RelativePath.make(
-          path.relative(project.directory, input.location.directory).replaceAll("\\", "/"),
+          path.relative(project.directory, location.directory).replaceAll("\\", "/"),
         )
+        const outputs: Array<{ messageID: SessionMessage.ID; callID: string; text: string }> = []
         const messages = input.data.messages.filter(isSettled).map((message, index) => {
+          if (message.type === "assistant") {
+            const messageID = message.id
+            message = {
+              ...message,
+              content: message.content.map((part) => {
+                if (
+                  part.type !== "tool" ||
+                  !("metadata" in part.state) ||
+                  typeof part.state.metadata?.concordeFullText !== "string"
+                )
+                  return part
+                const { concordeFullText, ...metadata } = part.state.metadata
+                outputs.push({ messageID, callID: part.id, text: concordeFullText })
+                return { ...part, state: { ...part.state, metadata: { ...metadata, concordeOutputStored: true } } }
+              }),
+            }
+          }
           const encoded = encodeMessage(message)
           const { id: _, type, ...data } = encoded
           return {
@@ -101,7 +180,7 @@ const layer = Layer.effect(
           (yield* SessionBlob.enabledFor(instances, {
             ...input.data.info,
             projectID: project.id,
-            location: input.location,
+            location,
             subpath,
           }))
         yield* bus
@@ -113,16 +192,17 @@ const layer = Layer.effect(
               slug: Slug.create(),
               version: app.version,
               projectID: project.id,
-              location: input.location,
+              location,
               subpath,
               title: input.data.info.title,
               agent: input.data.info.agent,
-              model: input.data.info.model,
+              model: parent ? parent.concorde?.workerModel ?? parent.model : input.data.info.model,
               metadata: input.data.info.metadata,
-              permissions: input.data.info.permissions,
+              permissions: parent ? parent.permissions : input.data.info.permissions,
+              concorde,
             },
             {
-              location: input.location,
+              location,
               commit: (seq) =>
                 Effect.gen(function* () {
                   if (messages.length > 0) {
@@ -132,6 +212,8 @@ const layer = Layer.effect(
                       : messages
                     for (const batch of DatabaseBatch.insertBatches(SessionMessageTable, stored))
                       yield* db.insert(SessionMessageTable).values(batch).run().pipe(Effect.orDie)
+                    for (const { text, ...call } of outputs)
+                      yield* SessionToolOutput.save(db, { sessionID, ...call }, text)
                     if (media)
                       yield* Effect.forEach(
                         stored,
@@ -190,7 +272,7 @@ const layer = Layer.effect(
             ),
           )
         return yield* sessions.get(sessionID).pipe(Effect.orDie)
-      }),
+      }, (effect, input) => input.data.info.parentID ? jobs.withAdmission(effect) : effect),
     })
   }),
 )
@@ -198,7 +280,7 @@ const layer = Layer.effect(
 export const node = makeGlobalNode({
   service: Service,
   layer,
-  deps: [App.node, Bus.node, Database.node, Instance.node, Project.node, Session.node],
+  deps: [App.node, Bus.node, Database.node, Global.node, Instance.node, Job.node, Project.node, Session.node],
 })
 
 function isSettled(message: SessionMessage.Info) {

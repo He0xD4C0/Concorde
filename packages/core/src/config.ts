@@ -4,7 +4,7 @@ import { makeLocationNode } from "@opencode/util/effect/app-node"
 import path from "path"
 import { isDeepStrictEqual } from "node:util"
 import { applyEdits, modify, type ParseError, parse } from "jsonc-parser"
-import { Context, Effect, FiberHandle, FiberMap, Layer, Option, PubSub, Ref, Schema, Semaphore, Stream } from "effect"
+import { Context, Effect, FiberHandle, FiberMap, Layer, Option, PubSub, Ref, Schema, Scope, Semaphore, Stream } from "effect"
 import { Directory, Document, Info, type Patch, type Entry, Event } from "@opencode/schema/config"
 import { App } from "./app.js"
 import { Credential } from "./credential.js"
@@ -17,6 +17,7 @@ import { Location } from "./location.js"
 import { AbsolutePath } from "./schema.js"
 import { ConfigVariable } from "./config/variable.js"
 import { ConfigNormalize } from "./config/normalize.js"
+import { editCompatibleProvider, InvalidCompatibleProviderEdit } from "./config/compatible-provider.js"
 import { ConfigDiscovery } from "./config/discovery.js"
 import { ConfigWatch } from "./config/watch.js"
 import { ConfigIntegration } from "./config/integration.js"
@@ -34,7 +35,16 @@ export function latest<K extends keyof Info>(entries: readonly Entry[], key: K):
 
 export type IntegrationResult = ConfigIntegration.IntegrationResult
 
+export { InvalidCompatibleProviderEdit }
+
+export class UnsavedMcpServer extends Error {
+  constructor() {
+    super("Save the MCP server in Core settings before changing its tool permissions.")
+  }
+}
+
 export interface Interface {
+  readonly isUserConfigDocument?: (file: string | undefined) => boolean
   /** Returns location config documents and discovery sources from lowest to highest priority. */
   readonly entries: () => Effect.Effect<Entry[]>
   /** Compatibility roots consumed by internal compatibility plugins. */
@@ -50,6 +60,8 @@ export interface Interface {
   readonly changes: () => Stream.Stream<Watcher.Update>
   /** Updates supported global config fields while preserving unrelated JSONC content. */
   readonly update?: (patch: Patch) => Effect.Effect<void, FSUtil.Error>
+  readonly refresh?: () => Effect.Effect<void>
+  readonly onRefresh?: (refresh: Effect.Effect<void>) => Effect.Effect<void, never, Scope.Scope>
   /**
    * Replaces, or clears with `undefined`, the document an integration connection contributes. It loads right after
    * managed policies: its settings layer below remote, user, and project config, while its policies outrank theirs.
@@ -99,6 +111,7 @@ export const testLayer = (
       const integrations = yield* Ref.make(new Map<string, ConfigIntegration.Document>())
       const updates = yield* PubSub.unbounded<Watcher.Update>()
       const service = Test.of({
+        isUserConfigDocument: () => true,
         entries: () =>
           Effect.all([Ref.get(integrations), Ref.get(entries)]).pipe(
             Effect.map(([documents, entries]) => [...documents.values(), ...entries]),
@@ -145,6 +158,7 @@ export const layer = (options?: Options) =>
       const context = yield* Effect.context<FSUtil.Service | Global.Service | Location.Service>()
       const reloadLock = Semaphore.makeUnsafe(1)
       const updateLock = Semaphore.makeUnsafe(1)
+      const refreshers = new Set<Effect.Effect<void>>()
       const decodeOptions = { errors: "all", onExcessProperty: "ignore" } as const
       const decodeInfo = Schema.decodeUnknownOption(Info, decodeOptions)
       const parseInfo = Effect.fn("Config.parseInfo")(function* (text: string, source: string) {
@@ -524,26 +538,79 @@ export const layer = (options?: Options) =>
         function* (patch: Patch) {
           const directory = initial.global ?? AbsolutePath.make(globalService.config)
           const candidates = ConfigDiscovery.names.map((name) => path.join(directory, name))
-          const filepath =
-            (yield* Effect.filter(candidates, fs.isFile)).at(-1) ?? path.join(directory, "opencode.jsonc")
-          const text = (yield* fs.readFileStringSafe(filepath)) ?? "{}\n"
-          const updated = yield* Effect.try({
-            try: () =>
-              applyEdits(
-                text,
-                modify(text, ["shell"], patch.shell ?? undefined, {
-                  formattingOptions: { tabSize: 2, insertSpaces: true },
-                }),
-              ),
+          const files = yield* Effect.filter(candidates, fs.isFile)
+          const filepath = files.at(-1) ?? path.join(directory, "opencode.jsonc")
+          const documents = new Map(
+            yield* Effect.forEach(
+              (patch.mcpTool || patch.compatibleProvider) && files.length ? files : [filepath],
+              (file) => fs.readFileStringSafe(file).pipe(Effect.map((text) => [file, text ?? "{}\n"] as const)),
+            ),
+          )
+          const changes = yield* Effect.try({
+            try: () => {
+              const format = { formattingOptions: { tabSize: 2, insertSpaces: true } }
+              const text = documents.get(filepath)!
+              let next = text
+              if (patch.shell !== undefined) next = applyEdits(next, modify(next, ["shell"], patch.shell ?? undefined, format))
+              if (patch.websearch !== undefined)
+                next = applyEdits(next, modify(next, ["websearch"], patch.websearch, format))
+              if (patch.mcpServer) {
+                const { name, config } = patch.mcpServer
+                next = applyEdits(next, modify(next, ["mcp", "servers", name], config, format))
+              }
+              const updated = new Map<string, string>()
+              if (next !== text || (!patch.mcpTool && !patch.compatibleProvider)) updated.set(filepath, next)
+              if (patch.mcpTool) {
+                const { server, tool, grant } = patch.mcpTool
+                const target = [...documents].findLast(([file, original]) => {
+                  const servers = parse(file === filepath ? next : original)?.mcp?.servers
+                  return servers && Object.hasOwn(servers, server)
+                })
+                if (!target) throw new UnsavedMcpServer()
+                const [file, original] = target
+                const document = file === filepath ? next : original
+                updated.set(
+                  file,
+                  applyEdits(
+                    document,
+                    modify(document, ["mcp", "servers", server, "toolGrants", tool], grant ?? undefined, format),
+                  ),
+                )
+              }
+              if (patch.compatibleProvider) {
+                const edit = patch.compatibleProvider
+                const target = [...documents].findLast(([, original]) => {
+                  const providers = parse(original)?.providers
+                  return providers && Object.hasOwn(providers, edit.id)
+                })
+                if (edit.create && target) throw new InvalidCompatibleProviderEdit("This provider ID already exists.")
+                const [file, original] = target ?? [filepath, text]
+                updated.set(file, editCompatibleProvider(updated.get(file) ?? original, edit))
+              }
+              return updated
+            },
             catch: (cause) => new FSUtil.FileSystemError({ method: "config.update", cause }),
           })
-          yield* fs.writeWithDirs(filepath, updated.endsWith("\n") ? updated : `${updated}\n`)
-          yield* requestReload
+          yield* Effect.forEach(
+            changes,
+            ([file, updated]) => fs.writeWithDirs(file, updated.endsWith("\n") ? updated : `${updated}\n`),
+            { discard: true },
+          ).pipe(Effect.ensuring(requestReload))
         },
         (effect) => updateLock.withPermit(effect),
       )
 
+      const userMcpFiles = ConfigDiscovery.names.map((name) => path.resolve(initial.global ?? globalService.config, name))
       return Service.of({
+        isUserConfigDocument: (file) => {
+          if (file === undefined) return false
+          const resolved = path.resolve(file)
+          if (userMcpFiles.includes(resolved)) return true
+          if (process.platform !== "win32") return false
+          const native = FSUtil.nativePath(resolved)
+          return native !== undefined && userMcpFiles.some((candidate) =>
+            candidate.toLowerCase() === resolved.toLowerCase() && FSUtil.nativePath(candidate) === native)
+        },
         entries: Effect.fnUntraced(function* () {
           return configs
         }),
@@ -554,6 +621,14 @@ export const layer = (options?: Options) =>
           }),
         changes: () => Stream.fromPubSub(updates),
         update,
+        refresh: () => reload().pipe(
+          Effect.provide(context),
+          Effect.andThen(Effect.suspend(() => Effect.forEach(refreshers, (refresh) => refresh, { discard: true }))),
+        ),
+        onRefresh: (refresh) => Effect.acquireRelease(
+          Effect.sync(() => { refreshers.add(refresh) }),
+          () => Effect.sync(() => { refreshers.delete(refresh) }),
+        ),
         integration: Effect.fn("Config.integration")(
           function* (integrationID, document) {
             if (!isDeepStrictEqual(integrations.get(integrationID), document)) {

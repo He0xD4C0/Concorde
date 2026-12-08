@@ -10,6 +10,7 @@ import { Agent } from "../../agent.js"
 import { ModelResolver } from "../../model-resolver.js"
 import { PluginHooks } from "../../plugin/hooks.js"
 import { SessionSchema } from "../schema.js"
+import { SessionStore } from "../store.js"
 
 export class ModelNotSelectedError extends Schema.TaggedError<ModelNotSelectedError>()(
   "SessionRunnerModel.ModelNotSelectedError",
@@ -84,6 +85,7 @@ const layer = Layer.effect(
     const resolver = yield* ModelResolver.Service
     const agents = yield* Agent.Service
     const hooks = yield* PluginHooks.Service
+    const store = yield* SessionStore.Service
     // Location plugins populate and filter the catalog asynchronously during layer startup.
     const select = Effect.fn("SessionRunnerModel.select")(function* (
       session: SessionSchema.Info,
@@ -93,22 +95,28 @@ const layer = Layer.effect(
         available().pipe(
           Effect.map((models) => models.find((model) => model.providerID === ref.providerID && model.id === ref.id)),
         )
-      if (session.model) {
-        const info = yield* find(session.model)
-        if (info) return { info, variant: session.model.variant }
-        return yield* new ModelUnavailableError({ providerID: session.model.providerID, modelID: session.model.id })
+      const parent = session.parentID ? yield* store.get(session.parentID) : undefined
+      // Resolve against current primary settings even when the executor has an older stored model.
+      const inherited = parent?.concorde || parent?.model ? parent : undefined
+      const ref = inherited ? (inherited.concorde?.workerModel ?? inherited.model) : session.model
+      const concorde = (inherited?.concorde ?? session.concorde) !== undefined
+      if (ref) {
+        const info = yield* find(ref)
+        if (info) return { info, variant: ref.variant, concorde }
+        return yield* new ModelUnavailableError({ providerID: ref.providerID, modelID: ref.id })
       }
-      const agent = (yield* agents.select(session.agent)).info?.model
+      const agent = (yield* agents.select((inherited ?? session).agent)).info?.model
       const preferred = agent && (yield* find(agent))
-      if (preferred) return { info: preferred, variant: agent.variant }
+      if (preferred) return { info: preferred, variant: agent.variant, concorde }
       const info = yield* resolver.fallback()
-      if (info) return { info, variant: undefined }
+      if (info) return { info, variant: undefined, concorde }
       return yield* new ModelNotSelectedError({ sessionID: session.id })
     })
     return Service.of({
       select,
       resolve: Effect.fn("SessionRunnerModel.resolve")(function* (session, available, request) {
         const selected = yield* select(session, available)
+        if (selected.concorde) return yield* resolver.resolveModel(selected.info, selected.variant)
         const ref = Model.Ref.make({
           providerID: selected.info.providerID,
           id: selected.info.id,
@@ -134,5 +142,5 @@ const layer = Layer.effect(
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [ModelResolver.node, Agent.node, PluginHooks.node],
+  deps: [ModelResolver.node, Agent.node, PluginHooks.node, SessionStore.node],
 })

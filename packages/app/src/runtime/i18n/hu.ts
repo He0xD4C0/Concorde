@@ -1,5 +1,5 @@
 export const dict = {
-  "desktop.menu.app": "OpenCode",
+  "desktop.menu.app": "Concorde",
   "desktop.menu.file": "Fájl",
   "desktop.menu.edit": "Szerkesztés",
   "desktop.menu.view": "Nézet",
@@ -39,11 +39,9 @@ export const dict = {
   "desktop.menu.nextProject": "Következő projekt",
   "desktop.menu.minimize": "Kis méret",
   "desktop.menu.maximize": "Teljes méret",
-  "desktop.menu.documentation": "OpenCode dokumentáció",
-  "desktop.menu.supportForum": "Támogatási fórum",
-  "desktop.menu.shareFeedback": "Visszajelzés küldése",
-  "desktop.menu.reportBug": "Hiba jelentése",
-  "desktop.menu.ariaLabel": "OpenCode menü",
+  "desktop.menu.documentation": "Concorde dokumentáció",
+
+  "desktop.menu.ariaLabel": "Concorde menü",
   "desktop.cli.installed.title": "CLI telepítve",
   "desktop.cli.installed.message":
     "A CLI telepítve ide: {{path}}\n\nIndítsa újra a terminált az 'opencode2' parancs használatához.",
@@ -53,9 +51,9 @@ export const dict = {
   "desktop.recovery.action.exportLogs": "Naplók exportálása",
   "desktop.recovery.action.keepWaiting": "Várakozás folytatása",
   "desktop.recovery.action.quit": "Kilépés",
-  "desktop.recovery.loadFailed": "Az OpenCode betöltése sikertelen",
-  "desktop.recovery.terminated": "Az OpenCode ablaka váratlanul leállt",
-  "desktop.recovery.unresponsive": "Az OpenCode nem válaszol",
+  "desktop.recovery.loadFailed": "Az Concorde betöltése sikertelen",
+  "desktop.recovery.terminated": "Az Concorde ablaka váratlanul leállt",
+  "desktop.recovery.unresponsive": "Az Concorde nem válaszol",
   "desktop.recovery.unresponsive.detail":
     "Újraindíthatja az alkalmazást, megnyithatja a naplókat, vagy folytathatja a várakozást.",
   "desktop.recovery.loadFailed.detail": "Ablak: {{window}}\nURL: {{url}}\nHiba: {{code}} {{description}}",
@@ -154,7 +152,7 @@ export const dict = {
   "provider.connect.status.waiting": "Várakozás az engedélyezésre",
   "provider.connect.status.failed": "Az engedélyezés sikertelen: {{error}}",
   "provider.connect.apiKey.description":
-    "Enter az Ön {{provider}} API kulcsa fiókja összekapcsolásához és a {{provider}} modellek használatához a OpenCode-ben.",
+    "Enter az Ön {{provider}} API kulcsa fiókja összekapcsolásához és a {{provider}} modellek használatához a Concorde-ben.",
   "provider.connect.apiKey.label": "{{provider}} API kulcs",
   "provider.connect.apiKey.placeholder": "API kulcs",
   "provider.connect.apiKey.required": "API kulcs szükséges",
@@ -268,8 +266,7 @@ export const dict = {
   "error.page.action.checkUpdates": "Ellenőrizze a frissítéseket",
   "error.page.action.updateTo": "Frissítés a {{version}}-re",
   "error.page.circular": "[Kör alakú]",
-  "error.page.report.prefix": "Kérjük, jelentse ezt a hibát a OpenCode csapatának",
-  "error.page.report.discord": "a Discord-n",
+
   "error.page.version": "Kivitel: {{version}}",
   "error.dev.rootNotFound":
     "A gyökérelem nem található. Elfelejtette hozzáadni az index.html-hez? Vagy lehet, hogy az id attribútumot rosszul írták?",
@@ -290,7 +287,7 @@ export const dict = {
   "error.chain.modelNotFound": "A modell nem található: {{provider}}/{{model}}",
   "error.chain.checkConfig": "Ellenőrizze a konfigurációs (opencode.json) szolgáltató/modell nevét",
   "error.chain.mcpFailed":
-    'A "{{name}}" MCP szerver meghibásodott. Megjegyzés: a OpenCode még nem támogatja a MCP hitelesítést.',
+    'A "{{name}}" MCP szerver meghibásodott. Megjegyzés: a Concorde még nem támogatja a MCP hitelesítést.',
   "error.chain.providerAuthFailed": "A szolgáltató hitelesítése nem sikerült ({{provider}}): {{message}}",
   "error.chain.providerInitFailed":
     "Nem sikerült inicializálni a „{{provider}}” szolgáltatót. Ellenőrizze a hitelesítő adatokat és a konfigurációt.",
@@ -393,16 +390,16 @@ export const dict = {
   "settings.general.section.notifications": "Rendszerértesítések",
   "settings.general.section.sounds": "Hangeffektusok",
   "settings.general.row.language.title": "Nyelv",
-  "settings.general.row.language.description": "Módosítsa a OpenCode kijelző nyelvét",
+  "settings.general.row.language.description": "Módosítsa a Concorde kijelző nyelvét",
   "settings.general.row.shell.title": "Terminál shellje",
   "settings.general.row.shell.description": "A terminál és az ügynökeszközök által használt shell",
   "settings.general.row.shell.autoDefault": "Automatikus (alapértelmezett)",
   "settings.general.row.shell.terminalOnly": "csak terminál",
   "settings.general.row.colorScheme.title": "Színséma",
   "settings.general.row.colorScheme.description":
-    "Válassza ki, hogy a OpenCode a rendszer, a világos vagy a sötét témát követi-e",
+    "Válassza ki, hogy a Concorde a rendszer, a világos vagy a sötét témát követi-e",
   "settings.general.row.theme.title": "Téma",
-  "settings.general.row.theme.description": "Szabja személyre a OpenCode témáját.",
+  "settings.general.row.theme.description": "Szabja személyre a Concorde témáját.",
   "settings.general.row.font.title": "Kód betűtípus",
   "settings.general.row.font.description": "Testreszabhatja a kódblokkban használt betűtípust",
   "settings.general.row.terminalFont.title": "Terminal betűtípus",
@@ -609,7 +606,7 @@ export const dict = {
   "command.project.copyID": "Projektazonosító másolása",
   "command.session.copyID": "Munkamenet-azonosító másolása",
   "server.row.incompatible":
-    "Ez a kiszolgáló az OpenCode {{version}} verzióját futtatja, amely nem kompatibilis ezzel az alkalmazással. A folytatáshoz frissítse OpenCode V2-re.",
+    "Ez a kiszolgáló az Concorde {{version}} verzióját futtatja, amely nem kompatibilis ezzel az alkalmazással. A folytatáshoz frissítse Concorde-re.",
   "toast.session.copyID.failed.title": "Nem sikerült másolni a munkamenet-azonosítót",
   "toast.session.copyID.failed.description": "Hiba történt a munkamenet-azonosító másolásakor",
   "toast.project.copyID.failed.title": "Nem sikerült másolni a projektazonosítót",
@@ -619,7 +616,7 @@ export const dict = {
   "error.page.action.reload": "Újratöltés",
   "session.error.incompatible": "Ez a kiszolgálóverzió nem támogatott",
   "session.error.incompatible.description":
-    "A(z) {{server}} az OpenCode {{version}} verzióját futtatja, amely nem kompatibilis ezzel az alkalmazással. A folytatáshoz frissítse a kiszolgálót OpenCode V2-re.",
+    "A(z) {{server}} az Concorde {{version}} verzióját futtatja, amely nem kompatibilis ezzel az alkalmazással. A folytatáshoz frissítse a kiszolgálót Concorde-re.",
   "session.background.moveInline": "Nyomja meg a(z) {{keybind}} billentyűt a futó munka háttérbe helyezéséhez",
   "dialog.server.menu.hide": "Elrejtés a projektlistából",
   "dialog.server.menu.show": "Megjelenítés a projektlistában",
@@ -671,12 +668,11 @@ export const dict = {
   "settings.about.otherContributor.other": "{{count}} egyebek",
   "settings.about.firstPublished": "Először az Egyesült Államokban, Missouriban jelent meg",
   "settings.about.firstIllustrated": "Először Londonban, Angliában illusztrálták",
-  "settings.about.website": "www.opencode.ai",
-  "settings.about.description": "OpenCode, a nyílt forráskódú kódoló ügynök",
-  "settings.about.trademark": "A OpenCode a Anomaly Innovations, Inc. bejegyzett védjegye.",
+
+  "settings.about.description": "Concorde, a nyílt forráskódú kódoló ügynök",
+
   "settings.about.typeset": "Betűkészlet Inter és OpenMono nyelven",
-  "settings.about.tagline": "Az AI nem tud nagyszerű szoftvert készíteni nélküled",
-  "settings.about.copyright": "© Anomaly Innovations, Inc.",
+
   "project.settings.title": "Projekt szerkesztése",
   "settings.timeline.title": "Idővonal",
   "settings.timeline.detail": "Idővonal részletei",
@@ -716,8 +712,8 @@ export const dict = {
   "server.connect.address.invalid": "Adjon meg egy érvényes HTTP vagy HTTPS szervercímet.",
   "server.connect.failed": "Nem sikerült csatlakozni. Ellenőrizze a szerver címét és jelszavát, majd próbálja újra.",
   "server.connect.scan": "QR-kód beolvasása",
-  "server.connect.scan.description": "Irányítsa kameráját a opencode pair által mutatott QR kódra.",
-  "server.connect.scan.invalid": "Ez nem egy OpenCode párosítási kód. Olvassa be a opencode pair által mutatott kódot.",
+  "server.connect.scan.description": "Irányítsa kameráját a concorde pair által mutatott QR kódra.",
+  "server.connect.scan.invalid": "Ez nem egy Concorde párosítási kód. Olvassa be a concorde pair által mutatott kódot.",
   "server.connect.camera": "Kamera párosítása",
   "server.connect.camera.starting": "Kamera nyitása…",
   "server.connect.mixedContent":
@@ -754,19 +750,19 @@ export const dict = {
     "Válassza ki a keresési szolgáltató ügynökei által használt keresést az interneten",
   "settings.projects.search.placeholder": "Projektek keresése",
   "project.settings.name.title": "Projekt neve",
-  "project.settings.name.description": "A projekt neve a OpenCode",
+  "project.settings.name.description": "A projekt neve a Concorde",
   "project.settings.icon.description": "Javasolt: 128×128 képpont. Kattintson vagy húzza a képet a kép feltöltéséhez.",
   "project.settings.color.description": "A projekt ikonként használatos, ha nincs egyéni kép beállítva",
   "project.settings.worktree.startup.description": "Egyszer lefut egy új munkafa létrehozása után",
   "project.settings.worktree.startup.hint.base": "Használja a $OPENCODE_WORKTREE_BASE-t az alapmunkafához.",
   "project.settings.worktree.startup.hint.new": "Használja a $OPENCODE_WORKTREE_PATH-t az új munkafához.",
   "project.settings.extensions.empty.mcps.title": "Még nincs MCPs",
-  "project.settings.extensions.empty.mcps.description": "A OpenCode számára elérhető MCPs itt jelenik meg",
+  "project.settings.extensions.empty.mcps.description": "A Concorde számára elérhető MCPs itt jelenik meg",
   "project.settings.extensions.empty.plugins.title": "Még nincsenek bővítmények",
   "project.settings.extensions.empty.plugins.description":
-    "A OpenCode számára elérhető beépülő modulok itt jelennek meg",
+    "A Concorde számára elérhető beépülő modulok itt jelennek meg",
   "project.settings.extensions.empty.skills.title": "Még nincsenek készségek",
-  "project.settings.extensions.empty.skills.description": "A OpenCode számára elérhető készségek itt jelennek meg",
+  "project.settings.extensions.empty.skills.description": "A Concorde számára elérhető készségek itt jelennek meg",
   "project.settings.extensions.lsp.configured": "Beállított nyelvi szerverek",
   "project.settings.extensions.lsp.status.enabled": "Engedélyezve a konfigurációban",
   "project.settings.extensions.lsp.status.disabled": "Letiltva a konfigurációban",
@@ -786,7 +782,7 @@ export const dict = {
   "settings.timeline.collapsed.label": "{{activity}} összeomlott",
   "session.new.workspace.search.empty": "Nincs megfelelő munkafa",
   "settings.workspaces.description": "A munkafák áttekintése és a lemezhasználat kezelése",
-  "settings.workspaces.empty.description": "A OpenCode-ben létrehozott munkafák itt jelennek meg",
+  "settings.workspaces.empty.description": "A Concorde-ben létrehozott munkafák itt jelennek meg",
   "settings.workspaces.sessions.filtered.one": "{{count}} munkamenet",
   "settings.workspaces.sessions.filtered.other": "{{count}} munkamenetek",
   "settings.workspaces.deleteAll.confirm.one": "Ezzel véglegesen törli a {{count}} kiválasztott munkafát.",
@@ -837,7 +833,7 @@ export const dict = {
   "voice.captions.hide": "Feliratok elrejtése",
   "voice.connecting": "Csatlakozás…",
   "voice.you": "Ön:",
-  "voice.assistant": "OpenCode:",
+  "voice.assistant": "Concorde:",
   "voice.failure.unavailable": "A hanghívásokhoz OpenAI API-kulcs szükséges ezen a szerveren.",
   "voice.failure.microphone": "A híváshoz mikrofonhozzáférés szükséges.",
   "voice.failure.dropped": "A hívás megszakadt.",
@@ -888,7 +884,7 @@ export const dict = {
   "palette.group.settings": "Beállítások",
   "palette.session.location": "{{project}} · {{server}}",
   "dialog.provider.title": "Integrációk",
-  "dialog.provider.description": "Csatlakoztasson szolgáltatásokat, hogy az OpenCode használhassa őket.",
+  "dialog.provider.description": "Csatlakoztasson szolgáltatásokat, hogy az Concorde használhassa őket.",
   "dialog.provider.group.services": "Szolgáltatások",
   "dialog.provider.environmentOnly": "Csak környezeti változóból",
   "dialog.provider.signInRequired": "Bejelentkezés szükséges →",
@@ -944,7 +940,7 @@ export const dict = {
   "provider.connect.models.available": "Elérhető modellek",
   "provider.connect.chatgptWelcome.title": "ChatGPT csatlakoztatva",
   "provider.connect.chatgptWelcome.description":
-    "Az OpenCode jogosult kérései használhatják az Ön ChatGPT-előfizetését.",
+    "Az Concorde jogosult kérései használhatják az Ön ChatGPT-előfizetését.",
   "provider.connect.chatgptWelcome.usage": "Használat kezelése a ChatGPT beállításaiban",
   "provider.connect.chatgptWelcome.confirm": "Értem",
   "provider.connect.models.list": "A(z) {{provider}} elérhető modelljei",
@@ -997,7 +993,7 @@ export const dict = {
     "Nem sikerült megnyitni a böngészőt. Az újrapróbáláshoz válassza a Böngésző megnyitása lehetőséget.",
   "provider.connect.oauth.paste.toggle": "Másik eszközről jelentkezik be?",
   "provider.connect.oauth.paste.description":
-    "Ha a böngésző nem éri el az OpenCode-ot futtató gépet, illessze be az URL-t, amelyre átirányította.",
+    "Ha a böngésző nem éri el az Concorde-ot futtató gépet, illessze be az URL-t, amelyre átirányította.",
   "provider.connect.oauth.expired": "Az engedélyezés lejárt",
   "model.details.input.text": "Szöveg",
   "model.details.input.image": "Kép",
@@ -1034,7 +1030,7 @@ export const dict = {
   "dialog.mcp.signIn": "Bejelentkezés",
   "dialog.mcp.signIn.open": "Bejelentkezés ide: {{name}}",
   "dialog.mcp.signIn.description":
-    "Megnyílik a böngésző, hogy bejelentkezhessen ide: {{name}}. Ha nem éri el az OpenCode-ot futtató gépet, illessze be alább az URL-t, amelyre átirányította.",
+    "Megnyílik a böngésző, hogy bejelentkezhessen ide: {{name}}. Ha nem éri el az Concorde-ot futtató gépet, illessze be alább az URL-t, amelyre átirányította.",
   "dialog.mcp.signIn.syncFailed": "Bejelentkezve, de a(z) {{name}} frissítése nem sikerült: {{error}}",
   "dialog.mcp.error.details":
     "MCP-szerver: {{name}}\nÁllapot: sikertelen\nKonfiguráció: mcp.servers.{{name}}\nHiba: {{error}}",
@@ -1062,21 +1058,21 @@ export const dict = {
   "server.connect.link": "Párosítási link",
   "server.connect.link.placeholder": "http://192.168.1.2:4096/auth/connect/…",
   "server.connect.link.invalid":
-    "Illessze be a teljes párosítási linket az opencode pair parancsból, vagy a szerver gépén a Beállítások → Párosítás menüből.",
+    "Illessze be a teljes párosítási linket a concorde pair parancsból, vagy a szerver gépén a Beállítások → Párosítás menüből.",
   "server.connect.password.prompt": "Nincs párosítási linkje?",
   "server.connect.password.use": "Jelszó használata",
   "server.connect.password.hint":
-    "A megtekintéséhez futtassa az opencode service get password parancsot a szerver gépén.",
+    "A megtekintéséhez futtassa az concorde service get password parancsot a szerver gépén.",
   "server.connect.link.prompt": "Van párosítási linkje?",
   "server.connect.link.use": "Párosítási link használata",
   "server.connect.pair.link": "Futtassa ezt a parancsot a szerver gépén a párosítási link és QR-kód lekéréséhez.",
   "server.connect.scan.failed": "Ez a böngésző nem tudta beolvasni a QR-kódot. Adja meg kézzel a kapcsolat adatait.",
   "server.connect.link.expired":
-    "Ez a párosítási link lejárt vagy már felhasználták. Új link kéréséhez futtassa az opencode pair parancsot.",
+    "Ez a párosítási link lejárt vagy már felhasználták. Új link kéréséhez futtassa a concorde pair parancsot.",
   "server.connect.link.unreachable":
     "Nem érhető el: {{url}}. Ellenőrizze, hogy ez az eszköz eléri-e a szervert, majd próbálja újra.",
   "server.connect.link.legacy":
-    "Ez a párosítási kód az OpenCode egy régebbi verziójából származik. Frissítse az OpenCode-ot a szerveren, majd futtassa újra az opencode pair parancsot.",
+    "Ez a párosítási kód a Concorde egy régebbi verziójából származik. Frissítse a Concorde-ot a szerveren, majd futtassa újra a concorde pair parancsot.",
   "server.connect.camera.native":
     "Ez az oldal HTTP-n keresztül nem használhatja a kamerát. Illessze be a párosítási linket fent.",
   "dialog.server.signedOut":
@@ -1098,7 +1094,7 @@ export const dict = {
   "home.sessions.load.timeout": "A szerver túl sokáig nem válaszolt",
   "tips.browse.title": "Irányítsa a böngészőjét",
   "tips.browse.description":
-    "Hagyja, hogy az OpenCode a böngészőjében dolgozzon a lapjaival, bejelentkezéseivel és bővítményeivel.",
+    "Hagyja, hogy az Concorde a böngészőjében dolgozzon a lapjaival, bejelentkezéseivel és bővítményeivel.",
   "tips.browse.install": "Telepítés",
   "tips.hex.title": "Használja a hangját",
   "tips.hex.description":
@@ -1287,7 +1283,7 @@ export const dict = {
     'A kapcsolók csak a beépülő modul asztali felületét kapcsolják ki. A szerverrész kikapcsolásához adja hozzá a "-<id>" bejegyzést a plugins listához a globális opencode.json fájlban, a TUI-rész kikapcsolásához pedig a "-" előtagot és a TUI-beépülő modul azonosítóját a cli.json plugins listájához.',
   "settings.about.copyVersionFailed": "Nem sikerült másolni a verziót",
   "settings.about.notices.title": "Harmadik féltől származó közlemények",
-  "settings.about.notices.description": "Az OpenCode a következő nyílt forráskódú szoftvereket tartalmazza.",
+  "settings.about.notices.description": "Az Concorde a következő nyílt forráskódú szoftvereket tartalmazza.",
   "settings.about.notices.license": "Licenc szövege",
   "settings.about.notices.fonts.title": "Betűtípusok az Office-előnézetekben",
   "settings.about.notices.fonts.description":

@@ -1,5 +1,5 @@
 export const dict = {
-  "desktop.menu.app": "OpenCode",
+  "desktop.menu.app": "Concorde",
   "desktop.menu.file": "ფაილი",
   "desktop.menu.edit": "რედაქტირება",
   "desktop.menu.view": "ნახვა",
@@ -38,18 +38,16 @@ export const dict = {
   "desktop.menu.nextProject": "შემდეგი პროექტი",
   "desktop.menu.minimize": "მინიმიზაცია",
   "desktop.menu.maximize": "მაქსიმიზაცია",
-  "desktop.menu.documentation": "OpenCode დოკუმენტაცია",
-  "desktop.menu.supportForum": "მხარდაჭერის ფორუმი",
-  "desktop.menu.shareFeedback": "გაზიარება გამოხმაურება",
-  "desktop.menu.reportBug": "შეცდომის შესახებ შეტყობინება",
-  "desktop.menu.ariaLabel": "OpenCode მენიუ",
+  "desktop.menu.documentation": "Concorde დოკუმენტაცია",
+
+  "desktop.menu.ariaLabel": "Concorde მენიუ",
   "desktop.recovery.action.relaunch": "ხელახლა გაშვება",
   "desktop.recovery.action.exportLogs": "ჟურნალების ექსპორტი",
   "desktop.recovery.action.keepWaiting": "მოელოდეთ",
   "desktop.recovery.action.quit": "გამოსვლა",
-  "desktop.recovery.loadFailed": "OpenCode ვერ ჩაიტვირთა",
-  "desktop.recovery.terminated": "OpenCode ფანჯარა მოულოდნელად შეწყდა",
-  "desktop.recovery.unresponsive": "OpenCode არ პასუხობს",
+  "desktop.recovery.loadFailed": "Concorde ვერ ჩაიტვირთა",
+  "desktop.recovery.terminated": "Concorde ფანჯარა მოულოდნელად შეწყდა",
+  "desktop.recovery.unresponsive": "Concorde არ პასუხობს",
   "desktop.recovery.unresponsive.detail": "შეგიძლიათ ხელახლა გაუშვათ აპი, გახსნათ ჟურნალები ან გააგრძელოთ ლოდინი.",
   "desktop.recovery.loadFailed.detail": "ფანჯარა: {{window}}\nURL: {{url}}\nშეცდომა: {{code}} {{description}}",
   "desktop.recovery.terminated.detail": "ფანჯარა: {{window}}\nმიზეზი: {{reason}}\nკოდი: {{code}}",
@@ -151,7 +149,7 @@ export const dict = {
   "provider.connect.status.waiting": "ველოდები ავტორიზაციას",
   "provider.connect.status.failed": "ავტორიზაცია ვერ მოხერხდა: {{error}}",
   "provider.connect.apiKey.description":
-    "შეიყვანეთ თქვენი {{provider}} API გასაღები თქვენი ანგარიშის დასაკავშირებლად და გამოიყენეთ {{provider}} მოდელები OpenCode-ში.",
+    "შეიყვანეთ თქვენი {{provider}} API გასაღები თქვენი ანგარიშის დასაკავშირებლად და გამოიყენეთ {{provider}} მოდელები Concorde-ში.",
   "provider.connect.apiKey.label": "{{provider}} API გასაღები",
   "provider.connect.apiKey.placeholder": "API გასაღები",
   "provider.connect.apiKey.required": "API გასაღები საჭიროა",
@@ -265,8 +263,7 @@ export const dict = {
   "error.page.action.checkUpdates": "შეამოწმეთ განახლებები",
   "error.page.action.updateTo": "განახლება {{version}}",
   "error.page.circular": "[Circular]",
-  "error.page.report.prefix": "გთხოვთ, შეატყობინოთ ეს შეცდომა OpenCode გუნდს",
-  "error.page.report.discord": "Discord",
+
   "error.page.version": "ვერსია: {{version}}",
   "error.dev.rootNotFound":
     "ძირის ელემენტი ვერ მოიძებნა. დაგავიწყდათ მისი დამატება თქვენს index.html-ში? ან იქნებ id ატრიბუტი არასწორად არის დაწერილი?",
@@ -287,7 +284,7 @@ export const dict = {
   "error.chain.modelNotFound": "მოდელი ვერ მოიძებნა: {{provider}}/{{model}}",
   "error.chain.checkConfig": "შეამოწმეთ თქვენი კონფიგურაცია (opencode.json) პროვაიდერის/მოდელების სახელები",
   "error.chain.mcpFailed":
-    'MCP სერვერი "{{name}}" ვერ მოხერხდა. შენიშვნა, OpenCode ჯერ არ უჭერს მხარს MCP ავთენტიფიკაციას.',
+    'MCP სერვერი "{{name}}" ვერ მოხერხდა. შენიშვნა, Concorde ჯერ არ უჭერს მხარს MCP ავთენტიფიკაციას.',
   "error.chain.providerAuthFailed": "პროვაიდერის ავთენტიფიკაცია ვერ მოხერხდა ({{provider}}): {{message}}",
   "error.chain.providerInitFailed":
     "ვერ მოხერხდა პროვაიდერის „{{provider}}“ ინიციალიზაცია. შეამოწმეთ რწმუნებათა სიგელები და კონფიგურაცია.",
@@ -390,15 +387,15 @@ export const dict = {
   "settings.general.section.notifications": "სისტემის შეტყობინებები",
   "settings.general.section.sounds": "ხმოვანი ეფექტები",
   "settings.general.row.language.title": "ენა",
-  "settings.general.row.language.description": "შეცვალეთ ჩვენების ენა OpenCode",
+  "settings.general.row.language.description": "შეცვალეთ ჩვენების ენა Concorde",
   "settings.general.row.shell.title": "ტერმინალის გარსი",
   "settings.general.row.shell.description": "Shell გამოიყენება ტერმინალის და აგენტის ხელსაწყოების მიერ",
   "settings.general.row.shell.autoDefault": "ავტომატური (ნაგულისხმევი)",
   "settings.general.row.shell.terminalOnly": "მხოლოდ ტერმინალი",
   "settings.general.row.colorScheme.title": "ფერთა სქემა",
-  "settings.general.row.colorScheme.description": "აირჩიეთ, მიჰყვება თუ არა OpenCode სისტემას, ღია თუ ბნელ თემას",
+  "settings.general.row.colorScheme.description": "აირჩიეთ, მიჰყვება თუ არა Concorde სისტემას, ღია თუ ბნელ თემას",
   "settings.general.row.theme.title": "თემა",
-  "settings.general.row.theme.description": "მორგება, თუ როგორ არის OpenCode თემატური.",
+  "settings.general.row.theme.description": "მორგება, თუ როგორ არის Concorde თემატური.",
   "settings.general.row.font.title": "კოდის შრიფტი",
   "settings.general.row.font.description": "მორგეთ კოდის ბლოკებში გამოყენებული შრიფტი",
   "settings.general.row.terminalFont.title": "ტერმინალის შრიფტი",
@@ -608,7 +605,7 @@ export const dict = {
   "command.project.copyID": "პროექტის ID-ის კოპირება",
   "command.session.copyID": "სესიის ID-ის კოპირება",
   "server.row.incompatible":
-    "ამ სერვერზე გაშვებულია OpenCode {{version}}, რომელიც ამ აპთან თავსებადი არ არის. გასაგრძელებლად განაახლეთ OpenCode V2-მდე.",
+    "ამ სერვერზე გაშვებულია Concorde {{version}}, რომელიც ამ აპთან თავსებადი არ არის. გასაგრძელებლად განაახლეთ Concorde-მდე.",
   "toast.session.copyID.failed.title": "სესიის ID-ის კოპირება ვერ მოხერხდა",
   "toast.session.copyID.failed.description": "სესიის ID-ის კოპირებისას შეცდომა მოხდა",
   "toast.project.copyID.failed.title": "პროექტის ID-ის კოპირება ვერ მოხერხდა",
@@ -618,7 +615,7 @@ export const dict = {
   "error.page.action.reload": "ხელახლა ჩატვირთვა",
   "session.error.incompatible": "სერვერის ეს ვერსია მხარდაჭერილი არ არის",
   "session.error.incompatible.description":
-    "{{server}}-ზე გაშვებულია OpenCode {{version}}, რომელიც ამ აპთან თავსებადი არ არის. გასაგრძელებლად განაახლეთ სერვერი OpenCode V2-მდე.",
+    "{{server}}-ზე გაშვებულია Concorde {{version}}, რომელიც ამ აპთან თავსებადი არ არის. გასაგრძელებლად განაახლეთ სერვერი Concorde-მდე.",
   "session.background.moveInline": "მიმდინარე სამუშაოს ფონურ რეჟიმში გადასატანად დააჭირეთ {{keybind}}-ს",
   "dialog.server.menu.hide": "პროექტების სიიდან დამალვა",
   "dialog.server.menu.show": "პროექტების სიაში ჩვენება",
@@ -671,12 +668,11 @@ export const dict = {
   "settings.about.otherContributor.other": "{{count}} სხვა",
   "settings.about.firstPublished": "პირველად გამოქვეყნდა მისურიში, აშშ",
   "settings.about.firstIllustrated": "პირველად ილუსტრირდა ლონდონში, ინგლისი",
-  "settings.about.website": "www.opencode.ai",
-  "settings.about.description": "OpenCode, ღია კოდის მქონე კოდირების აგენტი",
-  "settings.about.trademark": "OpenCode არის Anomaly Innovations, Inc.-ის რეგისტრირებული სავაჭრო ნიშანი.",
+
+  "settings.about.description": "Concorde, ღია კოდის მქონე კოდირების აგენტი",
+
   "settings.about.typeset": "აწყობილია Inter და OpenMono შრიფტებით",
-  "settings.about.tagline": "AI ვერ შექმნის შესანიშნავ პროგრამულ უზრუნველყოფას თქვენ გარეშე",
-  "settings.about.copyright": "© Anomaly Innovations, Inc.",
+
   "project.settings.title": "პროექტის რედაქტირება",
   "settings.timeline.title": "დროის ხაზი",
   "settings.timeline.detail": "დროის ხაზის დეტალები",
@@ -723,9 +719,9 @@ export const dict = {
   "server.connect.address.invalid": "შეიყვანეთ ვალიდური HTTP ან HTTPS სერვერის მისამართი.",
   "server.connect.failed": "ვერ მოხერხდა დაკავშირება. შეამოწმეთ სერვერის მისამართი და პაროლი, შემდეგ კვლავ სცადეთ.",
   "server.connect.scan": "სკანირება QR კოდით",
-  "server.connect.scan.description": "მიმართეთ კამერა opencode pair-ის მიერ ნაჩვენებ QR კოდზე.",
+  "server.connect.scan.description": "მიმართეთ კამერა concorde pair-ის მიერ ნაჩვენებ QR კოდზე.",
   "server.connect.scan.invalid":
-    "ეს OpenCode-ის დაწყვილების კოდი არ არის. დაასკანირეთ opencode pair-ის მიერ ნაჩვენები კოდი.",
+    "ეს Concorde-ის დაწყვილების კოდი არ არის. დაასკანირეთ concorde pair-ის მიერ ნაჩვენები კოდი.",
   "server.connect.camera": "კამერასთან წყვილობა",
   "server.connect.camera.starting": "კამერის გახსნა…",
   "server.connect.mixedContent":
@@ -766,7 +762,7 @@ export const dict = {
     "აირჩიეთ ძებნის მიმწოდებელი, რომელსაც აგენტები იყენებენ ინტერნეტში ძებნისთვის",
   "settings.projects.search.placeholder": "პროექტების ძებნა",
   "project.settings.name.title": "პროექტის სახელწოდება",
-  "project.settings.name.description": "ეს სახელწოდება გამოჩნდება ამ პროექტისთვის OpenCode-ში",
+  "project.settings.name.description": "ეს სახელწოდება გამოჩნდება ამ პროექტისთვის Concorde-ში",
   "project.settings.icon.description": "რეკომენდებულია: 128×128px. დააჭირეთ ან გადააადგილეთ სურათი ატვირთვისთვის.",
   "project.settings.color.description":
     "გამოიყენება პროექტის იკონისთვის, როდესაც არ არის მითითებული პერსონალური სურათი",
@@ -774,11 +770,11 @@ export const dict = {
   "project.settings.worktree.startup.hint.base": "გამოიყენეთ $OPENCODE_WORKTREE_BASE ბაზური სამუშაო ნიშისთვის.",
   "project.settings.worktree.startup.hint.new": "გამოიყენეთ $OPENCODE_WORKTREE_PATH ახალი სამუშაო ნიშისთვის.",
   "project.settings.extensions.empty.mcps.title": "ჯერ არ არსებობს MCPs",
-  "project.settings.extensions.empty.mcps.description": "MCPs, რომლებიც ხელმისაწვდომია OpenCode-ისთვის, გამოჩნდება აქ",
+  "project.settings.extensions.empty.mcps.description": "MCPs, რომლებიც ხელმისაწვდომია Concorde-ისთვის, გამოჩნდება აქ",
   "project.settings.extensions.empty.plugins.title": "ჯერ არ არის პლაგინები",
-  "project.settings.extensions.empty.plugins.description": "OpenCode-ისთვის ხელმისაწვდომი პლაგინები აქ გამოჩნდება",
+  "project.settings.extensions.empty.plugins.description": "Concorde-ისთვის ხელმისაწვდომი პლაგინები აქ გამოჩნდება",
   "project.settings.extensions.empty.skills.title": "ჯერ არ არის უნარები",
-  "project.settings.extensions.empty.skills.description": "OpenCode-ისთვის ხელმისაწვდომი უნარები აქ გამოჩნდება",
+  "project.settings.extensions.empty.skills.description": "Concorde-ისთვის ხელმისაწვდომი უნარები აქ გამოჩნდება",
   "project.settings.extensions.lsp.configured": "კონფიგურირებული ენის სერვერები",
   "project.settings.extensions.lsp.status.enabled": "კონფიგურაციაში ჩართულია",
   "project.settings.extensions.lsp.status.disabled": "კონფიგურაციაში გამორთულია",
@@ -798,7 +794,7 @@ export const dict = {
   "settings.timeline.collapsed.label": "{{activity}} ჩაკეცილია",
   "session.new.workspace.search.empty": "შესაბამისი სამუშაო ხეები არ არის",
   "settings.workspaces.description": "მიმოიხილეთ სამუშაო ხეები და მართეთ დისკის გამოყენება",
-  "settings.workspaces.empty.description": "OpenCode-ში შექმნილი სამუშაო ხეები გამოჩნდება აქ",
+  "settings.workspaces.empty.description": "Concorde-ში შექმნილი სამუშაო ხეები გამოჩნდება აქ",
   "settings.workspaces.sessions.filtered.one": "{{count}} სესია",
   "settings.workspaces.sessions.filtered.other": "{{count}} სესიები",
   "settings.workspaces.deleteAll.confirm.one": "ეს მუდმივად წაშლის {{count}} შერჩეულ სამუშაო ხეს.",
@@ -835,22 +831,22 @@ export const dict = {
   "voice.captions.hide": "სუბტიტრების დამალვა",
   "voice.connecting": "დაკავშირება…",
   "voice.you": "თქვენ:",
-  "voice.assistant": "OpenCode:",
+  "voice.assistant": "Concorde:",
   "voice.failure.unavailable": "ხმოვან ზარებს ამ სერვერზე OpenAI API გასაღები სჭირდება.",
   "voice.failure.microphone": "ზარისთვის საჭიროა მიკროფონზე წვდომა.",
   "voice.failure.dropped": "ზარი გაითიშა.",
   "voice.failure.connection": "ზარის დაკავშირება ვერ მოხერხდა.",
-  "desktop.microphoneUsage": "OpenCode თქვენს მიკროფონს ხმოვანი ზარებისთვის იყენებს.",
+  "desktop.microphoneUsage": "Concorde თქვენს მიკროფონს ხმოვანი ზარებისთვის იყენებს.",
   "desktop.documentsFolderUsage":
-    "OpenCode იყენებს ფაილებს თქვენს Documents საქაღალდეში იმ პროექტებისთვის, რომლებსაც ხსნით, და იქ გაშვებული ბრძანებებისთვის.",
+    "Concorde იყენებს ფაილებს თქვენს Documents საქაღალდეში იმ პროექტებისთვის, რომლებსაც ხსნით, და იქ გაშვებული ბრძანებებისთვის.",
   "desktop.desktopFolderUsage":
-    "OpenCode იყენებს ფაილებს თქვენს სამუშაო მაგიდაზე იმ პროექტებისთვის, რომლებსაც ხსნით, და იქ გაშვებული ბრძანებებისთვის.",
+    "Concorde იყენებს ფაილებს თქვენს სამუშაო მაგიდაზე იმ პროექტებისთვის, რომლებსაც ხსნით, და იქ გაშვებული ბრძანებებისთვის.",
   "desktop.downloadsFolderUsage":
-    "OpenCode იყენებს ფაილებს თქვენს Downloads საქაღალდეში იმ პროექტებისთვის, რომლებსაც ხსნით, და იქ გაშვებული ბრძანებებისთვის.",
+    "Concorde იყენებს ფაილებს თქვენს Downloads საქაღალდეში იმ პროექტებისთვის, რომლებსაც ხსნით, და იქ გაშვებული ბრძანებებისთვის.",
   "desktop.networkVolumesUsage":
-    "OpenCode იყენებს ფაილებს ქსელურ დისკებზე იმ პროექტებისთვის, რომლებსაც ხსნით, და იქ გაშვებული ბრძანებებისთვის.",
+    "Concorde იყენებს ფაილებს ქსელურ დისკებზე იმ პროექტებისთვის, რომლებსაც ხსნით, და იქ გაშვებული ბრძანებებისთვის.",
   "desktop.removableVolumesUsage":
-    "OpenCode იყენებს ფაილებს მოსახსნელ დისკებზე იმ პროექტებისთვის, რომლებსაც ხსნით, და იქ გაშვებული ბრძანებებისთვის.",
+    "Concorde იყენებს ფაილებს მოსახსნელ დისკებზე იმ პროექტებისთვის, რომლებსაც ხსნით, და იქ გაშვებული ბრძანებებისთვის.",
   "desktop.contextMenu.spellcheck": "მართლწერის შემოწმება",
   "desktop.contextMenu.spellcheckLanguages": "მართლწერის შემოწმების ენები",
   "session.location.unavailable": "სესიის მდებარეობა მიუწვდომელია",
@@ -891,7 +887,7 @@ export const dict = {
   "palette.group.settings": "პარამეტრები",
   "palette.session.location": "{{project}} · {{server}}",
   "dialog.provider.title": "ინტეგრაციები",
-  "dialog.provider.description": "დააკავშირეთ სერვისები, რომ OpenCode-მა შეძლოს მათი გამოყენება.",
+  "dialog.provider.description": "დააკავშირეთ სერვისები, რომ Concorde-მა შეძლოს მათი გამოყენება.",
   "dialog.provider.group.services": "სერვისები",
   "dialog.provider.environmentOnly": "მხოლოდ გარემო",
   "dialog.provider.signInRequired": "საჭიროა შესვლა →",
@@ -948,7 +944,7 @@ export const dict = {
   "provider.connect.models.available": "ხელმისაწვდომი მოდელები",
   "provider.connect.chatgptWelcome.title": "ChatGPT დაკავშირებულია",
   "provider.connect.chatgptWelcome.description":
-    "OpenCode-ში შესაბამის მოთხოვნებს შეუძლია თქვენი ChatGPT-ის გეგმის გამოყენება.",
+    "Concorde-ში შესაბამის მოთხოვნებს შეუძლია თქვენი ChatGPT-ის გეგმის გამოყენება.",
   "provider.connect.chatgptWelcome.usage": "გამოყენების მართვა ChatGPT-ის პარამეტრებში",
   "provider.connect.chatgptWelcome.confirm": "გასაგებია",
   "provider.connect.models.list": "{{provider}}-ის ხელმისაწვდომი მოდელები",
@@ -999,7 +995,7 @@ export const dict = {
   "provider.connect.oauth.browserFailed": "ბრაუზერის გახსნა ვერ მოხერხდა. ხელახლა საცდელად აირჩიეთ „ბრაუზერის გახსნა“.",
   "provider.connect.oauth.paste.toggle": "სხვა მოწყობილობიდან შედიხართ?",
   "provider.connect.oauth.paste.description":
-    "თუ ბრაუზერი ვერ უკავშირდება OpenCode-ის გამშვებ კომპიუტერს, ჩასვით URL, რომელზეც გადამისამართდა.",
+    "თუ ბრაუზერი ვერ უკავშირდება Concorde-ის გამშვებ კომპიუტერს, ჩასვით URL, რომელზეც გადამისამართდა.",
   "provider.connect.oauth.expired": "ავტორიზაციას ვადა გაუვიდა",
   "model.details.input.text": "ტექსტი",
   "model.details.input.image": "სურათი",
@@ -1036,7 +1032,7 @@ export const dict = {
   "dialog.mcp.signIn": "შესვლა",
   "dialog.mcp.signIn.open": "შესვლა {{name}}-ში",
   "dialog.mcp.signIn.description":
-    "გაიხსნება ბრაუზერი, რომ შეხვიდეთ {{name}}-ში. თუ ის ვერ უკავშირდება OpenCode-ის გამშვებ კომპიუტერს, ქვემოთ ჩასვით URL, რომელზეც გადამისამართდა.",
+    "გაიხსნება ბრაუზერი, რომ შეხვიდეთ {{name}}-ში. თუ ის ვერ უკავშირდება Concorde-ის გამშვებ კომპიუტერს, ქვემოთ ჩასვით URL, რომელზეც გადამისამართდა.",
   "dialog.mcp.signIn.syncFailed": "შესვლა შესრულდა, მაგრამ {{name}}-ის განახლება ვერ მოხერხდა: {{error}}",
   "dialog.mcp.error.details":
     "MCP სერვერი: {{name}}\nსტატუსი: ვერ შესრულდა\nკონფიგურაცია: mcp.servers.{{name}}\nშეცდომა: {{error}}",
@@ -1064,20 +1060,20 @@ export const dict = {
   "server.connect.link": "დაწყვილების ბმული",
   "server.connect.link.placeholder": "http://192.168.1.2:4096/auth/connect/…",
   "server.connect.link.invalid":
-    "ჩასვით სრული დაწყვილების ბმული opencode pair-იდან ან სერვერის კომპიუტერზე პარამეტრები → დაწყვილებიდან.",
+    "ჩასვით სრული დაწყვილების ბმული concorde pair-იდან ან სერვერის კომპიუტერზე პარამეტრები → დაწყვილებიდან.",
   "server.connect.password.prompt": "არ გაქვთ დაწყვილების ბმული?",
   "server.connect.password.use": "პაროლის გამოყენება",
-  "server.connect.password.hint": "მის სანახავად სერვერის კომპიუტერზე გაუშვით opencode service get password.",
+  "server.connect.password.hint": "მის სანახავად სერვერის კომპიუტერზე გაუშვით concorde service get password.",
   "server.connect.link.prompt": "გაქვთ დაწყვილების ბმული?",
   "server.connect.link.use": "დაწყვილების ბმულის გამოყენება",
   "server.connect.pair.link": "დაწყვილების ბმულისა და QR კოდის მისაღებად გაუშვით ეს ბრძანება სერვერის კომპიუტერზე.",
   "server.connect.scan.failed": "ამ ბრაუზერმა QR კოდი ვერ წაიკითხა. შეიყვანეთ კავშირის დეტალები ხელით.",
   "server.connect.link.expired":
-    "ამ დაწყვილების ბმულს ვადა გაუვიდა ან უკვე გამოყენებულია. ახლის მისაღებად გაუშვით opencode pair.",
+    "ამ დაწყვილების ბმულს ვადა გაუვიდა ან უკვე გამოყენებულია. ახლის მისაღებად გაუშვით concorde pair.",
   "server.connect.link.unreachable":
     "{{url}}-თან დაკავშირება ვერ მოხერხდა. შეამოწმეთ, აქვს თუ არა ამ მოწყობილობას სერვერთან წვდომა, და სცადეთ ხელახლა.",
   "server.connect.link.legacy":
-    "ეს დაწყვილების კოდი OpenCode-ის ძველი ვერსიიდანაა. განაახლეთ OpenCode სერვერზე, შემდეგ ხელახლა გაუშვით opencode pair.",
+    "ეს დაწყვილების კოდი Concorde-ის ძველი ვერსიიდანაა. განაახლეთ Concorde სერვერზე, შემდეგ ხელახლა გაუშვით concorde pair.",
   "server.connect.camera.native": "ეს გვერდი HTTP-ით კამერას ვერ გამოიყენებს. ჩასვით დაწყვილების ბმული ზემოთ.",
   "dialog.server.signedOut":
     "ამ სერვერზე თქვენი შესვლა აღარ მოქმედებს. ჩასვით ახალი დაწყვილების ბმული ან შეიყვანეთ სერვერის პაროლი.",
@@ -1098,7 +1094,7 @@ export const dict = {
   "home.sessions.load.timeout": "სერვერმა პასუხს ძალიან დიდხანს მოანდომა",
   "tips.browse.title": "მართეთ თქვენი ბრაუზერი",
   "tips.browse.description":
-    "მიეცით OpenCode-ს საშუალება, იმუშაოს თქვენს ბრაუზერში თქვენი ჩანართებით, ანგარიშებითა და გაფართოებებით.",
+    "მიეცით Concorde-ს საშუალება, იმუშაოს თქვენს ბრაუზერში თქვენი ჩანართებით, ანგარიშებითა და გაფართოებებით.",
   "tips.browse.install": "დაყენება",
   "tips.hex.title": "გამოიყენეთ ხმა",
   "tips.hex.description":
@@ -1285,7 +1281,7 @@ export const dict = {
     'გადამრთველები მხოლოდ დანამატის დესკტოპის ინტერფეისს გამორთავს. მისი სერვერული ნაწილის გამოსართავად დაამატეთ "-<id>" plugins-ში თქვენს გლობალურ opencode.json-ში, ხოლო TUI ნაწილის გამოსართავად დაამატეთ "-" და მისი TUI დანამატის ID plugins-ში cli.json-ში.',
   "settings.about.copyVersionFailed": "ვერსიის კოპირება ვერ მოხერხდა",
   "settings.about.notices.title": "მესამე მხარის შეტყობინებები",
-  "settings.about.notices.description": "OpenCode შეიცავს შემდეგ ღია კოდის პროგრამულ უზრუნველყოფას.",
+  "settings.about.notices.description": "Concorde შეიცავს შემდეგ ღია კოდის პროგრამულ უზრუნველყოფას.",
   "settings.about.notices.license": "ლიცენზიის ტექსტი",
   "settings.about.notices.fonts.title": "შრიფტები Office-ის გადახედვებში",
   "settings.about.notices.fonts.description":

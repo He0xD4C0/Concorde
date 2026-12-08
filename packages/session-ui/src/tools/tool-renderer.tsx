@@ -371,6 +371,7 @@ export type ContextGroupPart =
   | { type: "file"; id: string; file: FileFact; render: () => JSX.Element }
 
 export function CurrentContextToolGroup(props: {
+  sessionID?: string
   parts: ContextGroupPart[]
   busy: boolean
   open: boolean
@@ -695,6 +696,8 @@ export function CurrentContextToolGroup(props: {
                                     fallback={
                                       <ToolDisplay
                                         id={tool().id}
+                                        callID={tool().id}
+                                        sessionID={props.sessionID}
                                         tool={tool().name}
                                         input={currentToolInput(tool())}
                                         metadata={currentToolMetadata(tool())}
@@ -1392,6 +1395,7 @@ function currentContextToolTrigger(tool: SessionMessageAssistantTool, i18n: Retu
 export interface ToolProps {
   /** The call's part id, where the timeline passes it. */
   id?: string
+  callID?: string
   // oxlint-disable-next-line anti-slop/no-unsafe-dictionary-type -- see SAFETY above
   input: Record<string, unknown>
   error?: string
@@ -2560,6 +2564,22 @@ function ExecuteCallRow(props: { call?: ExecuteToolCall; error?: string; flat?: 
   )
 }
 
+export function ArchivedShellOutput(props: Pick<ToolProps, "metadata" | "callID" | "sessionID">) {
+  const data = useData()
+  const sessionID = () => props.sessionID ?? data.sessionID
+  const key = () => {
+    const session = sessionID()
+    const call = props.callID
+    if (session && call && (props.metadata.concordeOutputStored === true || props.metadata.truncated === true))
+      return JSON.stringify([session, call])
+  }
+  return (
+    <Show when={key()} keyed>
+      {(_key) => data.renderToolOutput?.(sessionID()!, props.callID!, props.metadata.concordeOutputStored !== true)}
+    </Show>
+  )
+}
+
 ToolRegistry.register({
   name: "shell",
   render(props) {
@@ -2613,7 +2633,12 @@ ToolRegistry.register({
         onCleanup(follower.dispose)
       })
 
-      return <ConsoleOutput command={view().command} output={view().output} />
+      return (
+        <>
+          <ConsoleOutput command={view().command} output={view().output} />
+          <ArchivedShellOutput metadata={props.metadata} callID={props.callID} sessionID={props.sessionID} />
+        </>
+      )
     }
 
     return (

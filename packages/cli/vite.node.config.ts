@@ -51,6 +51,14 @@ function runtimeRequirePlugin(): Plugin {
   return {
     name: "opencode:runtime-require",
     enforce: "pre",
+    async resolveId(id, importer) {
+      if (id !== "proxy-agent" || !importer?.replaceAll("\\", "/").endsWith("/@puppeteer/browsers/lib/httpUtil.js"))
+        return
+      const resolved = await this.resolve(id, importer, { skipSelf: true })
+      // Rollup's inlineDynamicImports would evaluate Vite's missing-peer stub outside Puppeteer's try/catch.
+      if (resolved?.id.startsWith("__vite-optional-peer-dep:")) return { id, external: true }
+      return resolved
+    },
     transform(code, id) {
       if (!id.endsWith("turndown/lib/turndown.es.js")) return
       const transformed = code.replace("    var domino = require('@mixmark-io/domino');", "")
@@ -256,7 +264,7 @@ export type NodeBuildInput = {
   readonly target: NodeTarget
 }
 
-export function mainConfig(input: NodeBuildInput): UserConfig {
+export function mainConfig(input: NodeBuildInput, outDir = "dist-node"): UserConfig {
   return defineConfig({
     root: dir,
     plugins: [
@@ -276,7 +284,7 @@ export function mainConfig(input: NodeBuildInput): UserConfig {
     esbuild: { jsx: "automatic" },
     define: {
       OPENCODE_VERSION: JSON.stringify(input.version),
-      OPENCODE_CLI_NAME: JSON.stringify("opencode2-node"),
+      OPENCODE_CLI_NAME: JSON.stringify("concorde"),
       OPENCODE_CHANNEL: JSON.stringify(input.channel),
       OPENCODE_ARTIFACT: JSON.stringify("cli-node"),
       ...(input.highlights ? { OPENCODE_RELEASE_HIGHLIGHTS: JSON.stringify(input.highlights) } : {}),
@@ -288,7 +296,7 @@ export function mainConfig(input: NodeBuildInput): UserConfig {
     build: {
       ssr: "src/node/index.ts",
       target: "node26",
-      outDir: "dist-node",
+      outDir,
       emptyOutDir: false,
       minify: true,
       rollupOptions: {

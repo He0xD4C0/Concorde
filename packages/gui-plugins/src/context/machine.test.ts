@@ -50,11 +50,10 @@ describe("transitionSessionExport", () => {
       type: "export.saved",
       attempt: 2,
       sessionKey: "b",
-      filename: "b.json",
-      saved: true,
+      filename: "renamed.json",
     })
 
-    expect(saved.effects).toEqual([{ type: "toast.exported", filename: "b.json" }])
+    expect(saved.effects).toEqual([{ type: "toast.exported", filename: "renamed.json" }])
     expect(selectSessionExporting(saved.state, "a")).toBe(true)
     expect(selectSessionExporting(saved.state, "b")).toBe(false)
   })
@@ -66,8 +65,7 @@ describe("transitionSessionExport", () => {
       type: "export.saved",
       attempt: 1,
       sessionKey: "a",
-      filename: "a.json",
-      saved: false,
+      filename: null,
     })
 
     const failed = transitionSessionExport(loading, {

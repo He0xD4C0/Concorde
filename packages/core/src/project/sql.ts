@@ -3,11 +3,22 @@ import { isNotNull, isNull, ne, or } from "drizzle-orm"
 import { sqliteTable, text, integer, primaryKey } from "drizzle-orm/sqlite-core"
 import { absoluteArrayColumn, absoluteColumn } from "../database/path.js"
 import { Timestamps } from "../database/schema.sql.js"
+import { KVTable } from "../kv/sql.js"
+import { Effect } from "effect"
+import { eq } from "drizzle-orm"
 import type { AbsolutePath } from "../schema.js"
 import { ProjectSchema } from "./schema.js"
 
 type DatabaseClient = EffectDrizzleSqlite.EffectSQLiteDatabase
 type Transaction = Parameters<Parameters<DatabaseClient["transaction"]>[0]>[0]
+
+export const projectAliasKey = (id: ProjectSchema.ID) => `project:alias:${id}`
+
+export const canonicalProjectID = (db: DatabaseClient | Transaction, id: ProjectSchema.ID) =>
+  db.select({ value: KVTable.value }).from(KVTable).where(eq(KVTable.key, projectAliasKey(id))).get().pipe(
+    Effect.orDie,
+    Effect.map((row) => typeof row?.value === "string" ? ProjectSchema.ID.make(row.value) : id),
+  )
 
 export const ProjectTable = sqliteTable("project", {
   id: text().$type<ProjectSchema.ID>().primaryKey(),

@@ -2,7 +2,8 @@ import { useDirectoryPicker } from "@/workspaces/selection/picker"
 import { useServerActionsController } from "@/servers/registry/controller"
 import { useSettingsCommand } from "@/settings/command"
 import { useLanguage } from "@/runtime/i18n/language"
-import { usePlatform } from "@/runtime/platform/platform"
+import { useCommand } from "@/shell/commands/command"
+import { documentationCommand } from "@/shell/commands/desktop"
 import { ServerConnection } from "@/runtime/server/registry"
 import { isServerFailed } from "@/runtime/server/health-machine"
 import { homeProjectDirectories } from "@/shell/layout/helpers"
@@ -22,7 +23,7 @@ export const HomeServersSchema = Schema.Struct({
 
 // Automations come from the shell's AutomationSource; surfaces mounted without it (stories) leave the entry out.
 export function createHomeProjectsController(home: HomeController, options?: { automations?: HomeAutomationsEntry }) {
-  const platform = usePlatform()
+  const command = useCommand()
 
   const pickDirectory = useDirectoryPicker()
 
@@ -53,7 +54,7 @@ export function createHomeProjectsController(home: HomeController, options?: { a
 
   const utility: HomeProjectsUtility = {
     settings: openSettings,
-    help: () => platform.openExternal("https://opencode.ai/desktop-feedback"),
+    help: () => command.trigger(documentationCommand.id),
   }
 
   if (options?.automations) utility.automations = options.automations

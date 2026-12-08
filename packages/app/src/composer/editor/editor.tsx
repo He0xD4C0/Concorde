@@ -91,6 +91,7 @@ export type ComposerEditorProps = {
   borderUnderlay?: boolean
   class?: string
   modelControl?: JSX.Element
+  sessionControls?: JSX.Element
   modelControlsVisible?: boolean
   attachKeybind?: string[]
   attachShortcut?: string
@@ -538,6 +539,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
                   )}
                 </Show>
               </Show>
+              {props.sessionControls}
             </div>
           </div>
           <Show when={!touch()}>
@@ -1094,8 +1096,9 @@ function pointerFocusReturn() {
   }
 }
 
-function ComposerEditorConfiguredSelect(props: {
+export function ComposerEditorConfiguredSelect(props: {
   mobileDrawer?: boolean
+  disabled?: boolean
   fitMenuToOptions?: boolean
   title: string
   keybind?: string[]
@@ -1109,6 +1112,7 @@ function ComposerEditorConfiguredSelect(props: {
   return (
     <ComposerEditorSelect
       mobileDrawer={props.mobileDrawer}
+      disabled={props.disabled}
       fitMenuToOptions={props.fitMenuToOptions}
       title={props.title}
       class={props.class}
@@ -1127,6 +1131,7 @@ function ComposerEditorConfiguredSelect(props: {
 
 function ComposerEditorSelect(props: {
   mobileDrawer?: boolean
+  disabled?: boolean
   /** Size the menu to its longest option instead of the shared 160px minimum, with room before the check. */
   fitMenuToOptions?: boolean
   title: string
@@ -1188,6 +1193,7 @@ function ComposerEditorSelect(props: {
               size="normal"
               class={`max-w-[220px] justify-start ![font-weight:440] ${props.class ?? ""}`}
               aria-label={props.title}
+              disabled={props.disabled}
             >
               {content()}
             </Menu.Trigger>
@@ -1224,6 +1230,7 @@ function ComposerEditorSelect(props: {
           aria-label={props.title}
           aria-haspopup="dialog"
           aria-expanded={store.open}
+          disabled={props.disabled}
           onClick={() => setOpen(true)}
         >
           {content()}

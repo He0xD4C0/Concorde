@@ -668,9 +668,28 @@
 }
 
 .settings-server-switcher[data-component="button-v2"] {
+  min-width: 0;
   max-width: 240px;
   gap: 6px;
-  padding-inline: 6px;
+  padding-inline: 8px;
+}
+
+.settings-nav > .settings-server-switcher[data-component="button-v2"] {
+  width: 100%;
+  min-height: 32px;
+  justify-content: flex-start;
+}
+
+.settings-nav > .settings-server-switcher .settings-server-switcher-chevron {
+  margin-inline-start: auto;
+}
+
+.settings-nav-group-label {
+  color: var(--v2-text-text-muted);
+}
+
+.settings-mobile-actions .settings-server-switcher-label {
+  display: none;
 }
 
 .settings-server-switcher-icon {
@@ -1038,6 +1057,7 @@
   }
 
   .settings-nav > .settings-back,
+  .settings-nav > .settings-server-switcher[data-component="button-v2"],
   .settings-sidebar .settings-nav-groups[data-slot="tabs-v2-list"] {
     display: none;
   }

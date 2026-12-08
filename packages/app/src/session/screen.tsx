@@ -20,6 +20,7 @@ import { MessageTimeline } from "@/session/timeline/message-timeline"
 import { ComposerDropzone } from "@/composer/dropzone"
 import { useSettings } from "@/settings/model"
 import type { SessionModel } from "@/session/model"
+import { SessionTraceSwitch, Trajectory } from "./trajectory/view"
 import { SESSION_PANEL_WIDTH_MIN } from "@/session/session-panel-width"
 import { useLayout } from "@/shell/state/layout"
 import { SessionPanelFrame } from "@/session/session-frame"
@@ -43,7 +44,7 @@ import { TimelineSearchBar } from "./timeline/search-bar"
 import { createTimelineQuote, TimelineQuote } from "./timeline/quote"
 import { createTimelineQuoteHighlight } from "./timeline/quote-highlight"
 import { ActiveSessionComposerRegion, createActiveSessionRegion } from "./composer/region"
-import { SessionIdentityHeader, SessionLocation } from "./session-identity-header"
+import { SessionIdentityHeader, SessionLocation, useOpenSessionRoute } from "./session-identity-header"
 import { SessionHeaderDrag, windowDragEnabled } from "./header/drag-area"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useServer } from "@/runtime/server/current"
@@ -82,6 +83,12 @@ function SessionScreenContent(props: {
   const attachment = usePluginAttachment()
   const settings = useSettings()
   const server = useServer()
+  const openRelated = useOpenSessionRoute()
+  const workers = createMemo(() => {
+    const info = session.data.info()
+    if (!info || info.parentID) return []
+    return server.ctx.data.session.list().filter(child => child.parentID === info.id)
+  })
   const isDesktop = session.isDesktop
   const bottomMobileTabs = () => settings.general.mobileTitlebarPosition() === "bottom"
   const sidebar = createPanelSidebar()
@@ -128,7 +135,10 @@ function SessionScreenContent(props: {
 
   const mobileView = attachment.mobile.current
 
-  const conversationVisible = createMemo(() => isDesktop() || mobileView() === "session")
+  const [trajectorySession, setTrajectorySession] = createSignal("")
+  const showTrajectory = () => !!trajectorySession() && trajectorySession() === session.identity.sessionKey()
+  const sessionPaneVisible = () => isDesktop() || mobileView() === "session"
+  const conversationVisible = createMemo(() => !showTrajectory() && sessionPaneVisible())
 
   const timeline = createSessionTimelineInteraction(session, conversationVisible)
 
@@ -238,7 +248,8 @@ function SessionScreenContent(props: {
     screen,
     timeline,
     region,
-    visible: conversationVisible,
+    visible: sessionPaneVisible,
+    conversationVisible,
   })
 
   props.bindBackground(composer.requests.background.tasks)
@@ -376,6 +387,14 @@ function SessionScreenContent(props: {
     </Show>
   )
 
+  const traceSwitch = () => (
+    <SessionTraceSwitch
+      active={showTrajectory()}
+      approvalPending={composer.requests.blocked()}
+      onChange={(active) => setTrajectorySession(active ? session.identity.sessionKey() : "")}
+    />
+  )
+
   const sessionPanelContent = () => (
     <>
       <ComposerDropzone
@@ -385,6 +404,18 @@ function SessionScreenContent(props: {
       />
       <TimelineQuote controller={quote} />
       <Show when={!isDesktop() && !!session.identity.params.id && !bottomMobileTabs()}>{mobileTabs()}</Show>
+      <Show when={session.data.info() && !isDesktop() && mobileView() === "session"}>{traceSwitch()}</Show>
+      <Show when={workers().length > 0 && (isDesktop() || mobileView() === "session")}>
+        <nav aria-label={language.t("concorde.session.workers")} class="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-v2-border-border-base px-3 py-1 text-12-regular">
+          <span class="shrink-0">{language.t("concorde.session.workers")}</span>
+          <For each={workers()}>{child =>
+            <button type="button" class="max-w-64 shrink-0 truncate rounded-sm px-2 py-1 hover:bg-v2-overlay-simple-overlay-hover"
+              title={child.title || child.id} onClick={() => openRelated(child.parentID!, child.id)}>
+              {child.title || child.id}
+            </button>
+          }</For>
+        </nav>
+      </Show>
       {/* Narrow screens hide the timeline header, so the session's location gets its own bar. */}
       <Show when={!isDesktop() && !!session.identity.params.id && mobileView() === "session"}>
         <div
@@ -447,6 +478,9 @@ function SessionScreenContent(props: {
               />
             )}
           </Match>
+          <Match when={showTrajectory() && session.identity.sessionID()} keyed>
+            {id => <Trajectory id={id} executor={!!session.data.parentID()} childrenSessions={workers()} />}
+          </Match>
           <Match when={session.identity.params.id}>
             <Show when={isDesktop() && !messagesReady()}>
               <SessionIdentityHeader sessionID={session.identity.params.id ?? ""} session={session.data.info()} />
@@ -459,7 +493,14 @@ function SessionScreenContent(props: {
       {/* The composer region overflows this zero-height row upward, over a timeline that scrolls on underneath it. It
           stays shallower than the timeline's observed elements, so their resizes from its inset arrive in the same
           ResizeObserver pass. */}
-      <div class="relative z-[70] flex h-0 shrink-0 flex-col justify-end">
+      <div
+        class="relative z-[70] flex shrink-0 flex-col justify-end"
+        classList={{
+          "h-0": !showTrajectory(),
+          "max-h-[45%] !justify-start overflow-y-auto": showTrajectory(),
+          hidden: showTrajectory() && !composer.requests.blocked(),
+        }}
+      >
         <Show when={composer.active()} keyed>
           {(model) => (
             <ActiveSessionComposerRegion
@@ -468,6 +509,7 @@ function SessionScreenContent(props: {
               screen={props.screen}
               model={model}
               suggestionBoundary={timeline.visible}
+              conversationVisible={conversationVisible()}
             />
           )}
         </Show>
@@ -479,6 +521,9 @@ function SessionScreenContent(props: {
   return (
     <>
       <div class="flex-1 min-h-0 flex flex-col gap-2 px-[var(--shell-inline-inset,8px)] pb-[var(--shell-bottom-inset,8px)] pt-[var(--shell-top-inset,8px)]">
+        <Show when={session.data.info() && isDesktop()}>
+          <div class="-mb-2 shrink-0">{traceSwitch()}</div>
+        </Show>
         <div ref={screen.panel.ref} data-pane-row class="relative flex-1 min-h-0 flex flex-col md:flex-row gap-2">
           <div
             ref={chat}

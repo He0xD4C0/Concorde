@@ -342,6 +342,12 @@ export const defaultSettings: Settings = {
   },
 }
 
+export const desktopSettings: Settings = {
+  ...defaultSettings,
+  general: { ...defaultSettings.general, sidebarOrganize: "customize" },
+  appearance: { ...defaultSettings.appearance, tabLayout: "vertical" },
+}
+
 function withFallback<T>(read: () => T | undefined, fallback: T) {
   return createMemo(() => read() ?? fallback)
 }
@@ -370,9 +376,11 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
   name: "Settings",
   gate: false,
   init: () => {
-    const [store, setStore, , ready] = persisted({ key: "settings.v3" }, settingsPersistence, defaultSettings)
+    const platform = usePlatform().platform
+    const defaults = platform === "desktop" ? desktopSettings : defaultSettings
+    const [store, setStore, , ready] = persisted({ key: "settings.v3" }, settingsPersistence, defaults)
 
-    const prototypes = recentSessionsAvailable(usePlatform().platform, import.meta.env.VITE_OPENCODE_CHANNEL)
+    const prototypes = recentSessionsAvailable(platform, import.meta.env.VITE_OPENCODE_CHANNEL)
 
     const questionComposer = questionComposerAvailable(import.meta.env.VITE_OPENCODE_CHANNEL)
 
@@ -534,7 +542,7 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         },
         // The List layout always uses the sidebar, and the prototype has no Inbox, so both read as side tabs.
         tabLayout: createMemo((): TabLayout => {
-          const stored = store.appearance?.tabLayout ?? defaultSettings.appearance.tabLayout
+          const stored = store.appearance?.tabLayout ?? defaults.appearance.tabLayout
           const prototype = sidebarOrganize() === "consolidated"
 
           if (prototype && (store.appearance?.navigation === "list" || stored === "inbox")) return "vertical"

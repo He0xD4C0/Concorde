@@ -26,6 +26,7 @@ import { absurd, Context, Effect, Exit, Layer, Option, Schema, Scope, Stream } f
 import { Image } from "@opencode/core/image"
 import { Permission } from "@opencode/core/permission"
 import { Tool } from "@opencode/core/tool"
+import { SessionStore } from "@opencode/core/session/store"
 import { McpTool } from "@opencode/core/tool/mcp"
 import { Global } from "@opencode/util/global"
 import { hostEnvironmentLayer } from "../fixture/environment"
@@ -158,6 +159,7 @@ export interface Open extends Configuration {
   readonly unconfigured?: boolean
   /** What the Location's tool registry asks before running a tool; allows everything by default. */
   readonly permission?: Layer.Layer<Permission.Service>
+  readonly sessions?: Layer.Layer<SessionStore.Service>
   readonly directory?: string
   readonly flags?: string
   /** Registers OAuth servers as integrations; a stub that accepts every registration by default. */
@@ -206,6 +208,7 @@ export const world = Effect.gen(function* () {
         ]),
         [
           Permission.node.replace(input.permission ?? permissionLayer()),
+          ...(input.sessions ? [SessionStore.node.replace(input.sessions)] : []),
           Image.node.replace(imagePassthrough),
           Global.node.replace(Global.layerWith({ data: (yield* tmpdirScoped()).path })),
           Bus.node.replace(Layer.succeed(Bus.Service, bus)),

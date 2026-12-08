@@ -1330,7 +1330,19 @@ const onOutputItemDone = Effect.fnUntraced(function* (state: ParserState, item: 
       if (!decoded) continue
       content.push(decoded.type === "output_text" ? decoded.text : decoded.refusal)
     }
-    const text = content.length > 0 ? content.join("") : undefined
+    const answer = content.join("")
+    const links = new Set<string>()
+    for (const part of parts) {
+      if (!ProviderShared.isRecord(part) || !Array.isArray(part.annotations)) continue
+      for (const item of part.annotations) {
+        if (!ProviderShared.isRecord(item) || item.type !== "url_citation" || typeof item.url !== "string") continue
+        const url = URL.parse(item.url)
+        if (url && (url.protocol === "https:" || url.protocol === "http:") && !answer.includes(item.url))
+          links.add(url.href)
+      }
+    }
+    const citations = Array.from(links, (url) => "<" + url + ">").join("\n")
+    const text = [answer, citations].filter(Boolean).join("\n\n") || undefined
     const metadata = providerMetadata(state, { itemId: item.id, ...(phase === undefined ? {} : { phase }) })
     const events: LLMEvent[] = []
     const lifecycle = text ? Lifecycle.textStart(state.lifecycle, events, item.id, metadata) : state.lifecycle

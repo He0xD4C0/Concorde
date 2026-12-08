@@ -11,18 +11,15 @@ import { Config } from "../config.js"
 import { Flag } from "../flag.js"
 import { Global } from "@opencode/util/global"
 import os from "os"
-import opencodeContent from "./skill/opencode.md" with { type: "text" }
+import guide from "../../../../README.md" with { type: "text" }
 import reportContent from "./skill/report.md" with { type: "text" }
 import apiContent from "./skill/opencode-api.md" with { type: "text" }
 import { files } from "./skill/opencode/api.js"
 
-export const OpencodeContent = opencodeContent
-export const ReportContent = reportContent
-
-export const OpencodeDescription =
-  "Use this skill for any question about OpenCode itself, including how OpenCode works, using or configuring it, migrating from V1 to V2, troubleshooting it, developing plugins or integrations, using the OpenCode SDK, clients, server, or API, and contributing to the OpenCode codebase. Also use it for OpenCode agents, commands, skills, tools, permissions, MCP servers, providers, models, themes, keybinds, formatters, the CLI, TUI, desktop app, and web app."
+const CONCORDE_DESCRIPTION =
+  "Use this skill for any question about Concorde itself, including the desktop workspace, Core, CLI, API, models, executors, and troubleshooting."
 const REPORT_DESCRIPTION =
-  "Use when the user wants to report an opencode issue or bug. Collect standard diagnostics, add user-specific reproduction context, and publish the issue with GitHub CLI."
+  "Use when the user wants to report a Concorde issue or bug. Collect diagnostics and draft a report."
 
 export const Plugin = define({
   id: "opencode.skill",
@@ -35,11 +32,10 @@ export const Plugin = define({
       editor.add(
         Skill.Info.make({
           id: Skill.ID.make("opencode"),
-          name: Skill.Name.make("OpenCode"),
-          description: OpencodeDescription,
+          name: Skill.Name.make("Concorde"),
+          description: CONCORDE_DESCRIPTION,
           path: AbsolutePath.make("skill://opencode/SKILL.md"),
-          // With opencode:// fetch, its API section points there instead of the `opencode api` command.
-          content: api ? OpencodeContent.replace(/## \[API\][^]*?(?=## \[Client\])/, `${apiContent}\n`) : OpencodeContent,
+          content: api ? `${guide}\n\n${apiContent}` : guide,
         }),
         api ? files : undefined,
       )
@@ -64,13 +60,13 @@ const reportContentWithDiagnostics = Effect.fn("SkillPlugin.reportContentWithDia
   const emulated =
     process.platform === "win32" && os.arch() === "x64" && process.env.PROCESSOR_IDENTIFIER?.startsWith("ARM")
   return [
-    ReportContent,
+    reportContent,
     "",
     "## Runtime Diagnostics Snapshot",
     "",
-    "These values were captured when the built-in report skill was registered. Verify them before publishing.",
+    "These values were captured when the built-in report skill was registered. Verify them before including them in the report.",
     "",
-    `- opencode version: ${app.version}`,
+    `- Concorde version: ${app.version}`,
     `- install/channel: ${app.channel}`,
     `- OS: ${os.type()} ${os.release()} (${os.platform()} ${os.arch()}${emulated ? ", emulated on ARM64" : ""})`,
     `- Terminal: ${terminal()}`,

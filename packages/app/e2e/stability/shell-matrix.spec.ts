@@ -119,6 +119,7 @@ for (const profile of profiles) {
 test("keeps following row stable when a collapsed shell receives 50 lines", async ({ page }, testInfo) => {
   const shellID = "prt_matrix_collapsed_01_shell"
   const followingID = "prt_matrix_collapsed_02_following"
+  const shellGroup = `[data-timeline-part-ids="${renderedPartID(shellID)}"]`
 
   const timeline = await setupTimeline(page, {
     messages: [
@@ -133,13 +134,13 @@ test("keeps following row stable when a collapsed shell receives 50 lines", asyn
   })
 
   await waitForVisualSettle(page, [
-    `[data-timeline-part-id="${renderedPartID(shellID)}"]`,
+    shellGroup,
     `[data-timeline-part-id="${renderedPartID(followingID)}"]`,
   ])
 
   const regions = defineVisualRegions({
     shell: {
-      selector: `[data-timeline-part-id="${renderedPartID(shellID)}"]`,
+      selector: shellGroup,
       closest: '[data-timeline-row="AssistantPart"]',
     },
     following: {

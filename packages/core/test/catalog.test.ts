@@ -541,12 +541,14 @@ describe("Provider and Model", () => {
     }),
   )
 
-  it.effect("defaults to big-pickle when only free OpenCode models are available", () =>
+  it.effect("retains preferred model ordering for a self-hosted provider", () =>
     Effect.gen(function* () {
       const providers = yield* Provider.Service
       const models = yield* Model.Service
       yield* providers.transform((editor) => {
-        editor.update(Provider.ID.opencode, () => {})
+        editor.update(Provider.ID.opencode, (provider) => {
+          provider.settings = { baseURL: "http://127.0.0.1:4096" }
+        })
         ;["muse-spark-1.3-contributor-free", "new-free", "deepseek-v4.1-flash-free", "big-pickle"].forEach(
           (id, index) =>
             editor.models.update(Provider.ID.opencode, Model.ID.make(id), (model) => {

@@ -192,13 +192,6 @@ const withSubagent = (location: Location.Ref) =>
         editor.models.update(overrideModel.providerID, overrideModel.id, (model) => {
           model.variants = [{ id: Model.VariantID.make("fast") }]
         })
-        editor.models.update(Provider.ID.make("test"), Model.ID.make("plain"), () => {})
-        editor.models.update(Provider.ID.make("test"), Model.ID.make("painter"), (model) => {
-          model.type = "image"
-        })
-        editor.models.update(Provider.ID.make("test"), Model.ID.make("classifier"), (model) => {
-          model.type = "decision"
-        })
       }),
     ).pipe(Effect.provide(locations.get(location)))
     yield* Agent.Service.use((agents) =>
@@ -211,9 +204,11 @@ const withSubagent = (location: Location.Ref) =>
         editor.update(Agent.ID.make("reviewer"), (agent) => {
           agent.mode = "subagent"
           agent.model = childModel
+          agent.system = "Reviewer instructions"
         })
         editor.update(Agent.ID.make("fallback"), (agent) => {
           agent.mode = "subagent"
+          agent.system = "Fallback instructions"
         })
         editor.update(Agent.ID.make("primary"), (agent) => {
           agent.mode = "primary"
@@ -368,7 +363,7 @@ describe("SubagentTool", () => {
             status: "error",
             error: {
               type: "tool.execution",
-              message: expect.stringContaining("Subagent depth limit reached (1)"),
+              message: "Tool is not available for this session: subagent",
             },
           })
           expect((yield* sessions.list({ parentID: parent.id })).data).toHaveLength(0)
@@ -377,7 +372,7 @@ describe("SubagentTool", () => {
     ),
   )
 
-  it.live("allows nested subagents up to the configured depth", () =>
+  it.live("rejects nested executors even with a greater legacy depth configured", () =>
     tmpdirScoped().pipe(
       Effect.flatMap((dir) =>
         Effect.gen(function* () {
@@ -399,21 +394,15 @@ describe("SubagentTool", () => {
               type: "tool-call",
               id: "call-configured-nested-subagent",
               name: SubagentTool.name,
-              input: { agent: "reviewer", description: "nested", prompt: "should run" },
+              input: { agent: "reviewer", description: "nested", prompt: "should fail" },
             },
           })
 
-          expect(settled).toMatchObject({
-            status: "completed",
-            output: { status: "running" },
-            metadata: { status: "running" },
-            content: [{ type: "text", text: expect.stringContaining("working in the background") }],
+          expect(settled).toEqual({
+            status: "error",
+            error: { type: "tool.execution", message: "Tool is not available for this session: subagent" },
           })
-          expect(settled.metadata).toEqual({
-            sessionID: outputSessionID(settled.metadata),
-            status: "running",
-          })
-          expect((yield* sessions.get(outputSessionID(settled.metadata))).parentID).toBe(parent.id)
+          expect((yield* sessions.list({ parentID: parent.id })).data).toHaveLength(0)
         }),
       ),
     ),
@@ -439,7 +428,7 @@ describe("SubagentTool", () => {
               type: "tool-call",
               id: "call-subagent",
               name: SubagentTool.name,
-              input: { agent: "reviewer", description: "review", prompt: "review this", model: "", sessionID: "" },
+              input: { agent: "reviewer", description: "review", prompt: "review this" },
             },
           })
 
@@ -458,7 +447,7 @@ describe("SubagentTool", () => {
             parentID: parent.id,
             location: parent.location,
             agent: "reviewer",
-            model: childModel,
+            model: parentModel,
           })
           expect((yield* sessions.inbox(child.id)).find((message) => message.type === "user")?.payload.text).toBe(
             "You are a subagent spawned by another session.\nreview this",
@@ -608,7 +597,7 @@ describe("SubagentTool", () => {
             Stream.runCollect,
             Effect.forkScoped({ startImmediately: true }),
           )
-          const call = (id: string, input: { sessionID?: Session.ID }) =>
+          const call = (id: string, input: { sessionID?: Session.ID; agent?: string }) =>
             executeTool(registry, {
               sessionID: parent.id,
               ...toolIdentity,
@@ -620,7 +609,7 @@ describe("SubagentTool", () => {
               },
             }).pipe(Effect.timeout("2 seconds"))
 
-          const launched = yield* call("call-launch", {})
+          const launched = yield* call("call-launch", { agent: "fallback" })
           const childID = outputSessionID(launched.metadata)
           yield* gate.started
           const steered = yield* call("call-steer", { sessionID: childID })
@@ -632,6 +621,14 @@ describe("SubagentTool", () => {
           yield* gate.release
           yield* Fiber.join(delivered).pipe(Effect.timeout("2 seconds"))
           yield* sessions.wait(parent.id)
+          expect(
+            (yield* sessions.messages({ sessionID: childID, order: "asc" }))
+              .filter((message) => message.type === "assistant")
+              .map((message) => message.agent),
+          ).toEqual([Agent.ID.make("fallback"), Agent.ID.make("reviewer")])
+          const requests = yield* llm.requests()
+          expect(requests[0]?.system.map((part) => part.text)).toContain("Fallback instructions")
+          expect(requests[1]?.system.map((part) => part.text)).toContain("Reviewer instructions")
           const notices = (yield* sessions.context(parent.id))
             .filter((message) => message.type === "synthetic")
             .filter((message) => message.metadata?.source === "subagent")
@@ -645,13 +642,17 @@ describe("SubagentTool", () => {
     ),
   )
 
-  it.live("rejects unrelated children and switches agents on continuation", () =>
+  completionIt.live("rejects unrelated children and switches agents on continuation", () =>
     tmpdirScoped().pipe(
       Effect.flatMap((dir) =>
         Effect.gen(function* () {
           const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
           const sessions = yield* Session.Service
-          const parent = yield* sessions.create({ location, model: parentModel })
+          const parent = yield* sessions.create({
+            location,
+            model: parentModel,
+            concorde: { access: "workspace", workerModel: overrideModel },
+          })
           const otherParent = yield* sessions.create({ location, model: parentModel })
           const unrelated = yield* sessions.create({
             parentID: otherParent.id,
@@ -662,7 +663,6 @@ describe("SubagentTool", () => {
             parentID: parent.id,
             title: "fallback review",
             agent: Agent.ID.make("fallback"),
-            model: parentModel,
           })
           yield* withSubagent(parent.location)
           const locations = yield* LocationServiceMap.Service
@@ -723,9 +723,11 @@ describe("SubagentTool", () => {
           })
           expect(yield* sessions.get(switched.id)).toMatchObject({
             agent: "reviewer",
-            model: childModel,
+            model: overrideModel,
           })
-          // Switching to an agent without a configured model keeps the child's current model.
+          yield* sessions.wait(switched.id)
+          yield* sessions.switchAgent({ sessionID: switched.id, agent: Agent.ID.make("primary") })
+          expect((yield* sessions.get(switched.id)).agent).toBe(Agent.ID.make("reviewer"))
           expect(yield* call(switched.id, "call-modelless-switch", "fallback")).toMatchObject({
             status: "completed",
             output: { status: "running" },
@@ -733,20 +735,30 @@ describe("SubagentTool", () => {
           })
           expect(yield* sessions.get(switched.id)).toMatchObject({
             agent: "fallback",
-            model: childModel,
+            model: overrideModel,
           })
+          yield* sessions.wait(switched.id)
+          expect(
+            (yield* sessions.messages({ sessionID: switched.id, order: "asc" }))
+              .filter((message) => message.type === "assistant")
+              .map((message) => message.agent),
+          ).toEqual([Agent.ID.make("reviewer"), Agent.ID.make("fallback")])
         }),
       ),
     ),
   )
 
-  it.live("runs the child on an explicitly requested model", () =>
+  it.live("uses the primary session's configured worker model on launch and continuation", () =>
     tmpdirScoped().pipe(
       Effect.flatMap((dir) =>
         Effect.gen(function* () {
           const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
           const sessions = yield* Session.Service
-          const parent = yield* sessions.create({ location, model: parentModel })
+          const parent = yield* sessions.create({
+            location,
+            model: parentModel,
+            concorde: { access: "workspace", workerModel: overrideModel },
+          })
           yield* withSubagent(parent.location)
           const locations = yield* LocationServiceMap.Service
           const registry = yield* Tool.Service.pipe(Effect.provide(locations.get(parent.location)))
@@ -762,8 +774,7 @@ describe("SubagentTool", () => {
               },
             })
 
-          // The requested model beats the agent's configured model.
-          const spawned = yield* call("call-override", { model: "test/override#fast", sessionID: "" })
+          const spawned = yield* call("call-launch", {})
           expect(spawned).toMatchObject({
             status: "completed",
             output: { status: "running" },
@@ -772,39 +783,13 @@ describe("SubagentTool", () => {
           const child = yield* sessions.get(outputSessionID(spawned.metadata))
           expect(child).toMatchObject({ agent: "reviewer", model: overrideModel })
 
-          // Continuing with a model switches the existing child even when the agent is unchanged.
-          const continued = yield* call("call-override-continue", { sessionID: child.id, model: "test/override" })
+          const continued = yield* call("call-continue", { sessionID: child.id, model: "test/parent" })
           expect(continued).toMatchObject({
             status: "completed",
             output: { status: "running" },
             metadata: { sessionID: child.id, status: "running" },
           })
-          expect((yield* sessions.get(child.id)).model).toEqual({
-            id: overrideModel.id,
-            providerID: overrideModel.providerID,
-            variant: Model.VariantID.make("default"),
-          })
-
-          const failures = [
-            ["not-a-ref", 'Invalid model "not-a-ref". Use "providerID/modelID" or "providerID/modelID#variant".'],
-            ["test/missing", 'Model "test/missing" is not available. Use the models tool to see what is available.'],
-            ["test/override#slow", 'Variant "slow" is not available for "test/override". Available: fast.'],
-            ["test/plain#high", 'Model "test/plain" has no variants. Omit the variant.'],
-            [
-              "test/painter",
-              'Model "test/painter" is an image model; subagents need a chat model. Use the models tool to find one.',
-            ],
-            [
-              "test/classifier",
-              'Model "test/classifier" is a decision model; subagents need a chat model. Use the models tool to find one.',
-            ],
-          ] as const
-          for (const [model, message] of failures) {
-            expect(yield* call(`call-${model}`, { model })).toEqual({
-              status: "error",
-              error: { type: "tool.execution", message },
-            })
-          }
+          expect((yield* sessions.get(child.id)).model).toEqual(overrideModel)
         }),
       ),
     ),

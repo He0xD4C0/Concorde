@@ -22,6 +22,7 @@ const layer = AppNodeBuilder.build(
   [Location.node.replace(Layer.succeed(Location.Service, Location.Service.of(ref)))],
 )
 const free = Model.ID.make("big-pickle")
+const iceman = Model.ID.make("iceman-free")
 const paid = Model.ID.make("paid")
 const local = Model.ID.make("local")
 const other = Provider.ID.make("other")
@@ -42,6 +43,9 @@ for (const flag of [undefined, "1"]) {
               model.family = Model.Family.make("gpt-luna")
               model.capabilities = { ...model.capabilities, input: ["text"], output: ["text"] }
             })
+            editor.models.update(providerID, iceman, (model) => {
+              model.time.released = 2800
+            })
             editor.models.update(providerID, paid, (model) => {
               model.time.released = 2000
               model.cost = [
@@ -56,8 +60,10 @@ for (const flag of [undefined, "1"]) {
             editor.models.update(other, local, () => {})
           })
           yield* models.transform((editor) => editor.default.set(providerID, free))
-          const disabled = flag === "1" || flag === "true"
-          expect((yield* models.all()).map((model) => model.id)).toEqual(disabled ? [paid, local] : [free, paid, local])
+          const disabled = flag === "1" || providerID === Provider.ID.opencode
+          expect((yield* models.all()).map((model) => model.id)).toEqual(
+            disabled ? [paid, local] : [free, iceman, paid, local],
+          )
           expect(yield* models.available()).toEqual(yield* models.all())
           expect((yield* models.default())?.id).toBe(disabled ? paid : free)
           expect((yield* models.get(providerID, free))?.id).toBe(disabled ? undefined : free)
@@ -78,6 +84,7 @@ for (const flag of [undefined, "1"]) {
             .pipe(Effect.flip)
           expect(failure.message).toBe(`Model unavailable: ${providerID}/big-pickle`)
           expect(yield* resolver.resolve(Model.Ref.make({ providerID, id: free }))).toBeUndefined()
+          expect(yield* resolver.resolve(Model.Ref.make({ providerID, id: iceman }))).toBeUndefined()
           // Later transforms cannot restore a free model, even when all paid models are removed.
           yield* models.transform((editor) => {
             editor.update(providerID, free, (model) => {

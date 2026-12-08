@@ -331,6 +331,7 @@ export interface Attached {
 }
 
 export interface ConnectOptions {
+  readonly localAccess?: "read" | "write" | "full"
   readonly server: string
   readonly target: McpTarget.Target | Attached
   /** Resolves a relative stdio `cwd` and is the default one, and is the root `roots/list` answers with. */
@@ -537,6 +538,7 @@ export const connect = Effect.fnUntraced(function* (options: ConnectOptions) {
       const command = target.command
       const spawn = (protocol: ConfigMCP.Protocol) =>
         McpStdio.make({
+          workspace: options.localAccess === "full" ? undefined : { directory: options.directory, writable: options.localAccess === "write" },
           server,
           command,
           args: target.args,

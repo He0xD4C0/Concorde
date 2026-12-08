@@ -6,7 +6,6 @@ import type { ShellCreateBefore } from "@opencode/plugin/effect/shell"
 import type { Shell as ShellSchema } from "@opencode/schema/shell"
 import type { Tool } from "@opencode/schema/tool"
 import { Clock, Deferred, Effect, Fiber, Option, Schema, Stream, Struct } from "effect"
-import { Agent } from "../../agent.js"
 import { Bus } from "../../bus.js"
 import { CodeModeTool } from "../../codemode/tool.js"
 import { Environment } from "../../environment/index.js"
@@ -19,7 +18,7 @@ import { Session } from "../../session.js"
 import { SessionMessage } from "../../session/message.js"
 import { SessionSchema } from "../../session/schema.js"
 import { Shell } from "../../shell.js"
-import { ShellPermissions } from "../../shell/permissions.js"
+import { workspaceCwd, workspaceShell } from "../../shell/workspace-mxc.js"
 import { ShellSelect } from "../../shell/select.js"
 import { ShellResult } from "../../shell/result.js"
 import { toolFailure } from "../runtime.js"
@@ -306,7 +305,6 @@ export const Plugin = {
   id: "opencode.tool.shell",
   effect: Effect.fn("ShellTool.Plugin")(function* (ctx: Context) {
     const sessions = yield* Session.Service
-    const agents = yield* Agent.Service
     const jobs = yield* Job.Service
     const access = yield* FileAccess.Service
     const currentWorkingDirectory = yield* Environment.workingDirectoryResolver
@@ -319,7 +317,7 @@ export const Plugin = {
     const prepare = Effect.fn("ShellTool.prepare")(function* (
       invocation: ShellCreateBefore,
       context: Tool.Context,
-      requested: { readonly cwd: string; readonly target: FileAccess.Target },
+      requested: { readonly cwd: string; readonly target: FileAccess.Target; readonly workspaceRoot?: string },
     ) {
       const workingDirectory = yield* currentWorkingDirectory
       // Resolved before the hooks ran; only a hook that moved the working directory needs it resolved again. It always
@@ -337,21 +335,19 @@ export const Plugin = {
             })
       invocation.cwd = target.absolute
       const timeout = invocation.timeout
-      const requests = yield* ShellPermissions.requests(access, {
-        command: invocation.command,
-        program: invocation.shell,
-        target,
-        policy: Effect.gen(function* () {
-          const session = yield* sessions.get(context.sessionID)
-          const agent = yield* agents.resolve(context.agent)
-          return Permission.Policy.fromRules(agent?.permissions ?? [], session.permissions ?? [])
-        }),
-      })
-      yield* Effect.forEach(
-        requests,
-        (request) => permission.assert({ ...request, ...Permission.invocation(context) }),
-        { discard: true },
-      )
+      if (requested.workspaceRoot !== undefined) {
+        const root = requested.workspaceRoot
+        if (!target.environment.local) return yield* Effect.fail(new Error("Workspace commands must run on the Core host"))
+        invocation.cwd = yield* Effect.tryPromise(() => workspaceCwd(root, target.absolute))
+        invocation.shell = workspaceShell()
+        yield* permission.assert({
+          ...Permission.invocation(context),
+          action: "shell",
+          resources: [invocation.command],
+          metadata: { concordeApproval: "command", input: { cwd: invocation.cwd, shell: invocation.shell, command: invocation.command } },
+        })
+        invocation.cwd = yield* Effect.tryPromise(() => workspaceCwd(root, target.absolute))
+      }
       // Approval can outlive the directory, so validate immediately before spawning.
       const workdir = yield* Environment.typeFollowing(target.environment.files, target.absolute).pipe(
         Effect.catchTag("Environment.NotFound", () =>
@@ -438,6 +434,12 @@ export const Plugin = {
               Effect.gen(function* () {
                 // Listens for the user's stop for the whole call, starting before the command does, so a stop always
                 // reaches this tool through `cancel` instead of interrupting it, even while the command starts.
+                const child = yield* sessions.get(context.sessionID)
+                if (!child.parentID) return yield* new ToolFailure({ message: "Only an executor can run commands" })
+                const parent = yield* sessions.get(child.parentID)
+                if (parent.parentID || parent.projectID !== child.projectID)
+                  return yield* new ToolFailure({ message: "Invalid executor parent" })
+                const workspaceRoot = parent.concorde?.access === "full" ? undefined : parent.location.directory
                 const stopped = yield* Deferred.make<void>()
                 const listener = context.cancel
                   ? yield* context.cancel.pipe(
@@ -473,6 +475,7 @@ export const Plugin = {
                   const info = yield* shell.create(
                     {
                       command: input.command,
+                      workspaceRoot,
                       cwd,
                       // The environment a command runs in is settled from the requested working directory, before
                       // hooks run. A hook may move the directory; today that cannot change the environment.
@@ -496,7 +499,7 @@ export const Plugin = {
                         invocation.env.OPENCODE_SESSION_ID = context.sessionID
                         // Asking for permission can take a while; a stop then ends the call before any command starts.
                         finalTimeout = yield* restore(
-                          Effect.raceFirst(prepare(invocation, context, { cwd, target }), stoppedBeforeStart),
+                          Effect.raceFirst(prepare(invocation, context, { cwd, target, workspaceRoot }), stoppedBeforeStart),
                         )
                         // A foreground timeout moves the command to the background instead of stopping it.
                         if (timeoutBackgrounds) invocation.timeout = 0

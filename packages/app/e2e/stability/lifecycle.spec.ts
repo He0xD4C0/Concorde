@@ -117,15 +117,15 @@ test.describe("timeline visual lifecycle stability", () => {
     })
 
     await timeline.send(status("busy"), 120)
-    await expect(page.locator('[data-timeline-row="Thinking"]')).toBeVisible()
+    await expect(page.locator('[data-component="session-working"]')).toBeVisible()
     const initialReasoning = reasoningPart(reasoningID, "")
     const initialText = textPart(textID, "Starting")
 
     const regions = defineVisualRegions({
-      thinking: { selector: '[data-timeline-row="Thinking"]' },
+      thinking: { selector: '[data-component="session-working"]' },
       reasoning: {
-        selector: `[data-timeline-part-id="${renderedPartID(reasoningID)}"]`,
-        closest: '[data-timeline-row="AssistantPart"]',
+        selector: `[data-component="reasoning-part"][data-timeline-part-id="${renderedPartID(reasoningID)}"]`,
+        closest: "[data-timeline-row]",
       },
       text: {
         selector: `[data-timeline-part-id="${renderedPartID(textID)}"]`,
@@ -135,10 +135,12 @@ test.describe("timeline visual lifecycle stability", () => {
 
     await startVisualProbe(page, regions)
     await timeline.send(partUpdated(initialReasoning), 100)
-    await expect(page.locator(`[data-timeline-part-id="${renderedPartID(reasoningID)}"]`)).toHaveCount(0)
-    await timeline.send(partUpdated(reasoningPart(reasoningID, "## Planning\n\nChecking the visible timeline.")), 160)
+    await expect(page.getByRole("button", { name: "Thinking", exact: true })).toBeVisible()
+    const thought = "## Planning\n\nChecking the visible timeline."
+    await timeline.send(partDelta(reasoningID, thought), 160)
     await timeline.waitForPart(reasoningID)
-    await expect(page.locator('[data-timeline-row="Thinking"]')).toHaveCount(0)
+    await expect(page.locator('[data-component="session-working"]')).toHaveCount(0)
+    await timeline.send(partUpdated(reasoningPart(reasoningID, thought)), 0)
     await timeline.send(partUpdated(initialText), 100)
     await timeline.send(partDelta(textID, " **stable"), 90)
     await timeline.send(partDelta(textID, " output** with `code` and [a link"), 130)
@@ -154,10 +156,11 @@ test.describe("timeline visual lifecycle stability", () => {
         { type: "required", regions: ["reasoning", "text"] },
         { type: "continuous-any", regions: ["thinking", "reasoning", "text"] },
         { type: "unique", regions: ["reasoning", "text"] },
-        { type: "stable", regions: ["reasoning", "text"] },
+        // A completed thought moves into the transcript; its visible content must survive the handoff.
+        { type: "stable", regions: ["text"] },
         { type: "opacity", regions: "all" },
-        { type: "continuity", regions: "all" },
-        { type: "motion", regions: "all", maxReversals: 4 },
+        { type: "continuity", regions: ["reasoning", "text"] },
+        { type: "motion", regions: ["reasoning", "text"], maxReversals: 4 },
         { type: "label-stability", regions: "all" },
         { type: "flow", regions: ["reasoning", "text"] },
       ]),

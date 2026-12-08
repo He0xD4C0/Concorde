@@ -5,10 +5,14 @@ import { brotliCompress, constants } from "node:zlib"
 import { AppArchive } from "../src/app-archive"
 import { collectFiles } from "./files"
 
-export async function buildAppArchive(channel: string, version: string, options?: { skipBuild?: boolean }) {
-  if (options?.skipBuild) return AppArchive.encode([])
+export async function buildAppArchive(
+  channel: string,
+  version: string,
+  { skipBuild, outDir: output }: { skipBuild?: boolean; outDir: string },
+) {
+  if (skipBuild) return AppArchive.encode([])
   const root = path.resolve(import.meta.dirname, "../../app")
-  await $`bun run build`.cwd(root).env({
+  await $`bun run build --outDir ${output}`.cwd(root).env({
     ...process.env,
     OPENCODE_CHANNEL: channel,
     VITE_OPENCODE_SERVER_MODE: "origin",
@@ -16,12 +20,12 @@ export async function buildAppArchive(channel: string, version: string, options?
   })
   return AppArchive.encode(
     await Promise.all(
-      (await collectFiles(path.join(root, "dist")))
+      (await collectFiles(output))
         .map((key) => key.replaceAll(path.sep, "/"))
         .filter((key) => !key.endsWith(".map"))
         .toSorted()
         .map(async (key) => {
-          const body = Buffer.from(await Bun.file(path.join(root, "dist", key)).arrayBuffer())
+          const body = Buffer.from(await Bun.file(path.join(output, key)).arrayBuffer())
           // Independent entries let the server materialize only assets the browser requests.
           return [key, await compress(body, channel)] as const
         }),

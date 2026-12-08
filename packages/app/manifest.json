@@ -1,6 +1,6 @@
 {
-  "name": "OpenCode",
-  "short_name": "OpenCode",
+  "name": "Concorde",
+  "short_name": "Concorde",
   "id": "/",
   "start_url": "/",
   "scope": "/",
@@ -18,13 +18,7 @@
       "purpose": "any"
     },
     {
-      "src": "/web-app-manifest-192x192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "maskable"
-    },
-    {
-      "src": "/web-app-manifest-512x512.png",
+      "src": "/web-app-manifest-maskable.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

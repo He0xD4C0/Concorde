@@ -35,7 +35,7 @@ function EmptyProjects() {
 
   const browse = useProjectBrowser()
 
-  const action = useProjectStart()
+  const action = useProjectStart("home")
 
   return (
     <SessionRouteFrame padded>

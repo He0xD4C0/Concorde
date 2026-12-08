@@ -94,6 +94,20 @@ describe("sidebarView", () => {
     ])
   })
 
+  test("keeps added projects visible before their first session and respects server and status filters", () => {
+    const projects = [{ id: "p1", server: "a" }, { id: "empty", server: "b" }]
+    const rows = [row({ key: "first" })]
+    const grouped = state({ grouping: "project" })
+    expect(sidebarView(rows, grouped, projects).groups.map(({ id, rows }) => [id, rows.length])).toEqual([
+      ["p1", 1],
+      ["empty", 0],
+    ])
+    const server = state({ grouping: "server-project", filters: { status: [], server: ["b"], project: [] } })
+    expect(sidebarView(rows, server, projects).groups[0]?.children?.map(({ id }) => id)).toEqual(["empty"])
+    const running = state({ grouping: "project", filters: { status: ["running"], server: [], project: [] } })
+    expect(sidebarView(rows, running, projects).groups).toEqual([])
+  })
+
   test("places subagents after their parent in the parent's group and drops orphans", () => {
     const rows = [
       row({ key: "parent", order: 1, projectID: "p1" }),

@@ -1,7 +1,7 @@
 import { Button } from "@opencode/ui/button"
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { Loader } from "@opencode/ui/loader"
-import { createMemo, createSignal, Match, onCleanup, Show, Switch, untrack, type Accessor } from "solid-js"
+import { createMemo, createResource, createSignal, For, Match, onCleanup, Show, Switch, untrack, type Accessor } from "solid-js"
 import { renderSVG } from "@opencode/util/qr"
 import { createKeyed, usePlugin, type DialogHandle, type Live, type IpcClient } from "@opencode/plugin/gui"
 import type { Pairing } from "./contract"
@@ -35,9 +35,13 @@ type CopyTimer = { id?: ReturnType<typeof setTimeout> }
  * The parts of the local server's `ServerRef` the page uses. The renderer passes the live ref, so `client` is read
  * on every call and follows a restarted server.
  */
+type PairedDevice = { readonly id: string; readonly client: string; readonly issuedAt: number; readonly expiresAt: number }
+
 export type PairingServer = {
   readonly client: {
     readonly server: {
+      grants?(): Promise<readonly PairedDevice[]>
+      revoke?(input: { id: string }): Promise<boolean>
       info(options: { signal: AbortSignal }): Promise<{ readonly urls: readonly string[] }>
       pair(options: { signal: AbortSignal }): Promise<{ readonly code: string; readonly expires_in: number }>
     }
@@ -58,6 +62,22 @@ export default function PairingPage(props: {
     const live = props.pairing()
 
     return live.status === "active" ? live : undefined
+  }
+
+  const [devices, { refetch }] = createResource(props.server, async server => {
+    try { return { items: await server.client.server.grants?.() ?? [], failed: false } }
+    catch { return { items: [] as readonly PairedDevice[], failed: true } }
+  })
+  const [revoking, setRevoking] = createSignal<string>()
+  const [revokeFailed, setRevokeFailed] = createSignal(false)
+  async function revokeDevice(id: string) {
+    const service = props.server()?.client.server
+    if (!service?.revoke || revoking()) return
+    setRevoking(id)
+    setRevokeFailed(false)
+    try { await service.revoke({ id }); await refetch() }
+    catch { setRevokeFailed(true) }
+    finally { setRevoking(undefined) }
   }
 
   const [pairingState, setPairingState] = createSignal(createPairingState())
@@ -246,6 +266,26 @@ export default function PairingPage(props: {
             {ctx.t("pair.open")}
           </ui.Button>
         </ui.SettingsRow>
+        <Show when={props.server()?.client.server.grants}>
+          <ui.SettingsRow id="paired-clients" title={ctx.t("pair.clients")}>
+            <ui.Button size="small" variant="ghost" disabled={devices.loading} onClick={() => {
+              void Promise.resolve(refetch()).then((result) => {
+                if (result && !result.failed) setRevokeFailed(false)
+              })
+            }}>{ctx.t("pair.refresh")}</ui.Button>
+          </ui.SettingsRow>
+          <Show when={devices()?.failed || revokeFailed()}>
+            <p class="text-text-danger-base" role="alert">{ctx.t("pair.clientsError")}</p>
+          </Show>
+          <Show when={devices() && !devices.loading && !devices()?.failed && !devices()?.items.length}>
+            <p class="text-text-weak" role="status">{ctx.t("pair.noClients")}</p>
+          </Show>
+          <For each={devices()?.items}>{device =>
+            <ui.SettingsRow id={"paired-" + device.id} title={device.client} description={new Date(device.issuedAt * 1000).toLocaleString() + " · " + device.id.slice(0, 8)}>
+              <ui.Button size="small" disabled={!!revoking()} onClick={() => void revokeDevice(device.id)}>{ctx.t("pair.revoke")}</ui.Button>
+            </ui.SettingsRow>
+          }</For>
+        </Show>
         <Show when={pageView().mainActive}>
           <ui.SettingsRow
             id="settings-remote-access"

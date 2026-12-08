@@ -70,6 +70,7 @@ export interface Options<
   CMInput extends ValueSchema<any> = ValueSchema<any>,
   CMOutput extends ValueSchema<any> | undefined = ValueSchema<any> | undefined,
 > {
+  readonly concordeMcp?: import("./mcp.js").ToolGrant
   readonly namespace?: string
   readonly permission?: string
   readonly codemode?:

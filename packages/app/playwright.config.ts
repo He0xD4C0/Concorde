@@ -20,8 +20,11 @@ const serverHost = process.env.PLAYWRIGHT_SERVER_HOST ?? "127.0.0.1"
 
 const serverPort = process.env.PLAYWRIGHT_SERVER_PORT ?? "4096"
 
+export const productionBuild = process.env.PLAYWRIGHT_DIST_DIR
+  ? `bun run build --outDir ${process.platform === "win32" ? '"%PLAYWRIGHT_DIST_DIR%"' : '"$PLAYWRIGHT_DIST_DIR"'}`
+  : "bun run build"
 const command = built
-  ? `bun run build && bun e2e/utils/serve.ts --host 127.0.0.1 --port ${port}`
+  ? `${productionBuild} && bun e2e/utils/serve.ts --host 127.0.0.1 --port ${port}`
   : `bun run dev -- --host 127.0.0.1 --port ${port} --strictPort`
 
 const workers = Number(process.env.PLAYWRIGHT_WORKERS ?? (process.env.CI ? 5 : 0)) || undefined

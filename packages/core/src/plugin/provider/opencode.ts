@@ -480,7 +480,7 @@ export const OpencodePlugin = define<
       if (!item) return
       const hasKey = Boolean(process.env.OPENCODE_API_KEY || snapshot.connection || item.provider.settings?.apiKey)
       providers.update(item.provider.id, (provider) => {
-        if (!hasKey && !disableFree) {
+        if (!hasKey && !disableFree && !Provider.isHostedConsole(provider.settings)) {
           provider.activation = "enabled"
           provider.settings = { ...provider.settings, apiKey: "public" }
         }

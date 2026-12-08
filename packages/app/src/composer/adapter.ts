@@ -127,6 +127,7 @@ type ComposerAdapterBase = {
 
 export type ActiveComposerAdapter = ComposerAdapterBase & {
   kind: "active-session"
+  canSend?: Accessor<boolean>
   session: () => ComposerSession
   interrupt: () => Promise<void>
   setEditor: (element: HTMLDivElement) => void

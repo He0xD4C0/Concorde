@@ -6,6 +6,7 @@ import { ChildProcess } from "effect/process"
 import type { ChildProcessHandle } from "effect/process/ChildProcessSpawner"
 import { Environment } from "../environment/index.js"
 import { FileAccess } from "../file-access.js"
+import { workspaceCommand } from "../shell/workspace-mxc.js"
 
 /** Mirrors StdioClientTransport: wait this long for a graceful exit after stdin closes. */
 const CLOSE_GRACE = Duration.seconds(2)
@@ -19,6 +20,7 @@ const EXIT_WAIT = Duration.seconds(1)
 const STDERR_TAIL = 1_000
 
 export interface Options {
+  readonly workspace?: { readonly directory: string; readonly writable: boolean }
   /** Server name; only used to attribute logs. */
   readonly server: string
   readonly command: string
@@ -102,11 +104,19 @@ export const make = Effect.fnUntraced(function* (options: Options) {
       state.phase = "starting"
       startup = runPromise(
         Effect.gen(function* () {
+          const boundary = options.workspace
+          if (boundary && !environment.local) return yield* Effect.fail(new Error("Local MCP requires a Core filesystem"))
+          const launch = boundary ? yield* Effect.acquireRelease(
+            Effect.tryPromise(() => workspaceCommand(boundary.directory, options.cwd, {
+              program: options.command, args: options.args, env: options.environment, writable: boundary.writable,
+            })),
+            (execution) => Effect.promise(execution.dispose),
+          ) : undefined
           const handle = yield* environment.spawner.spawn(
-            ChildProcess.make(options.command, [...options.args], {
-              cwd: options.cwd,
-              env: options.environment,
-              extendEnv: true,
+            ChildProcess.make(launch?.program ?? options.command, launch?.args ?? [...options.args], {
+              cwd: launch?.cwd ?? options.cwd,
+              env: launch?.env ?? options.environment,
+              extendEnv: launch === undefined,
               stdin: { stream: Stream.encodeText(Stream.fromQueue(outgoing)), endOnDone: true },
               stdout: "pipe",
               stderr: "pipe",

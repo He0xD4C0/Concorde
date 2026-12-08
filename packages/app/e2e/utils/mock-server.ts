@@ -3,6 +3,7 @@ import type { OpenCodeEvent, AutomationInfo, SessionMessageInfo } from "@opencod
 import { Permission } from "@opencode/schema/permission"
 import { artifactKind, artifactMime } from "@opencode/util/artifact"
 import { Model } from "@opencode/schema/model"
+import { SessionConcorde } from "@opencode/schema/session-metadata"
 import { Worktree } from "@opencode/schema/worktree"
 import { Effect, Layer, Option, Predicate, Schema } from "effect"
 import { HttpRouter, HttpServer, HttpServerResponse } from "effect/http"
@@ -87,6 +88,9 @@ export interface MockServerConfig {
     items: SessionMessageInfo[]
     cursor?: string
   }
+  pageToolOutput?: (
+    input: { sessionID: string; messageID: string; callID: string; offset: number },
+  ) => { text: string; total: number; nextOffset: number | null } | undefined
   vcs?: { current?: string; default: string } | ((directory: string) => { current?: string; default: string })
   branches?: (input: { directory: string; search?: string; limit?: number }) => string[] | Promise<string[]>
   // Initializes the mock project's VCS; without a handler this mutation answers 501.
@@ -148,6 +152,8 @@ export interface MockServerConfig {
   // POST /api/session keeps the client-reserved `id` and `location`. Return an answer to fail the attempt (1-based); the
   // hook may hold the request.
   onSessionCreate?: (body: Schema.JsonObject, attempt: number) => void | MockAnswer | Promise<void | MockAnswer>
+  // Return a response before applying a session update.
+  onSessionUpdate?: (input: { sessionID: string; body: unknown }) => void | MockAnswer
   // Title of created sessions (default: the request's title, else "New session").
   createdSessionTitle?: string
   // Slash commands served by `/api/command`.
@@ -1468,13 +1474,17 @@ function mockHandlers(
         },
         sessionRename: (ctx) =>
           Effect.sync(() => {
+            const answer = config.onSessionUpdate?.({ sessionID: ctx.params.sessionID, body: ctx.payload })
+            if (answer) return HttpServerResponse.jsonUnsafe(answer.body, { status: answer.status })
+
             const update = Option.getOrUndefined(decodeSessionUpdate(ctx.payload))
 
             const session = config.sessions.find((item) => item.id === ctx.params.sessionID)
 
-            if (!session || !update) return
+            if (!session || !update) return HttpApiSchema.NoContent.make()
 
             if (update.title !== undefined) session.title = update.title
+            if (update.concorde !== undefined) session.concorde = update.concorde
 
             if (update.archived !== undefined) {
               const archived = update.archived ? Date.now() : undefined
@@ -1492,7 +1502,8 @@ function mockHandlers(
                 },
               ])
             }
-          }).pipe(Effect.andThen(noContent)),
+            return HttpApiSchema.NoContent.make()
+          }),
         sessionCommand: (ctx) => {
           const recordCommand = config.onCommand
 
@@ -1560,6 +1571,12 @@ function mockHandlers(
             }
           })
         },
+        messageToolOutput: (ctx) =>
+          Effect.gen(function* () {
+            const page = config.pageToolOutput?.({ ...ctx.params, offset: ctx.query.offset ?? 0 })
+            if (page) return page
+            return yield* new MockNotFound({ message: "Tool output not found" })
+          }),
       }),
   )
 }
@@ -1678,6 +1695,7 @@ export function currentSession(session: MockSession, fallbackDirectory?: string)
     projectID: session.projectID ?? "project",
     agent: session.agent ?? "build",
     model: session.model,
+    concorde: session.concorde,
     cost: session.cost ?? 0,
     tokens: session.tokens ?? { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
     ...decodeSessionOutcome(session),
@@ -1716,7 +1734,11 @@ const decodeSessionCreate = Schema.decodeUnknownOption(
 )
 
 const decodeSessionUpdate = Schema.decodeUnknownOption(
-  Schema.Struct({ title: Schema.optionalKey(Schema.String), archived: Schema.optionalKey(Schema.Boolean) }),
+  Schema.Struct({
+    title: Schema.optionalKey(Schema.String),
+    archived: Schema.optionalKey(Schema.Boolean),
+    concorde: Schema.optionalKey(SessionConcorde),
+  }),
 )
 
 const decodeRevertStage = Schema.decodeUnknownOption(Schema.Struct({ messageID: Schema.String }))

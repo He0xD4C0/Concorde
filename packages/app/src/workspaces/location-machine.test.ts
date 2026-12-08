@@ -124,6 +124,19 @@ test("a settled Location syncs again after reconnecting", () => {
   expect(result.effects).toEqual([{ type: "sync", attempt: 3, location: deleted, timeout: LOCATION_SYNC_TIMEOUT }])
 })
 
+test("an inventory change rechecks a Location that was ready before its worktree was deleted", () => {
+  const synced = replay([target(deleted), { type: "sync.succeeded", attempt: 1 }]).state
+  const result = replay(
+    [
+      { type: "target.updated", location: deleted, connected: true, recheck: true },
+      { type: "sync.missing", attempt: 2 },
+    ],
+    synced,
+  )
+  expect(result.effects[0]).toEqual({ type: "sync", attempt: 2, location: deleted, timeout: LOCATION_SYNC_TIMEOUT })
+  expect(missingLocation(result.state, deleted)).toBe(deleted)
+})
+
 test("disposal clears a pending timer and ignores everything after it", () => {
   const syncing = replay([target(deleted)]).state
   const disposed = transitionLocationSync(syncing, { type: "disposed" })

@@ -10,6 +10,7 @@ export function createSessionComposerRegionController(input: {
   focusPrompt: () => void
   setPromptRef: (el: HTMLDivElement) => void
   setDockRef: (el: HTMLDivElement) => void
+  conversationVisible?: Accessor<boolean>
 }) {
   return {
     state: input.state,
@@ -21,7 +22,7 @@ export function createSessionComposerRegionController(input: {
     setDockRef: input.setDockRef,
     parentID: input.parentID,
     child: () => !!input.parentID(),
-    showComposer: () => !input.state.blocked() || !!input.parentID(),
+    showComposer: () => input.conversationVisible?.() !== false && (!input.state.blocked() || !!input.parentID()),
   }
 }
 

@@ -65,7 +65,7 @@ export interface ServerInstructions {
 }
 
 /** Checked MCP tool definition tagged with the server that owns it. */
-export type Tool = McpClient.Tool & { readonly server: ServerName; readonly codemode?: boolean }
+export type Tool = McpClient.Tool & { readonly server: ServerName; readonly codemode?: boolean; readonly grant?: Mcp.ToolGrant }
 export type ToolResultContent = McpClient.CallToolContent
 export type ToolResult = McpClient.CallToolResult
 export type Prompt = McpClient.Prompt & { readonly server: ServerName }
@@ -311,6 +311,10 @@ export interface Interface extends State.Transformable<Editor> {
    */
   readonly awaitStartup: () => Effect.Effect<void>
   readonly callTool: (input: {
+    /** The same configured, discovered tool that was offered to the model. */
+    readonly offered?: Tool
+    readonly localAccess?: "read" | "write" | "full"
+    readonly projectRoot?: string
     readonly server: ServerName | string
     readonly name: string
     readonly args?: Record<string, unknown>
@@ -903,6 +907,7 @@ export const layer = (options?: Options) =>
                 ...tool,
                 server: name,
                 codemode: entry.config.codemode,
+                grant: entry.config.toolGrants && Object.hasOwn(entry.config.toolGrants, tool.name) ? entry.config.toolGrants[tool.name] : undefined,
               }),
             ),
           }
@@ -1168,13 +1173,20 @@ export const layer = (options?: Options) =>
                 name,
                 status: status(entry),
                 title: entry.connection.client?.title,
+                toolAccess: Array.from(new Set([
+                  ...(entry.connection.tools ?? []).map((tool) => tool.name),
+                  ...Object.keys(entry.config.toolGrants ?? {}),
+                ])).sort().map((tool) => ({
+                  name: tool,
+                  grant: entry.config.toolGrants && Object.hasOwn(entry.config.toolGrants, tool) ? entry.config.toolGrants[tool] : undefined,
+                })),
                 integrationID: entry.integrationID,
               }),
             )
         }),
         add: Effect.fn("MCP.add")(function* (server, config) {
           const name = ServerName.make(server)
-          overrides.set(name, config)
+          overrides.set(name, { ...config, toolGrants: undefined })
           yield* state.reload()
         }),
         connect: Effect.fn("MCP.connect")(function* (server) {
@@ -1244,6 +1256,35 @@ export const layer = (options?: Options) =>
                   message: `MCP tool "${input.name}" on ${owner} "${server}" failed: ${error.message}`,
                 }),
             )
+          if (input.offered) {
+            const approved = input.offered
+            const entry = entries.get(server)
+            const deny = (message: string) => new ToolCallError({ server, tool: input.name, message })
+            if (!entry || !approved.grant || approved.name !== input.name || !entry.tagged?.tools.includes(approved) ||
+                disabled(entry.phase) || !entry.connection.client || !input.projectRoot)
+              return yield* deny("The configured MCP tool or its permission changed")
+            if (Result.isFailure(entry.target)) return yield* deny("Invalid MCP endpoint")
+            const target = entry.target.success
+            if (target.type === "local") {
+              const { McpClient } = yield* Effect.promise(() => import("./client.js"))
+              // A connection with greater rights is never reused after a mode change.
+              return yield* Effect.scoped(McpClient.connect({
+                server, target, directory: input.projectRoot, localAccess: input.localAccess ?? "read",
+                elicitation, clientInfo: options?.clientInfo,
+              }).pipe(
+                Effect.flatMap((connection) => call(connection)),
+                Effect.provideService(Environment.Service, environment),
+                Effect.provideService(FetchHttpClient.Fetch, fetch),
+              )).pipe(failed("configured server"))
+            }
+            // Skip ACP's override stack. The configured remote client owns this grant.
+            return yield* entry.connection.recovering(entry.connection.client, (connection) => {
+              if (entries.get(server) !== entry || disabled(entry.phase) ||
+                !serverTools(server, entry).some((tool) => tool.name === approved.name && isDeepStrictEqual(tool, approved)))
+                return Effect.fail(new Error("The configured MCP tool or its permission changed"))
+              return call(connection)
+            }).pipe(failed("configured server"))
+          }
           // An attached client owns the tools it lists, even when a configured server shares its name, and
           // owns its name outright when no configured server has it.
           const client = attached.get(server)?.at(-1)

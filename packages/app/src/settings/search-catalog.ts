@@ -16,10 +16,12 @@ type Entry<Tab> = {
 }
 
 export const clientSettings: Entry<SettingsRootTab>[] = [
+  { tab: "servers", label: "settings.device.connections", keywords: "servers host connections" },
+  { tab: "desktop-plugins", label: "settings.device.plugins", keywords: "desktop GUI extensions reload", available: "desktop" },
   { tab: "general", label: "settings.tab.preferences" },
   {
     tab: "general",
-    label: "settings.helpFeedback",
+    label: "desktop.menu.documentation",
     target: "settings-help-feedback",
     keywords: "support report issue",
   },
@@ -291,12 +293,13 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
   },
 ]
 
-// Pages showing the selected server, and rows of its card on the Servers page.
-export const serverSettings: Entry<SettingsServerTab | "servers">[] = [
+// Core settings and the client model display page that uses the selected Core's catalog.
+export const serverSettings: Entry<SettingsServerTab | "models">[] = [
+  { tab: "host-general", label: "settings.host.general", keywords: "host Core shell preferences" },
   { tab: "projects", label: "settings.tab.projects" },
   { tab: "workspaces", label: "settings.tab.workspaces", keywords: "workspaces disk usage cleanup delete" },
   { tab: "providers", label: "settings.providers.title", keywords: "connect api key credentials" },
-  { tab: "models", label: "settings.models.title", keywords: "model picker visibility" },
+  { tab: "models", label: "settings.device.models", keywords: "models model picker visibility" },
   { tab: "extensions", label: "settings.tab.extensions" },
   {
     tab: "extensions",
@@ -308,11 +311,11 @@ export const serverSettings: Entry<SettingsServerTab | "servers">[] = [
     tab: "extensions",
     subtab: "plugins",
     label: "settings.extensions.tab.plugins",
-    keywords: "extension gui built-in",
+    keywords: "Core extensions",
   },
   { tab: "extensions", subtab: "skills", label: "settings.extensions.tab.skills" },
   {
-    tab: "servers",
+    tab: "host-general",
     label: "settings.general.row.shell.title",
     target: "settings-shell",
     description: "settings.general.row.shell.description",

@@ -11,8 +11,7 @@
   },
   "scripts": {
     "typecheck": "bun check --no-script",
-    "test": "bun test",
-    "brand": "bun script/brand.ts"
+    "test": "bun test"
   },
   "devDependencies": {
     "@happy-dom/global-registrator": "20.0.11",

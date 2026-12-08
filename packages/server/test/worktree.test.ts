@@ -9,7 +9,7 @@ import { startServer } from "./fixture/server"
 import { OpenCode } from "@opencode/client"
 import { initRepo } from "../../core/test/fixture/git"
 
-it.live("list reads saved inventory even when its checkout is missing, without booting a location", () =>
+it.live("list omits a missing checkout without booting its location", () =>
   Effect.gen(function* () {
     const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-worktree-list-")))
     const directory = path.join(tmp.path, "repo")
@@ -23,7 +23,7 @@ it.live("list reads saved inventory even when its checkout is missing, without b
       const session = await api.session.create({ location: { directory } })
       const loaded = await api.debug.location.list()
       await fs.rm(directory, { recursive: true })
-      expect(await api.worktree.list({ projectID: session.projectID })).toEqual([{ directory }])
+      expect(await api.worktree.list({ projectID: session.projectID })).toEqual([])
       await expect(api.worktree.create({ projectID: session.projectID })).rejects.toMatchObject({
         _tag: "WorktreeError",
         name: "WorktreeError",
@@ -45,7 +45,7 @@ it.live("list reads saved inventory even when its checkout is missing, without b
   }),
 )
 
-it.live("refresh discovers both clones while list alone never discovers external worktrees", () =>
+it.live("refresh discovers and prunes worktrees independently for each clone", () =>
   Effect.gen(function* () {
     const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-worktree-clones-")))
     const first = path.join(tmp.path, "first")
@@ -65,16 +65,22 @@ it.live("refresh discovers both clones while list alone never discovers external
       const session = await api.session.create({ location: { directory: first } })
       const other = await api.session.create({ location: { directory: second } })
       const projectID = session.projectID
-      expect(other.projectID).toBe(projectID)
+      expect(other.projectID).not.toBe(projectID)
       await $`git worktree add --detach ${a} HEAD`.cwd(first).quiet()
       await $`git worktree add --detach ${b} HEAD`.cwd(second).quiet()
-      expect(await api.worktree.list({ projectID })).toHaveLength(2)
+      expect(await api.worktree.list({ projectID })).toEqual([{ directory: first }])
+      expect(await api.worktree.list({ projectID: other.projectID })).toEqual([{ directory: second }])
       await api.worktree.refresh({ projectID })
+      await api.worktree.refresh({ projectID: other.projectID })
       expect(await api.worktree.list({ projectID })).toEqual(
         expect.arrayContaining([
           { directory: first },
-          { directory: second },
           { directory: a, strategy: "git" },
+        ]),
+      )
+      expect(await api.worktree.list({ projectID: other.projectID })).toEqual(
+        expect.arrayContaining([
+          { directory: second },
           { directory: b, strategy: "git" },
         ]),
       )
@@ -84,7 +90,8 @@ it.live("refresh discovers both clones while list alone never discovers external
       const rows = await api.worktree.list({ projectID })
       expect(rows).not.toContainEqual({ directory: a, strategy: "git" })
       expect(rows).not.toContainEqual({ directory: second })
-      expect(rows).toContainEqual({ directory: b, strategy: "git" })
+      expect(rows).not.toContainEqual({ directory: b, strategy: "git" })
+      expect(await api.worktree.list({ projectID: other.projectID })).toContainEqual({ directory: b, strategy: "git" })
     })
   }),
 )
@@ -95,6 +102,7 @@ it.live("remove loads canonical strategies and enforces project ownership", () =
     const directory = path.join(tmp.path, "repo")
     const other = path.join(tmp.path, "other")
     const linked = path.join(tmp.path, "linked")
+    const nested = path.join(linked, "src")
     yield* Effect.promise(async () => {
       await fs.mkdir(directory)
       await fs.mkdir(other)
@@ -103,11 +111,12 @@ it.live("remove loads canonical strategies and enforces project ownership", () =
       await $`git remote add origin https://github.com/example/remove.git`.cwd(directory).quiet()
       await $`git remote add origin https://github.com/example/other.git`.cwd(other).quiet()
       await $`git worktree add --detach ${linked} HEAD`.cwd(directory).quiet()
+      await fs.mkdir(nested)
     })
     const server = yield* startServer(path.join(tmp.path, "config"))
     const api = OpenCode.make({ baseUrl: server.base, headers: server.headers })
     yield* Effect.promise(async () => {
-      const session = await api.session.create({ location: { directory: linked } })
+      const session = await api.session.create({ location: { directory: nested } })
       const foreign = await api.session.create({ location: { directory: other } })
       await expect(
         api.worktree.remove({ projectID: foreign.projectID, directory: linked, force: true }),
@@ -160,6 +169,10 @@ it.live(
         strategy: "git",
       })
 
+      const directory = path.join(destination, "api")
+      const linked = yield* Effect.promise(() => api.session.create({ location: { directory } }))
+      yield* Effect.promise(() => api.location.get({ location: { directory } }))
+
       const removed = yield* Effect.promise(() =>
         fetch(url, {
           method: "DELETE",
@@ -172,6 +185,14 @@ it.live(
         }),
       )
       expect(removed.status).toBe(204)
+      yield* Effect.promise(async () => {
+        expect(await api.worktree.list({ projectID: session.projectID })).toEqual([{ directory: project }])
+        expect(await api.worktree.list({ projectID: linked.projectID })).not.toContainEqual({ directory })
+        await expect(api.location.get({ location: { directory } })).rejects.toMatchObject({
+          _tag: "LocationNotFoundError",
+        })
+        expect(await api.session.get({ sessionID: linked.id })).toMatchObject({ location: { directory } })
+      })
     }),
   30_000,
 )
@@ -213,21 +234,20 @@ it.live(
 )
 
 it.live(
-  "uses canonical plugins for shared clones and recorded strategy removal",
+  "uses main checkout plugins from a linked subdirectory and removes by recorded strategy",
   () =>
     Effect.gen(function* () {
       const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-worktree-plugins-")))
       const first = path.join(tmp.path, "first")
       const second = path.join(tmp.path, "second")
-      const nested = path.join(first, "nested")
+      const nested = path.join(second, "nested")
       const config = path.join(tmp.path, "config")
       const destination = path.join(tmp.path, "worktrees")
       yield* Effect.promise(async () => {
         await fs.mkdir(first)
         await initRepo(first)
         await $`git remote add origin git@github.com:example/worktree-fixture.git`.cwd(first).quiet()
-        await $`git clone --no-hardlinks ${first} ${second}`.quiet()
-        await $`git remote set-url origin https://github.com/example/worktree-fixture.git`.cwd(second).quiet()
+        await $`git worktree add --detach ${second} HEAD`.cwd(first).quiet()
         await fs.mkdir(nested)
         await fs.mkdir(config)
         await Bun.write(path.join(config, "opencode.json"), JSON.stringify({ worktree: { directory: destination } }))
@@ -240,19 +260,20 @@ it.live(
           }),
         )
       })
-      const server = yield* startServer(config)
+      const server = yield* startServer(config, { project: true })
       const api = OpenCode.make({ baseUrl: server.base, headers: server.headers })
       yield* Effect.promise(async () => {
-        const a = await api.session.create({ location: { directory: nested } })
         const b = await api.session.create({ location: { directory: second } })
-        expect(a.projectID).toBe(b.projectID)
+        const a = await api.session.create({ location: { directory: nested } })
+        expect(a.projectID).not.toBe(b.projectID)
+        expect((await api.session.get({ sessionID: b.id })).projectID).toBe(b.projectID)
         const projectID = a.projectID
-        const custom = await api.worktree.create({ projectID, name: "custom" })
-        const builtin = await api.worktree.create({ projectID, from: second, name: "other-clone" })
+        const custom = await api.worktree.create({ projectID, from: nested, name: "custom" })
+        const builtin = await api.worktree.create({ projectID, from: first, name: "other-checkout" })
         expect(custom.directory).toBe(path.join(destination, "custom"))
-        expect(builtin.directory).toBe(path.join(destination, "other-clone"))
+        expect(builtin.directory).toBe(path.join(destination, "other-checkout"))
         const otherRows = await api.worktree.list({ projectID: b.projectID })
-        expect(otherRows).toContainEqual({ directory: custom.directory, strategy: "test-copy" })
+        expect(otherRows).not.toContainEqual({ directory: custom.directory, strategy: "test-copy" })
         const rows = await api.worktree.list({ projectID })
         expect(rows).toContainEqual({
           directory: custom.directory,
@@ -288,7 +309,9 @@ it.live(
           directory: builtin.directory,
           force: false,
         })
-        expect((await api.worktree.list({ projectID })).filter((row) => row.strategy)).toEqual([])
+        expect((await api.worktree.list({ projectID })).filter((row) => row.strategy)).toEqual([
+          { directory: second, strategy: "git" },
+        ])
       })
     }),
   30_000,
@@ -318,7 +341,7 @@ it.live(
           }),
         )
       })
-      const server = yield* startServer(path.join(tmp.path, "config"))
+      const server = yield* startServer(path.join(tmp.path, "config"), { project: true })
       const api = OpenCode.make({ baseUrl: server.base, headers: server.headers })
       yield* Effect.promise(async () => {
         const session = await api.session.create({ location: { directory: source } })

@@ -1,15 +1,10 @@
 import { expect, test } from "bun:test"
-import { copyFile, mkdir, mkdtemp, readdir, rm } from "node:fs/promises"
+import { mkdir, mkdtemp, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 
 const windows = test.skipIf(process.platform !== "win32")
-
-// Matches the 16 hex characters the staged directory name takes from APP_64_HASH.
 const payloadHash = "0123456789ABCDEF0123456789ABCDEF"
-
-// The installer clears the uninstall entry of an install it moves; the tests point it at their own key.
-const uninstallKey = "Software\\OpenCodeInstallerTest"
 
 async function harness() {
   const { getMakeNsisPath, getNsisPluginsPath } = await import("app-builder-lib/out/toolsets/windows")
@@ -18,7 +13,11 @@ async function harness() {
   const config = (await import("../electron-builder.config")).default
   const compiler = await getMakeNsisPath(config.toolsets?.nsis, config.nsis?.customNsisBinary)
   const plugins = await getNsisPluginsPath(config.toolsets?.nsis, config.nsis?.customNsisResources)
-  const dir = await mkdtemp(path.join(os.tmpdir(), "opencode-installer-"))
+  const dir = await mkdtemp(path.join(os.tmpdir(), "concorde-installer-"))
+  const registryKey = `Software\\ConcordeInstallerTest-${path.basename(dir)}`
+  const include = path.join(dir, "concorde.nsh")
+  const source = await Bun.file(config.nsis!.include!).text()
+  await Bun.write(include, source.replaceAll("Software\\Classes", registryKey))
   // electron-builder generates the command-line flags such as ${isUpdated}.
   const flags = new NsisScriptGenerator()
   flags.flags(["updated"])
@@ -54,16 +53,9 @@ LoadLanguageFile "\${NSISDIR}\\Contrib\\Language files\\English.nlf"
 LangString appRunning \${LANG_ENGLISH} "running"
 LangString appClosing \${LANG_ENGLISH} "closing"
 LangString appCannotBeClosed \${LANG_ENGLISH} "cannot close"
-!define APP_EXECUTABLE_FILENAME "OpenCode.exe"
-!define APP_ID "ai.opencode.desktop"
-!define APP_FILENAME "@opencodedesktop"
-!define UNINSTALL_FILENAME "Uninstall OpenCode.exe"
-!define UNINSTALL_REGISTRY_KEY "${uninstallKey}"
-!define SHORTCUT_NAME "OpenCode Installer Test"
-!define APP_64 "${path.join(dir, "app.7z")}"
-!define APP_64_HASH "${payloadHash}"
-!define APP_64_UNPACKED_SIZE 1
-!include "${config.nsis?.include}"
+!define APP_EXECUTABLE_FILENAME "Concorde.exe"
+!define APP_ID "app.concorde.desktop"
+!include "${include}"
 Section
 ${section}
 SectionEnd
@@ -75,7 +67,13 @@ SectionEnd
     return exe
   }
 
-  return { dir, run, compile, compiler, plugins, nsisTemplatesDir, config, cleanup: () => rm(dir, { recursive: true, force: true }) }
+  return {
+    dir, run, compile, compiler, plugins, nsisTemplatesDir, config, registryKey,
+    async cleanup() {
+      await run(["reg.exe", "delete", `HKCU\\${registryKey}`, "/f"])
+      await rm(dir, { recursive: true, force: true })
+    },
+  }
 }
 
 windows(
@@ -92,7 +90,7 @@ windows(
 
     const acl = (file: string) =>
       succeed([
-        "pwsh",
+        "powershell.exe",
         "-NoProfile",
         "-NonInteractive",
         "-Command",
@@ -127,81 +125,26 @@ windows(
   120_000,
 )
 
-// The running app unpacks an update beside the install directory before the restart. The install takes it
-// only when it belongs to this payload and the old version is gone, and never leaves a staged copy behind.
-const stagedCases = [
-  {
-    name: "moves the staged app into the emptied install directory",
-    installed: [],
-    staged: { [`update-${payloadHash.slice(0, 16)}`]: ["OpenCode.exe", "resources/app.asar"] },
-    moved: true,
-    expected: ["OpenCode.exe", "resources/app.asar"],
-  },
-  {
-    name: "keeps an install directory that still holds files",
-    installed: ["locked.dll"],
-    staged: { [`update-${payloadHash.slice(0, 16)}`]: ["OpenCode.exe"] },
-    moved: false,
-    expected: ["locked.dll"],
-  },
-  {
-    name: "discards an update staged from another payload",
-    installed: [],
-    staged: { "update-FEDCBA9876543210": ["OpenCode.exe"] },
-    moved: false,
-    expected: [],
-  },
-  {
-    name: "discards staging that never finished",
-    installed: [],
-    staged: { staging: ["OpenCode.exe"] },
-    moved: false,
-    expected: [],
-  },
-]
-
 windows(
-  "installs a staged update only into an emptied install directory",
+  "registers the protocol on install and only removes it on a final uninstall",
   async () => {
     const installer = await harness()
-
     try {
-      const exe = await installer.compile(
-        "staged",
-        `  InitPluginsDir
-  SetOutPath $INSTDIR
-  !insertmacro customInstallStagedApp
-  \${If} $R0 == "installed"
-    SetErrorLevel 0
-  \${Else}
-    SetErrorLevel 3
-  \${EndIf}`,
-      )
-
-      for (const item of stagedCases) {
-        const root = path.join(installer.dir, item.name.replaceAll(" ", "-"))
-        const install = path.join(root, "app")
-        await mkdir(install, { recursive: true })
-        await Promise.all([
-          ...item.installed.map((file) => Bun.write(path.join(install, file), "old")),
-          ...Object.entries(item.staged).flatMap(([suffix, files]) =>
-            files.map((file) => Bun.write(path.join(`${install}.${suffix}`, file), "new")),
-          ),
-        ])
-
-        const result = await installer.run([exe, `/D=${install}`])
-        const files = await readdir(install, { recursive: true, withFileTypes: true })
-
-        expect(result.code, item.name).toBe(item.moved ? 0 : 3)
-        expect(
-          files
-            .filter((entry) => entry.isFile())
-            .map((entry) => path.relative(install, path.join(entry.parentPath, entry.name)).replaceAll("\\", "/"))
-            .toSorted(),
-          item.name,
-        ).toEqual(item.expected)
-        expect(await readdir(root), item.name).toEqual(["app"])
-      }
+      const commandKey = `HKCU\\${installer.registryKey}\\concorde\\shell\\open\\command`
+      const app = path.join(installer.dir, "app")
+      await mkdir(path.join(app, "resources"), { recursive: true })
+      await Bun.write(path.join(app, "resources", "stop-desktop-core.ps1"),
+        "param([string] $AppId)\nif ($AppId -ne 'app.concorde.desktop') { exit 1 }\nexit 0\n")
+      const install = await installer.compile("install", `  StrCpy $INSTDIR "$EXEDIR\\app"
+  !insertmacro customInstall`)
+      const uninstall = await installer.compile("uninstall", `  StrCpy $INSTDIR "$EXEDIR\\app"
+  !insertmacro customUnInstall`)
+      expect((await installer.run([install])).code).toBe(0)
+      expect((await installer.run(["reg.exe", "query", commandKey, "/ve"])).stdout).toContain(path.join(app, "Concorde.exe"))
+      expect((await installer.run([uninstall, "--updated"])).code).toBe(0)
+      expect((await installer.run(["reg.exe", "query", commandKey, "/ve"])).code).toBe(0)
+      expect((await installer.run([uninstall])).code).toBe(0)
+      expect((await installer.run(["reg.exe", "query", commandKey, "/ve"])).code).not.toBe(0)
     } finally {
       await installer.cleanup()
     }
@@ -209,146 +152,6 @@ windows(
   120_000,
 )
 
-// Every channel used to install into one directory named after the package. Each channel now installs into
-// a directory named after its app ID and leaves the shared one without touching the other channels' files.
-const directoryCases = [
-  {
-    name: "a first install uses the app ID",
-    from: "@opencodedesktop",
-    shared: [],
-    expected: "ai.opencode.desktop",
-    left: undefined,
-    uninstallKept: true,
-  },
-  {
-    name: "leaving the shared directory keeps the other channels",
-    from: "@opencodedesktop",
-    shared: [
-      "OpenCode.exe",
-      "Uninstall OpenCode.exe",
-      "OpenCode Beta.exe",
-      "Uninstall OpenCode Beta.exe",
-      "resources/app.asar",
-    ],
-    expected: "ai.opencode.desktop",
-    left: ["OpenCode Beta.exe", "Uninstall OpenCode Beta.exe", "resources/app.asar"],
-    uninstallKept: false,
-  },
-  {
-    name: "the last channel removes the shared directory",
-    from: "@opencodedesktop",
-    shared: ["OpenCode.exe", "Uninstall OpenCode.exe", "resources/app.asar"],
-    expected: "ai.opencode.desktop",
-    left: undefined,
-    uninstallKept: false,
-  },
-  {
-    name: "an install elsewhere stays where it is",
-    from: "custom",
-    shared: ["OpenCode.exe", "Uninstall OpenCode.exe"],
-    expected: "custom",
-    left: ["OpenCode.exe", "Uninstall OpenCode.exe"],
-    uninstallKept: true,
-  },
-]
-
-windows(
-  "installs each channel into a directory named after its app ID",
-  async () => {
-    const installer = await harness()
-    const registry = (args: string[]) => installer.run(["reg.exe", ...args, "/f"])
-
-    try {
-      const exe = await installer.compile(
-        "directory",
-        `  !insertmacro customInit
-  FileOpen $0 "$EXEDIR\\instdir.txt" w
-  FileWrite $0 $INSTDIR
-  FileClose $0
-  !insertmacro leaveSharedInstall`,
-      )
-
-      for (const item of directoryCases) {
-        const root = path.join(installer.dir, item.name.replaceAll(" ", "-"))
-        const from = path.join(root, item.from)
-        await mkdir(root, { recursive: true })
-        await Promise.all(item.shared.map((file) => Bun.write(path.join(from, file), "old")))
-        await registry(["add", `HKCU\\${uninstallKey}`, "/v", "UninstallString", "/d", "uninstall"])
-
-        expect((await installer.run([exe, `/D=${from}`])).code, item.name).toBe(0)
-        expect(await Bun.file(path.join(installer.dir, "instdir.txt")).text(), item.name).toBe(
-          path.join(root, item.expected),
-        )
-
-        const left = (await readdir(from, { recursive: true, withFileTypes: true }).catch(() => undefined))
-          ?.filter((entry) => entry.isFile())
-          .map((entry) => path.relative(from, path.join(entry.parentPath, entry.name)).replaceAll("\\", "/"))
-          .toSorted()
-
-        expect(left, item.name).toEqual(item.left)
-        const query = await installer.run(["reg.exe", "query", `HKCU\\${uninstallKey}`, "/v", "UninstallString"])
-        expect(query.code === 0, item.name).toBe(item.uninstallKept)
-      }
-    } finally {
-      await installer.run(["reg.exe", "delete", `HKCU\\${uninstallKey}`, "/f"])
-      await installer.cleanup()
-    }
-  },
-  120_000,
-)
-
-// Stand-ins for the app are copies of ping.exe: it exits with 0 when it finishes and 1 when terminated.
-const runningCases = [
-  { name: "a manual install stops the app at once", args: [], pings: 30, exitCode: 1 },
-  { name: "an update lets the quitting app exit by itself", args: ["--updated"], pings: 2, exitCode: 0 },
-]
-
-windows(
-  "stops only the processes that run from the install directory",
-  async () => {
-    const installer = await harness()
-    const ping = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "PING.EXE")
-
-    try {
-      const exe = await installer.compile("running", "  !insertmacro customCheckAppRunning")
-
-      for (const item of runningCases) {
-        const root = path.join(installer.dir, item.name.replaceAll(" ", "-"))
-        const install = path.join(root, "app")
-        // Shares the install directory's name as a prefix, so a match without the separator would stop it.
-        const sibling = path.join(root, "app-sibling")
-        await mkdir(path.join(install, "resources"), { recursive: true })
-        await mkdir(sibling, { recursive: true })
-        await copyFile(ping, path.join(install, "resources", "standin.exe"))
-        await copyFile(ping, path.join(sibling, "standin.exe"))
-
-        const app = Bun.spawn([path.join(install, "resources", "standin.exe"), "-n", String(item.pings), "127.0.0.1"], {
-          stdout: "ignore",
-        })
-
-        const other = Bun.spawn([path.join(sibling, "standin.exe"), "-n", "30", "127.0.0.1"], { stdout: "ignore" })
-
-        try {
-          expect((await installer.run([exe, ...item.args, `/D=${install}`])).code, item.name).toBe(0)
-          expect(other.exitCode, item.name).toBeNull()
-          expect(await app.exited, item.name).toBe(item.exitCode)
-        } finally {
-          app.kill()
-          other.kill()
-          await Promise.all([app.exited, other.exited])
-        }
-      }
-    } finally {
-      await installer.cleanup()
-    }
-  },
-  120_000,
-)
-
-// One-click updates used to flicker backwards during CHECK_APP_RUNNING loops and reset to 0% when
-// Nsis7z::Extract ran. Verify the patched installer template compiles cleanly with zero warnings, and
-// deterministically verify the monotonic progress controller, control re-IDing, 64-bit extraction math,
-// and localized status updates against SpiderBanner without timing-sensitive window polling.
 windows(
   "one-click installer progress controller stays strictly monotonic with localized status text",
   async () => {
@@ -417,8 +220,8 @@ windows(
           '!define APP_ID "ai.opencode.desktop.progress-test"',
           '!define APP_FILENAME "opencode-progress-test"',
           '!define SHORTCUT_NAME "OpenCode Progress Test"',
-          `!define INSTALL_REGISTRY_KEY "${uninstallKey}"`,
-          `!define UNINSTALL_REGISTRY_KEY "${uninstallKey}"`,
+          `!define INSTALL_REGISTRY_KEY "${installer.registryKey}"`,
+          `!define UNINSTALL_REGISTRY_KEY "${installer.registryKey}"`,
           '!define UNINSTALL_APP_KEY "opencode-progress-test"',
           '!define UNINSTALL_DISPLAY_NAME "OpenCode Progress Test"',
           `!define UNINSTALLER_OUT_FILE "${uninstExe}"`,

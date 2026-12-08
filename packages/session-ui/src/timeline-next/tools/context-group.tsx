@@ -51,6 +51,7 @@ type ThoughtRun = { type: "thoughts"; id: string; parts: ThoughtPart[] }
  * thoughts, without a group around them.
  */
 export function ContextGroup(props: {
+  sessionID?: string
   parts: ActivityGroupPart[]
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -339,6 +340,7 @@ export function ContextGroup(props: {
                       {(group) => (
                         <div data-slot="context-tool-group-item">
                           <GroupItem
+                            sessionID={props.sessionID}
                             tools={group()}
                             patchKey={patchKeys().get(group()[0]!)}
                             onSizeChange={props.onSizeChange}
@@ -368,6 +370,7 @@ export function ContextGroup(props: {
 
 // One item in an opened group: files read together, a search, skills loaded together, files changed together, or a call.
 function GroupItem(props: {
+  sessionID?: string
   tools: SessionMessageAssistantTool[]
   patchKey?: string
   onSizeChange?: () => void
@@ -386,6 +389,8 @@ function GroupItem(props: {
       fallback={
         <ToolDisplay
           id={tool().id}
+          sessionID={props.sessionID}
+          callID={tool().id}
           tool={name()}
           input={currentToolInput(tool())}
           metadata={currentToolMetadata(tool())}

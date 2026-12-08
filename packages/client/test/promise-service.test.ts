@@ -40,6 +40,26 @@ test("discovers a compatible registered service", async () => {
   expect(await Service.discover({ file: registration, version: (version) => version.startsWith("3.") })).toBeUndefined()
 })
 
+test("replaces a same-version local service when Desktop requires different Core bytes", async () => {
+  await using fixture = await serviceFixture()
+  const previous = fixture.spawn("graceful")
+  await fixture.waitForFile()
+  const binarySha256 = "a".repeat(64)
+  const query = { file: fixture.registration, version: "test", binarySha256 }
+  expect(await Service.discover(query)).toBeUndefined()
+
+  const endpoint = await ensure({
+    ...query,
+    command: fixture.command("environment"),
+    env: { CONCORDE_DESKTOP_CORE_SHA256: binarySha256 },
+  })
+  const registration = await Bun.file(fixture.registration).json()
+  fixture.track(registration.pid)
+  expect(registration.pid).not.toBe(previous.pid)
+  expect(registration.binarySha256).toBe(binarySha256)
+  expect(await Service.discover(query)).toEqual(endpoint)
+})
+
 test("ensures a missing service with native promises", async () => {
   await using fixture = await serviceFixture()
   const registration = fixture.registration

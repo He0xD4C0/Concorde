@@ -137,7 +137,7 @@ test("choosing Customize replaces Home with Settings in desktop side tabs", asyn
   await mockWorkspace(page, {
     name: "Website",
     sessions: [],
-    seed: { settings: { appearance: { tabLayout: "vertical" } } },
+    seed: { settings: { general: { sidebarOrganize: "list" }, appearance: { tabLayout: "vertical" } } },
   })
   await page.goto(`/e2e/utils/windows-menu.html?${new URLSearchParams({ server: SERVER })}`)
   const sidebar = page.locator("#vertical-tabs-sidebar")
@@ -588,6 +588,7 @@ test("Home keeps a restored remote selection while the desktop server list loads
   })
   await seed(page, {
     servers: [{ url: REMOTE_SERVER, name: "Remote" }],
+    settings: { general: { sidebarOrganize: "list" } },
     usedProjects: { [REMOTE_SERVER]: ["proj_remote"] },
     storage: { "opencode.global.dat:layout": { home: { selection } } },
   })

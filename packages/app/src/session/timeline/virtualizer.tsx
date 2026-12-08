@@ -200,6 +200,7 @@ export function createTimelineVirtualizer(input: Input) {
   const rowKeys = createMemo(() => rows().map(TimelineRow.key), undefined, {
     equals: (previous, next) => previous.length === next.length && previous.every((key, index) => key === next[index]),
   })
+  const [selectionRows, setSelectionRows] = createSignal<readonly [string, string]>()
 
   const knownKeys = new Set(rowKeys())
   const addedKeys = new Set<string>()
@@ -222,6 +223,9 @@ export function createTimelineVirtualizer(input: Input) {
     const initialTail = coldTailOnly() && input.follow.following()
     const anchor = input.follow.anchor()
     const anchored = anchor ? rowKeys().indexOf(anchor.key) : -1
+    const selection = selectionRows()
+    const selectedStart = selection ? rowKeys().indexOf(selection[0]) : -1
+    const selectedEnd = selection ? rowKeys().indexOf(selection[1]) : -1
 
     return (range: Range) => {
       // Batch a bounded cheap suffix, but stop before unknown/large content.
@@ -247,6 +251,11 @@ export function createTimelineVirtualizer(input: Input) {
       const indexes = initialTail
         ? Array.from({ length: range.count - first }, (_, index) => first + index)
         : defaultRangeExtractor({ ...range, overscan: 2 })
+
+      // Removing a selected DOM row clears the browser's native selection.
+      if (selectedStart >= 0 && selectedEnd >= 0) {
+        for (let index = selectedStart; index <= selectedEnd; index++) indexes.push(index)
+      }
 
       return filterVirtualIndexes(
         [...new Set([...indexes, ...[active, anchored].filter((index) => index >= 0)])].sort((a, b) => a - b),
@@ -319,6 +328,11 @@ export function createTimelineVirtualizer(input: Input) {
     observeElementOffset: (instance, callback) => {
       reportOffset = (offset, scrolling) => {
         if (!active()) return
+        const selection = untrack(selectionRows) ? document.getSelection() : null
+        const anchor = selection && !selection.isCollapsed ? selection.anchorNode : null
+        const focus = anchor ? selection?.focusNode : null
+        const anchorOffset = selection?.anchorOffset ?? 0
+        const focusOffset = selection?.focusOffset ?? 0
         // Rows and the sizer use the opposite translation while native touch
         // scrolling keeps its own offset. Range selection uses the logical offset.
         batch(() => {
@@ -343,6 +357,10 @@ export function createTimelineVirtualizer(input: Input) {
             root && needsEndProbe(input.follow.peek()) && atReachableEnd(root) ? settledAtEndEvent : settledEvent,
           )
         })
+        // Keyed rows can move when the window changes. Restore only a range collapsed by this
+        // synchronous render, while the original endpoints are still in this timeline.
+        if (selection?.isCollapsed && anchor && focus && rowLayer?.contains(anchor) && rowLayer.contains(focus))
+          selection.setBaseAndExtent(anchor, anchorOffset, focus, focusOffset)
         dispatchCold(CHECK_REQUESTED)
       }
 
@@ -1057,17 +1075,38 @@ export function createTimelineVirtualizer(input: Input) {
     if (document.visibilityState === "hidden") loseContact()
   }
 
+  const trackSelection = () => {
+    const selection = document.getSelection()
+    const rowKey = (node: Node) =>
+      (node instanceof Element ? node : node.parentElement)?.closest<HTMLElement>("[data-timeline-key]")?.dataset
+        .timelineKey
+    if (selection?.rangeCount && !selection.isCollapsed) {
+      const range = selection.getRangeAt(0)
+      if (rowLayer?.contains(range.startContainer) && rowLayer.contains(range.endContainer)) {
+        const start = rowKey(range.startContainer)
+        const end = rowKey(range.endContainer)
+        if (start && end) {
+          setSelectionRows([start, end])
+          return
+        }
+      }
+    }
+    setSelectionRows(undefined)
+  }
+
   onMount(() => {
     window.addEventListener("pointerup", releasePointer)
     window.addEventListener("pointercancel", releasePointer)
     window.addEventListener("blur", loseContact)
     document.addEventListener("visibilitychange", loseHiddenContact)
+    document.addEventListener("selectionchange", trackSelection)
   })
   onCleanup(() => {
     window.removeEventListener("pointerup", releasePointer)
     window.removeEventListener("pointercancel", releasePointer)
     window.removeEventListener("blur", loseContact)
     document.removeEventListener("visibilitychange", loseHiddenContact)
+    document.removeEventListener("selectionchange", trackSelection)
   })
 
   const handleListKeyDown = (event: KeyboardEvent & { currentTarget: HTMLDivElement }) => {

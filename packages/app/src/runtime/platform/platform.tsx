@@ -102,7 +102,7 @@ type PlatformBase = {
   onSystemResume?(callback: () => void): () => void
 
   /** Open a native save file dialog and write content to the selected path (desktop only) */
-  saveFile?(opts: SaveFilePickerOptions, content: string): Promise<boolean>
+  saveFile?(opts: SaveFilePickerOptions, content: string): Promise<string | null>
 
   /** Storage mechanism, defaults to localStorage */
   storage?: (name?: string) => SyncStorage | AsyncStorage

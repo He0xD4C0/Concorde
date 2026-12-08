@@ -67,7 +67,8 @@ export function createSessionExporter() {
     if (effect.type === "export.save") {
       const filename = sessionExportFilename(effect.data.info)
       void Promise.try(() => saveSessionExport(filename, effect.data, platform)).then(
-        (saved) => dispatch({ type: "export.saved", attempt: effect.attempt, target: effect.target, filename, saved }),
+        (savedFilename) =>
+          dispatch({ type: "export.saved", attempt: effect.attempt, target: effect.target, filename: savedFilename }),
         failed(effect.attempt, effect.target),
       )
 

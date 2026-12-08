@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { keptStages, serviceVersion, shouldRetryEnsure } from "./cli-version"
+import { runningStages, serviceVersion, shouldRetryEnsure } from "./cli-version"
 
 describe("cli-version", () => {
   test.each([
@@ -11,11 +11,11 @@ describe("cli-version", () => {
   })
 
   test.each([
-    { bundled: "0.0.0-beta-2", running: "0.0.0-beta-1", expected: ["0.0.0-beta-2-arm64", "0.0.0-beta-1-arm64"] },
-    { bundled: "0.0.0-beta-2", running: "0.0.0-beta-2", expected: ["0.0.0-beta-2-arm64"] },
-    { bundled: "2.0.32", running: undefined, expected: ["2.0.32-arm64"] },
-  ])("keptStages($bundled, $running)", (input) => {
-    expect(keptStages(input.bundled, input.running, "arm64")).toEqual(input.expected)
+    { digest: undefined, suffix: "" },
+    { digest: "a".repeat(64), suffix: "-" + "a".repeat(64) },
+  ])("keeps the adopted service stage with checksum suffix $suffix", ({ digest, suffix }) => {
+    const architectures = process.platform === "win32" ? ["x64", "arm64"] : [process.arch]
+    expect(runningStages("0.1.3", digest)).toEqual(architectures.map((arch) => `0.1.3-${arch}${suffix}`))
   })
 
   test.each([

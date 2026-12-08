@@ -38,6 +38,7 @@ import { tabKey, useTabs } from "@/shell/tabs/tabs"
 import { useSettingsSurface } from "@/settings/surface"
 import { pathKey } from "@/workspaces/path-key"
 import { isProjectDirectory, workspaceDirectories } from "@/workspaces/paths"
+import { WorkspaceLocationContext } from "@/workspaces/location"
 import { sessionHref } from "@/shell/routes/session"
 import { showToast } from "@/shell/notifications/toast"
 import { sessionTitle } from "./title"
@@ -126,7 +127,12 @@ export function SessionLocation(props: {
   const browse = useProjectBrowser()
   const navigate = useNavigate()
   const collapse = useContext(SessionHeaderCollapse)
+  const location = useContext(WorkspaceLocationContext)
   const [store, setStore] = createStore({ open: false })
+  const unavailable = () => {
+    const missing = location?.().missing
+    return missing && props.directory && sameDirectory(missing.directory, props.directory)
+  }
 
   const project = createMemo(() =>
     props.project?.id === "global" && props.directory && !sameDirectory(props.project.worktree, props.directory)
@@ -233,7 +239,7 @@ export function SessionLocation(props: {
   )
 
   return (
-    <>
+    <Show when={!unavailable()}>
       {/* The shift lines the card's icons and labels up with the trigger's: 2px card + 8px row padding vs the trigger's 6px. */}
       <Menu placement="bottom-start" gutter={4} shift={-4} modal={false} onOpenChange={onOpenChange}>
         <Tooltip
@@ -471,7 +477,7 @@ export function SessionLocation(props: {
         {/* A child's lineage follows, whose buttons pad 6px; a title pads 4px. */}
         <SessionHeaderSeparator gap={8} before={6} after={props.compact ? 6 : 4} />
       </Show>
-    </>
+    </Show>
   )
 }
 

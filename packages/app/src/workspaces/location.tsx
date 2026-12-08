@@ -59,9 +59,9 @@ const context = createSimpleContext({
       }
 
       timer = setTimeout(() => dispatch({ type: "sync.timed-out", attempt: effect.attempt }), effect.timeout)
-      // syncInfo caches its answer, so sync reuses it instead of reading the Location again.
+      // Recheck locations when switching sessions, reconnecting, or changing inventory.
       void data.location
-        .syncInfo(effect.location)
+        .syncInfo(effect.location, { refresh: true })
         .then(() => {
           dispatch({ type: "info.resolved", attempt: effect.attempt })
 
@@ -81,6 +81,12 @@ const context = createSimpleContext({
       const event = { type: "target.updated", location: ref(), connected: connected() } as const
       untrack(() => dispatch(event))
     })
+    onCleanup(
+      serverSDK.event.listen((event) => {
+        if (event.type === "worktree.updated" && event.data.projectID === current()?.project.id)
+          dispatch({ type: "target.updated", location: ref(), connected: connected(), recheck: true })
+      }),
+    )
     onCleanup(() => dispatch({ type: "disposed" }))
     const missing = createMemo(() => missingLocation(syncState(), ref()))
 

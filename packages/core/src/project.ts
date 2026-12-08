@@ -1,21 +1,24 @@
 export * as Project from "./project.js"
 
-import { Cache, Context, Duration, Effect, Layer, Schedule, Schema, Scope } from "effect"
-import { ChildProcess } from "effect/process"
-import { and, asc, desc, eq, gte, isNotNull, isNull, lt, lte, ne, sql } from "drizzle-orm"
+import { Context, Duration, Effect, Layer, Schedule, Schema, Scope } from "effect"
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, ne, sql } from "drizzle-orm"
 import path, { type PlatformPath } from "path"
 import { AbsolutePath } from "./schema.js"
 import { Bus } from "./bus.js"
 import { Database } from "./database/database.js"
+import { storedAbsolutePath } from "./database/path.js"
 import { EnvironmentHost } from "./environment/host.js"
 import { Worktree } from "@opencode/schema/worktree"
 import { FSUtil } from "@opencode/util/fs-util"
 import { Git } from "./git.js"
-import { AppProcess } from "@opencode/util/process"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
 import { Hash } from "@opencode/util/hash"
 import { ProjectSchema } from "./project/schema.js"
-import { ProjectTable, upsertProject } from "./project/sql.js"
+import { canonicalProjectID, ProjectDirectoryTable, projectAliasKey, ProjectTable, upsertProject } from "./project/sql.js"
+import { AutomationTable } from "./automation/sql.js"
+import { PermissionTable } from "./permission/sql.js"
+import { SessionTable } from "./session/sql.js"
+import { KVTable } from "./kv/sql.js"
 import { ProjectIcon } from "./project/icon.js"
 import { WorktreeTable } from "./worktree/sql.js"
 
@@ -42,7 +45,7 @@ export interface Resolved {
   readonly previous?: ID
   readonly id: ID
   readonly directory: AbsolutePath
-  // This checkout's main directory; the stored project canonical may be another clone.
+  // The selected project folder. Repository roots are carried separately in vcs.
   readonly canonical: AbsolutePath
   readonly vcs?: Vcs
 }
@@ -136,7 +139,6 @@ const layer = Layer.effect(
     const now = yield* Now
     const fs = yield* FSUtil.Service
     const git = yield* Git.Service
-    const proc = yield* AppProcess.Service
     const bus = yield* Bus.Service
     const db = (yield* Database.Service).db
     const scope = yield* Scope.Scope
@@ -144,6 +146,50 @@ const layer = Layer.effect(
     const hostLocal = host.available
 
     const directoryID = (directory: AbsolutePath) => ID.make(Hash.fast(`directory:${directory}`))
+    const mergeDirectories = (directory: AbsolutePath, preferred: ID, candidates: readonly ID[]) =>
+      db.transaction((tx) => Effect.gen(function* () {
+        const projects = yield* tx.select().from(ProjectTable).where(inArray(ProjectTable.id, candidates)).all()
+        const id = yield* canonicalProjectID(tx, preferred)
+        const primary = projects.find((row) => row.id === id)
+        if (!primary || projects.length < 2) return id
+        const duplicates = projects.filter((row) => row.id !== id).map((row) => row.id)
+        const ids = [id, ...duplicates]
+        const grants = yield* tx.select().from(PermissionTable).where(inArray(PermissionTable.project_id, ids)).all()
+        const shared = grants.filter((grant) => grant.project_id === id && ids.every((projectID) =>
+          grants.some((row) => row.project_id === projectID && row.action === grant.action && row.resource === grant.resource)))
+
+        for (const duplicate of duplicates) {
+          yield* tx.update(KVTable).set({ value: id }).where(and(
+            sql`${KVTable.key} LIKE 'project:alias:%'`,
+            sql`json_extract(${KVTable.value}, '$') = ${duplicate}`,
+          )).run()
+          yield* tx.insert(KVTable).values({ key: projectAliasKey(duplicate), value: id }).run()
+        }
+        yield* tx.insert(KVTable).values({
+          key: `project:merge:${id}:${duplicates.join(",")}`,
+          value: { projects, grants },
+        }).run()
+        const retained = new Set(shared.map((grant) => grant.id))
+        const revoked = grants.filter((grant) => grant.project_id === id && !retained.has(grant.id)).map((grant) => grant.id)
+        if (revoked.length) yield* tx.delete(PermissionTable).where(inArray(PermissionTable.id, revoked)).run()
+
+        const worktrees = yield* tx.select().from(WorktreeTable).where(inArray(WorktreeTable.project_id, duplicates)).all()
+        for (const row of worktrees)
+          yield* tx.insert(WorktreeTable).values({ ...row, project_id: id }).onConflictDoNothing().run()
+        const registered = yield* tx.select().from(ProjectDirectoryTable)
+          .where(inArray(ProjectDirectoryTable.project_id, duplicates)).all()
+        for (const row of registered)
+          yield* tx.insert(ProjectDirectoryTable).values({ ...row, project_id: id }).onConflictDoNothing().run()
+        yield* tx.update(SessionTable).set({ project_id: id }).where(inArray(SessionTable.project_id, duplicates)).run()
+        yield* tx.update(AutomationTable).set({ project_id: id }).where(inArray(AutomationTable.project_id, duplicates)).run()
+        yield* tx.update(ProjectTable).set({
+          worktree: directory,
+          sandboxes: [...new Set(projects.flatMap((row) => row.sandboxes))],
+          commands: projects.every((row) => row.commands?.start === primary.commands?.start) ? primary.commands : null,
+        }).where(eq(ProjectTable.id, id)).run()
+        yield* tx.delete(ProjectTable).where(inArray(ProjectTable.id, duplicates)).run()
+        return id
+      })).pipe(Effect.orDie)
     const announcing = new Set<string>()
     const persist = Effect.fnUntraced(function* (project: Resolved, local = true) {
       const previous = local
@@ -186,74 +232,77 @@ const layer = Layer.effect(
         )
       }
       if (!project.vcs) return project
+      const { main = project.canonical, checkout = project.directory } = project.vcs.git ?? {}
       const directories: Array<{ projectID: ID; directory: AbsolutePath; strategy?: Worktree.StrategyID }> = [
-        { projectID: project.id, directory: project.canonical },
+        { projectID: project.id, directory: main },
       ]
-      if (project.directory !== project.canonical)
+      if (checkout !== main)
         directories.push({
           projectID: project.id,
-          directory: project.directory,
+          directory: checkout,
           strategy: project.vcs.type === "git" ? Worktree.StrategyID.make("git") : undefined,
         })
-      // A missing directory row means this directory's resolution is a new durable
-      // fact. The row insert commits atomically with the event, so a crash between
-      // checks retries on the next resolve instead of stranding the announcement.
-      // The in-flight set keeps concurrent resolves from publishing the same fact
-      // twice.
+      if (project.directory !== checkout && project.directory !== main) {
+        // Earlier resolutions could register the selected subdirectory as an unowned checkout.
+        yield* db
+          .delete(WorktreeTable)
+          .where(and(
+            eq(WorktreeTable.project_id, project.id),
+            eq(WorktreeTable.directory, project.directory),
+            isNull(WorktreeTable.strategy),
+          ))
+          .run()
+          .pipe(Effect.orDie)
+      }
+      // Commit the selected location's resolution and checkout registration together.
+      // The other checkout rows only update the worktree inventory.
       for (const item of directories) {
         const key = item.projectID + "\u0000" + item.directory
         if (announcing.has(key)) continue
         announcing.add(key)
         yield* Effect.gen(function* () {
           const stored = yield* db
-            .select({ directory: WorktreeTable.directory })
+            .select({ strategy: WorktreeTable.strategy })
             .from(WorktreeTable)
             .where(and(eq(WorktreeTable.project_id, item.projectID), eq(WorktreeTable.directory, item.directory)))
             .get()
             .pipe(Effect.orDie)
-          if (stored) return
-          const directory = AbsolutePath.make(yield* fs.resolve(item.directory))
-          const dirID = directoryID(directory)
-          const markerless = yield* db
-            .select({ id: ProjectTable.id, directory: ProjectTable.worktree })
-            .from(ProjectTable)
-            .where(
-              and(
-                isNull(ProjectTable.vcs),
-                gte(ProjectTable.worktree, directory),
-                lte(ProjectTable.worktree, AbsolutePath.make(directory + "\uffff")),
-              ),
-            )
-            .all()
-            .pipe(Effect.orDie)
-          const adopted = yield* Effect.filter(markerless, (candidate) =>
-            Effect.gen(function* () {
-              if (candidate.id === item.projectID) return false
-              if (!FSUtil.contains(directory, candidate.directory)) return false
-              const found = yield* fs
-                .up({ targets: [".git", ".hg"], start: candidate.directory, stop: directory, mode: "first" })
-                .pipe(Effect.orElseSucceed(() => []))
-              if (!found[0]) return false
-              return (yield* fs.resolve(path.dirname(found[0]))) === directory
-            }),
-          )
+          if (stored) {
+            if (!stored.strategy && item.strategy)
+              yield* db
+                .update(WorktreeTable)
+                .set({ strategy: item.strategy })
+                .where(and(
+                  eq(WorktreeTable.project_id, item.projectID),
+                  eq(WorktreeTable.directory, item.directory),
+                  isNull(WorktreeTable.strategy),
+                ))
+                .run()
+                .pipe(Effect.orDie)
+            return
+          }
+          const register = () =>
+            db
+              .insert(WorktreeTable)
+              .values({ project_id: item.projectID, directory: item.directory, strategy: item.strategy })
+              .onConflictDoNothing()
+              .run()
+              .pipe(Effect.orDie, Effect.asVoid)
+          if (item.directory !== checkout) {
+            yield* register()
+            yield* bus.publish(Worktree.Event.Updated, { projectID: item.projectID })
+            return
+          }
+          // Checkout membership must not adopt sessions from other directory projects.
+          const dirID = directoryID(project.directory)
           yield* bus.publish(
             Worktree.Event.Resolved,
             {
               projectID: item.projectID,
-              directory: item.directory,
+              directory: project.directory,
               previous: project.previous ?? (item.projectID === dirID ? ID.global : dirID),
-              ...(adopted.length ? { adopted: adopted.map((candidate) => candidate.id) } : {}),
             },
-            {
-              commit: () =>
-                db
-                  .insert(WorktreeTable)
-                  .values({ project_id: item.projectID, directory: item.directory, strategy: item.strategy })
-                  .onConflictDoNothing()
-                  .run()
-                  .pipe(Effect.orDie, Effect.asVoid),
-            },
+            { commit: register },
           )
         }).pipe(Effect.ensuring(Effect.sync(() => announcing.delete(key))))
       }
@@ -287,7 +336,7 @@ const layer = Layer.effect(
                 : null,
           time_updated: Date.now(),
         })
-        .where(eq(ProjectTable.id, input.projectID))
+        .where(eq(ProjectTable.id, yield* canonicalProjectID(db, input.projectID)))
         .returning()
         .get()
         .pipe(Effect.orDie)
@@ -319,123 +368,6 @@ const layer = Layer.effect(
         return options?.forkIn ? write.pipe(Effect.forkIn(options.forkIn), Effect.asVoid) : write
       })
 
-    const cached = Effect.fnUntraced(function* (dir: string) {
-      return yield* fs.readFileString(path.join(dir, "opencode")).pipe(
-        Effect.map((value) => value.trim()),
-        Effect.map((value) => (value && !/[\u0000-\u001f\u007f]/.test(value) ? ID.make(value) : undefined)),
-        Effect.orElseSucceed(() => undefined),
-      )
-    })
-
-    const remote = Effect.fnUntraced(function* (repo: Git.Repository) {
-      const origin = yield* git.remote.get(repo)
-      if (!origin) return undefined
-      const normalized = url(origin)
-      if (!normalized) return undefined
-      return ID.make(Hash.fast(`git-remote:${normalized}`))
-    })
-
-    function url(input: string) {
-      const value = input.trim()
-      if (!value) return undefined
-
-      const parsed = URL.parse(value)
-      if (parsed) {
-        if (parsed.protocol === "file:") return undefined
-        return parts(parsed.hostname, parsed.pathname)
-      }
-      const scp = value.match(/^([^@/:]+@)?([^/:]+):(.+)$/)
-      if (scp) return parts(scp[2], scp[3])
-      return undefined
-    }
-
-    function parts(host: string, name: string) {
-      const pathname = name
-        .replace(/^\/+/, "")
-        .replace(/\.git\/?$/, "")
-        .replace(/\/+$/, "")
-      if (!host || !pathname) return undefined
-      return `${host.toLowerCase()}/${pathname}`
-    }
-
-    const rootCommit = Effect.fnUntraced(function* (repo: Git.Repository) {
-      const root = (yield* git.history.rootCommits(repo))[0]
-      return root ? ID.make(root) : undefined
-    })
-
-    // Failures resolve like dev (no remote / no root / own worktree) but aren't cached.
-    const gitDiscover = Effect.fnUntraced(function* (dotGit: AbsolutePath) {
-      const repo = yield* git.repo.discover(AbsolutePath.make(path.dirname(dotGit)))
-      if (!repo) return { resolved: undefined, cacheable: false }
-      let cacheable = true
-      const fallback = <A>(value: A) =>
-        Effect.orElseSucceed(() => {
-          cacheable = false
-          return value
-        })
-      const previous = yield* cached(repo.commonDirectory)
-      const id =
-        (yield* remote(repo).pipe(fallback(undefined))) ??
-        previous ??
-        (yield* rootCommit(repo).pipe(fallback(undefined)))
-      const canonical =
-        repo.gitDirectory === repo.commonDirectory
-          ? repo.worktree
-          : yield* git.worktree.list(repo).pipe(
-              Effect.map((items) => items.find((item) => item.kind === "main")?.directory ?? repo.worktree),
-              fallback(repo.worktree),
-            )
-      const resolved: Resolved = {
-        previous,
-        id: id ?? directoryID(AbsolutePath.make(yield* fs.resolve(canonical))),
-        directory: repo.worktree,
-        canonical,
-        vcs: { type: "git" as const, store: repo.commonDirectory },
-      }
-      return { resolved, cacheable }
-    })
-
-    // Keyed by `.git` path plus its metadata fingerprint, so repeat resolves spawn no git.
-    const gitCache = yield* Cache.make({
-      capacity: 512,
-      lookup: (key: string) => gitDiscover(AbsolutePath.make(key.slice(0, key.indexOf("\u0000")))),
-    })
-
-    // Mercurial identity uses the cached ID or the first root changeset; remote-derived
-    // identity (the git `remote()` path) is a follow-up.
-    const hgRoot = Effect.fnUntraced(function* (worktree: AbsolutePath) {
-      const result = yield* proc
-        .run(
-          ChildProcess.make("hg", ["log", "-r", "roots(all())", "-T", "{node}\n"], {
-            cwd: worktree,
-            env: { HGPLAIN: "1" },
-            extendEnv: true,
-            stdin: "ignore",
-          }),
-        )
-        .pipe(Effect.orElseSucceed(() => undefined))
-      if (!result || result.exitCode !== 0) return undefined
-      const node = result.stdout
-        .toString("utf8")
-        .split("\n")
-        .map((item) => item.trim())
-        .filter(Boolean)
-        .toSorted()[0]
-      return node ? ID.make(node) : undefined
-    })
-
-    const hgDiscover = Effect.fnUntraced(function* (dotHg: AbsolutePath) {
-      const worktree = AbsolutePath.make(path.dirname(dotHg))
-      const previous = yield* cached(dotHg)
-      const id = previous ?? (yield* hgRoot(worktree))
-      return {
-        previous,
-        id: id ?? directoryID(worktree),
-        directory: worktree,
-        vcs: { type: "hg" as const, store: dotHg },
-      }
-    })
-
     const resolve = Effect.fn("Project.resolve")(function* (input: AbsolutePath, options?: ResolveOptions) {
       const local = hostLocal && options?.local !== false
       const save = (project: Resolved) =>
@@ -448,36 +380,53 @@ const layer = Layer.effect(
           vcs: undefined,
         })
       }
-      const directory = AbsolutePath.make(yield* fs.resolve(input))
+      const resolved = yield* fs.resolve(input)
+      const canonical = process.platform === "win32" ? FSUtil.nativePath(resolved) : undefined
+      const directory = AbsolutePath.make(canonical ?? resolved)
+      const canonicalID = directoryID(directory)
+      const stored = storedAbsolutePath(directory)
+      const existing = canonical === undefined ? undefined : yield* db
+        .select({ id: ProjectTable.id, directory: ProjectTable.worktree })
+        .from(ProjectTable)
+        .where(stored && /^[\x00-\x7f]*$/.test(stored)
+          ? eq(sql`lower(${ProjectTable.worktree})`, stored.toLowerCase())
+          : undefined)
+        .orderBy(asc(ProjectTable.time_created), asc(ProjectTable.id))
+        .all()
+        .pipe(Effect.orDie)
+      const matching = existing?.filter((row) =>
+        row.directory.toLowerCase() === directory.toLowerCase() &&
+        row.id === directoryID(row.directory) && FSUtil.nativePath(row.directory) === canonical)
+      const preferred = matching?.find((row) => row.id === canonicalID)?.id ?? matching?.[0]?.id ?? canonicalID
+      const id = matching && matching.length > 1 && options?.persist !== false
+        ? yield* mergeDirectories(directory, preferred, matching.map((row) => row.id))
+        : preferred
       const native = yield* fs.up({ targets: [".git", ".hg"], start: directory, mode: "first" }).pipe(
         Effect.map((matches) => matches[0]),
         Effect.orElseSucceed(() => undefined),
       )
-      if (native && path.basename(native) === ".git") {
-        const dotGit = AbsolutePath.make(native)
-        const fingerprint = yield* git.repo.fingerprint(dotGit)
-        const key = `${dotGit}\u0000${fingerprint}`
-        const discovered = fingerprint
-          ? yield* Cache.get(gitCache, key).pipe(
-              Effect.tap((entry) => (entry.cacheable ? Effect.void : Cache.invalidate(gitCache, key))),
-            )
-          : yield* gitDiscover(dotGit)
-        if (discovered.resolved) return yield* save(discovered.resolved)
-      }
-
-      const hg = native && path.basename(native) === ".hg" ? yield* hgDiscover(AbsolutePath.make(native)) : undefined
-      if (hg) {
-        return yield* save({
-          ...hg,
-          canonical: hg.directory,
-        })
-      }
-
+      const repository =
+        native && path.basename(native) === ".git"
+          ? yield* git.repo.discover(AbsolutePath.make(path.dirname(native)))
+          : undefined
+      const main =
+        repository &&
+        (repository.gitDirectory === repository.commonDirectory
+          ? repository.worktree
+          : yield* git.worktree.list(repository).pipe(
+              Effect.map((items) => items.find((item) => item.kind === "main")?.directory ?? repository.worktree),
+              Effect.orElseSucceed(() => repository.worktree),
+            ))
       return yield* save({
-        id: directoryID(directory),
+        id,
         directory,
         canonical: directory,
-        vcs: undefined,
+        vcs:
+          repository && main
+            ? { type: "git", store: repository.commonDirectory, git: { checkout: repository.worktree, main } }
+            : native && path.basename(native) === ".hg"
+              ? { type: "hg", store: AbsolutePath.make(native) }
+              : undefined,
       })
     })
 
@@ -507,7 +456,10 @@ const layer = Layer.effect(
           const known = worktrees.filter(
             (item) => item.project_id === project.id && item.directory !== project.canonical,
           )
-          const surviving = yield* Effect.filter(known, (item) => exists(item.directory))
+          // Directory projects keep their own identity even if another checkout survives.
+          const surviving = project.id === directoryID(project.canonical)
+            ? []
+            : yield* Effect.filter(known, (item) => exists(item.directory))
           // Linked worktrees carry a strategy; only another main checkout can become the canonical directory.
           const main = surviving.find((item) => !item.strategy)
           if (!main && surviving.length) return
@@ -536,7 +488,7 @@ export function configured(options?: Options) {
   return makeGlobalNode({
     service: Service,
     layer: options?.now ? layer.pipe(Layer.provide(Layer.succeed(Now, options.now))) : layer,
-    deps: [Bus.node, EnvironmentHost.node, Database.node, FSUtil.node, Git.node, AppProcess.node],
+    deps: [Bus.node, EnvironmentHost.node, Database.node, FSUtil.node, Git.node],
   })
 }
 

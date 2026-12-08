@@ -1,5 +1,5 @@
 import type { Component, JSX } from "solid-js"
-import { For, Show, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js"
+import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
 import { Key } from "@solid-primitives/keyed"
 import type { SessionInfo } from "@opencode/client/promise"
@@ -90,6 +90,14 @@ export const SettingsWorkspaces: Component<{
     enabled: serverSDK.connection.status() === "connected",
     refetchOnMount: true,
   }))
+
+  // Opening project settings refreshes Git metadata even when hover already loaded the inventory.
+  createEffect(on(
+    () => (projectQuery.isSuccess && serverSDK.connection.status() === "connected" ? props.projectID : undefined),
+    (projectID, previous) => {
+      if (projectID && projectID !== previous) void server.ctx.sync.worktrees.refresh(projectID)
+    },
+  ))
 
   const inventory = createMemo(() => (projectQuery.isPending ? [] : (projectQuery.data ?? [])))
   const workspaces = createMemo(() => workspaceInventory(inventory()))

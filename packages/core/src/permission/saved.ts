@@ -1,5 +1,6 @@
 export * as PermissionSaved from "./saved.js"
 
+import { canonicalProjectID } from "../project/sql.js"
 import { eq } from "drizzle-orm"
 import { Cause, Context, DateTime, Effect, Layer, Schema } from "effect"
 import { isSqlError } from "effect/sql/SqlError"
@@ -57,10 +58,11 @@ const layer = Layer.effect(
     const db = (yield* Database.Service).db
 
     const list = Effect.fnUntraced(function* (input?: ListInput) {
+      const projectID = input?.projectID ? yield* canonicalProjectID(db, input.projectID) : undefined
       const rows = yield* db
         .select()
         .from(PermissionTable)
-        .where(input?.projectID ? eq(PermissionTable.project_id, input.projectID) : undefined)
+        .where(projectID ? eq(PermissionTable.project_id, projectID) : undefined)
         .all()
         .pipe(Effect.orDie)
       return rows.map(info)
@@ -68,12 +70,13 @@ const layer = Layer.effect(
 
     const add = Effect.fn("PermissionSaved.add")(function* (input: AddInput) {
       if (!input.resources.length) return
+      const projectID = yield* canonicalProjectID(db, input.projectID)
       yield* db
         .insert(PermissionTable)
         .values(
           input.resources.map((resource) => ({
             id: ID.create(),
-            project_id: input.projectID,
+            project_id: projectID,
             action: input.action,
             resource,
           })),

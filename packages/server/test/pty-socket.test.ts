@@ -4,7 +4,7 @@ import { Socket } from "effect/socket"
 import { it } from "../../core/test/lib/effect"
 import { type Outbound, runPtySocket } from "../src/handlers/pty-socket"
 
-const connection = Effect.gen(function* () {
+const connection = Effect.fnUntraced(function* (valid?: () => boolean) {
   const inbound = yield* Queue.unbounded<string | Uint8Array, Socket.SocketError>()
   const outbox = yield* Queue.unbounded<Outbound>()
   const state = {
@@ -25,6 +25,7 @@ const connection = Effect.gen(function* () {
   })
   const run = runPtySocket({
     socket,
+    valid,
     outbox,
     onOpen: Effect.sync(() => {
       state.opened = true
@@ -45,7 +46,7 @@ const fail = (reason: Socket.SocketError["reason"]) => new Socket.SocketError({ 
 
 it.live("delivers input in order and detaches when the client closes", () =>
   Effect.gen(function* () {
-    const pty = yield* connection
+    const pty = yield* connection()
     yield* Queue.offerAll(pty.inbound, ["a", "b"])
     yield* Queue.fail(pty.inbound, fail(new Socket.SocketCloseError({ code: 1000 })))
 
@@ -57,7 +58,7 @@ it.live("delivers input in order and detaches when the client closes", () =>
 
 it.live("writes queued output through the close frame and detaches", () =>
   Effect.gen(function* () {
-    const pty = yield* connection
+    const pty = yield* connection()
     const close = new Socket.CloseEvent(1000)
     yield* Queue.offerAll(pty.outbox, ["output", close, "after close"])
 
@@ -69,7 +70,7 @@ it.live("writes queued output through the close frame and detaches", () =>
 
 it.live("detaches when the socket fails while the outbox drain is blocked", () =>
   Effect.gen(function* () {
-    const pty = yield* connection
+    const pty = yield* connection()
     yield* Queue.fail(pty.inbound, fail(new Socket.SocketReadError({ cause: new Error("reset") })))
 
     expect(Exit.hasDies(yield* Effect.exit(pty.run))).toBeTrue()
@@ -79,11 +80,22 @@ it.live("detaches when the socket fails while the outbox drain is blocked", () =
 
 it.live("detaches when interrupted", () =>
   Effect.gen(function* () {
-    const pty = yield* connection
+    const pty = yield* connection()
     const fiber = yield* Effect.forkChild(pty.run, { startImmediately: true })
     yield* Fiber.interrupt(fiber)
 
     expect(pty.state.opened).toBeTrue()
+    expect(pty.state.detached).toBeTrue()
+  }),
+)
+
+it.live("detaches an idle socket after its authorization is revoked", () =>
+  Effect.gen(function* () {
+    let valid = true
+    const pty = yield* connection(() => valid)
+    const fiber = yield* Effect.forkChild(pty.run, { startImmediately: true })
+    valid = false
+    yield* Fiber.join(fiber).pipe(Effect.timeout("2 seconds"))
     expect(pty.state.detached).toBeTrue()
   }),
 )

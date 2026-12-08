@@ -40,8 +40,14 @@ export default Runtime.handler(
         body,
       }),
     )
-    const output = yield* Effect.promise(() => response.text())
-    if (output) process.stdout.write(output + (output.endsWith(EOL) ? "" : EOL))
+    const type = response.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase()
+    if (!type || type.startsWith("text/") || /(?:\/|\+)(?:json|xml)$/.test(type)) {
+      const output = yield* Effect.promise(() => response.text())
+      if (output) process.stdout.write(output + (output.endsWith(EOL) ? "" : EOL))
+    } else {
+      const output = yield* Effect.promise(() => response.arrayBuffer())
+      process.stdout.write(Buffer.from(output))
+    }
     if (!response.ok) {
       process.stderr.write(`HTTP ${response.status} ${response.statusText}${EOL}`)
       process.exitCode = 1

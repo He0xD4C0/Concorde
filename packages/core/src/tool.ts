@@ -5,6 +5,7 @@ export type { Calls, Context, Info, Metadata, Namespace, Options, Result } from 
 import { ToolDefinition, type ToolCall } from "@opencode/ai/effect"
 import type { CodeMode } from "@opencode/codemode"
 import { Tool } from "@opencode/schema/tool"
+import { Mcp as McpSchema } from "@opencode/schema/mcp"
 import { Identifier } from "@opencode/schema/identifier"
 import { isRecord } from "@opencode/util/record"
 import { Context, Effect, Layer, Ref, Result, Schema, SchemaIssue, Stream, Types } from "effect"
@@ -20,6 +21,7 @@ import { PermissionPolicy } from "./permission/policy.js"
 import { PluginHooks } from "./plugin/hooks.js"
 import { SessionMessage } from "./session/message.js"
 import { SessionSchema } from "./session/schema.js"
+import { SessionStore } from "./session/store.js"
 import { State } from "./state.js"
 import {
   defaultCodeMode,
@@ -66,7 +68,39 @@ export interface Policy {
   readonly direct?: ReadonlySet<string>
 }
 
+const primaryTools = new Set([
+  "read",
+  "glob",
+  "grep",
+  "websearch",
+  "question",
+  "subagent",
+  "opencode_session_children",
+  "opencode_session_read",
+  "opencode_session_attachment",
+  "opencode_session_interrupt",
+  "automation_create",
+  "automation_list",
+  "automation_pause",
+  "automation_resume",
+  "automation_delete",
+])
+const executorTools = new Set(["read", "glob", "grep", "edit", "write", "patch", "shell", "executor_browser"])
+
+function rolePermits(role: SnapshotOptions["role"], name: string, tool: Tool.Info) {
+  const grant = tool.options?.concordeMcp
+  if (grant) return role !== undefined && McpSchema.permits(grant, role)
+  if (role === "primary") return primaryTools.has(name)
+  if (role === "executor") return executorTools.has(name)
+  return true
+}
+
+export const ModelRole = Context.Reference<"primary" | "executor" | undefined>("@opencode/Tool/ModelRole", {
+  defaultValue: () => undefined,
+})
+
 export interface SnapshotOptions {
+  readonly role?: "primary" | "executor"
   /**
    * With `full_codemode`, Code Mode gets the experimental `path` and `Bun` globals, which act through `services`: the
    * session's Location and file services.
@@ -109,6 +143,7 @@ export interface NormalizedResult extends Tool.Result {
 }
 
 export interface Snapshot {
+  readonly nativeSearch?: boolean
   readonly definitions: ReadonlyArray<ToolDefinition>
   readonly codeModeCatalog?: CodeModeCatalog.Inventory
   readonly execute: (input: {
@@ -133,6 +168,10 @@ const layer = Layer.effect(
     const image = yield* Image.Service
     const permission = yield* Permission.Service
     const flags = yield* Flag.Service
+    const sessions = yield* SessionStore.Service
+    const callerRole = (id: SessionSchema.ID) =>
+      Effect.map(sessions.get(id), (session): SnapshotOptions["role"] =>
+        session === undefined ? undefined : session.parentID ? "executor" : "primary")
 
     type NormalizedItem = Tool.Content | "decode" | "size"
     const normalizeImages = Effect.fnUntraced(function* (content: ReadonlyArray<Tool.Content>) {
@@ -183,6 +222,10 @@ const layer = Layer.effect(
       context: Call,
       reachable: ReadonlyMap<string, Tool.Info>,
     ) {
+      const role = yield* callerRole(context.sessionID)
+      const expected = yield* ModelRole
+      if ((expected !== undefined && expected !== role) || !rolePermits(role, name, tool))
+        return yield* new Tool.Error({ message: `Tool is not available for this session: ${name}` })
       yield* Effect.annotateCurrentSpan({
         "gen_ai.tool.name": name,
         "gen_ai.tool.call.id": context.id,
@@ -222,7 +265,8 @@ const layer = Layer.effect(
         },
       }
       yield* hooks.trigger("tool", "execute.after", afterEvent)
-      const afterContent = yield* normalizeImages(normalizeContent(afterEvent.result.content, afterEvent.result.output))
+      const rawContent = normalizeContent(afterEvent.result.content, afterEvent.result.output)
+      const afterContent = name === "executor_browser" || name === "opencode_session_attachment" ? rawContent : yield* normalizeImages(rawContent)
       return {
         ...(afterEvent.result.output === undefined ? {} : { output: afterEvent.result.output }),
         content: afterContent,
@@ -345,7 +389,7 @@ const layer = Layer.effect(
         Effect.gen(function* () {
           const policy = input ?? PermissionPolicy.empty
           // Without Code Mode its tools would be unreachable, so expose them as direct tools instead.
-          const codeModeEnabled = codeModeAvailable(policy)
+          const codeModeEnabled = options?.role === undefined && codeModeAvailable(policy)
           const full = codeModeEnabled && options?.services !== undefined && (yield* flags.enabled("full_codemode"))
           const data = state.get()
           if (catalogData !== data) {
@@ -357,6 +401,7 @@ const layer = Layer.effect(
           const direct = new Map<string, Tool.Info>()
           const codemodeEntries: Array<[string, Tool.Info]> = []
           for (const [name, tool] of data.tools) {
+            if (!rolePermits(options?.role, name, tool)) continue
             if (hidden?.has(name)) continue
             if (PermissionPolicy.isActionDenied(policy, tool.options?.permission ?? name)) continue
             if (codeModeEnabled && defaultCodeMode(tool) && !keepDirect?.has(name)) {
@@ -453,7 +498,10 @@ const layer = Layer.effect(
                   : run(context)
               }
               const tool = direct.get(name)
-              if (tool) return yield* executeTool(tool, name, event.input, context, reachable)
+              if (tool)
+                return yield* executeTool(tool, name, event.input, context, reachable).pipe(
+                  Effect.provideService(ModelRole, options?.role),
+                )
               return yield* new Tool.Error({
                 message: `No tool named "${name}" is currently available. Please use a tool from the available tool list.`,
               })
@@ -462,7 +510,7 @@ const layer = Layer.effect(
         }),
       ),
       check: Effect.fn("Tool.check")(function* (input) {
-        if (PermissionPolicy.isActionDenied(input.policy, "execute")) {
+        if ((yield* callerRole(input.context.sessionID)) !== undefined || PermissionPolicy.isActionDenied(input.policy, "execute")) {
           return {
             ok: false,
             error: { kind: "ExecutionFailure", message: "Code Mode is disabled for this agent" },
@@ -606,7 +654,7 @@ function namespaceError(name: string) {
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [PluginHooks.node, Image.node, Permission.node, Flag.node],
+  deps: [PluginHooks.node, Image.node, Permission.node, Flag.node, SessionStore.node],
 })
 
 // Only read once the input has the shape the full_codemode schema accepts; the tool still validates it when it runs.

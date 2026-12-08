@@ -9,9 +9,11 @@ import {
   type ProviderMetadata,
   type TextPart,
 } from "@opencode/ai/effect"
+import type { Tool } from "@opencode/schema/tool"
 import type { Model } from "@opencode/schema/model"
 import { Option, Schema } from "effect"
 import { fileURLToPath } from "url"
+import { Mime } from "../../mime.js"
 import { SessionMessage } from "../message.js"
 import { SessionCompactionBackground } from "../compaction-background.js"
 import { SessionCompactionSubagents } from "../compaction-subagents.js"
@@ -113,10 +115,23 @@ const toolCall = (tool: SessionMessage.AssistantTool, providerMetadata: Provider
     providerMetadata,
   })
 
+// Keep original bytes in the journal even when a provider cannot decode this tool attachment.
+function modelToolContent(content: readonly Tool.Content[]) {
+  return content.map((part): Tool.Content => {
+    if (part.type !== "file" || imageMimes.has(part.mime) || part.mime === "application/pdf") return part
+    const label = `Attached file: ${part.name ?? part.mime} (${part.mime})`
+    const mime = part.mime.split(";", 1)[0].trim().toLowerCase()
+    const source = Mime.isTextual(mime) ? Media.parseDataUrl(part.uri)?.source : undefined
+    if (source?.type !== "base64") return { type: "text", text: label }
+    const text = Buffer.from(source.data, "base64").toString("utf8")
+    return { type: "text", text: `${label}\n\n${text}` }
+  })
+}
+
 const toolResult = (tool: SessionMessage.AssistantTool, providerMetadata: ProviderMetadata | undefined) => {
   if (tool.state.status === "completed") {
     // TODO: Materialize remote and managed URIs before provider-history lowering.
-    const content = tool.state.content
+    const content = modelToolContent(tool.state.content)
     const single = content.length === 1 ? content[0] : undefined
     return ToolResultPart.make({
       id: tool.id,
@@ -133,7 +148,7 @@ const toolResult = (tool: SessionMessage.AssistantTool, providerMetadata: Provid
     return ToolResultPart.make({
       id: tool.id,
       name: tool.name,
-      result: { error: tool.state.error, content: tool.state.content ?? [] },
+      result: { error: tool.state.error, content: modelToolContent(tool.state.content ?? []) },
       resultType: "error",
       providerExecuted: tool.executed,
       providerMetadata,

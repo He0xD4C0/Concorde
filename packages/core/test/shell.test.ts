@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import path from "path"
 import { ShellSelect } from "@opencode/core/shell/select"
+import { workspaceCommand } from "@opencode/core/shell/workspace-mxc"
 import { FSUtil } from "@opencode/util/fs-util"
 import { which } from "@opencode/core/util/which"
 import fs from "node:fs/promises"
@@ -24,6 +25,37 @@ const withShell = async (shell: string | undefined, fn: () => void | Promise<voi
 }
 
 describe("shell", () => {
+  test.skipIf(process.platform !== "win32")("workspace PowerShell streams UTF-8 and preserves the exit code", async () => {
+    await using project = await tmpdir("workspace-中文-")
+    const command = [
+      "#" + "x".repeat(10_000),
+      "[Console]::Out.WriteLine('中文 & %TEMP% !')",
+      "[Console]::Error.WriteLine('错误')",
+      "exit 3",
+    ].join("\n")
+    const execution = await workspaceCommand(project.path, project.path, command)
+    try {
+      const child = Bun.spawn([execution.program, ...execution.args], {
+        cwd: execution.cwd,
+        env: execution.env,
+        stdout: "pipe",
+        stderr: "pipe",
+      })
+      const [exit, stdout, stderr] = await Promise.all([
+        child.exited,
+        new Response(child.stdout).text(),
+        new Response(child.stderr).arrayBuffer(),
+      ])
+      expect(exit).toBe(3)
+      expect(stdout.trim()).toBe("中文 & %TEMP% !")
+      const diagnostic = new TextDecoder("utf-8", { fatal: true }).decode(stderr)
+      expect(diagnostic).toContain("错误")
+      expect(diagnostic).not.toContain("#< CLIXML")
+    } finally {
+      await execution.dispose()
+    }
+  })
+
   test("normalizes shell names", () => {
     expect(ShellSelect.name("/bin/bash")).toBe("bash")
     // A Windows machine's shell path reads the same on any server.

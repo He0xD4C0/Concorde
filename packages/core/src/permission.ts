@@ -211,6 +211,7 @@ const layer = Layer.effect(
       const base = yield* configured(input.sessionID, input.agent)
       if (PermissionPolicy.evaluateAll(base, input.action, input.resources) === "deny")
         return { effect: "deny" as const, policy: base }
+      if (input.metadata?.concordeApproval === "command") return { effect: "ask" as const, policy: base }
       const effective = PermissionPolicy.fallback(base, yield* savedPolicy())
       const effect = PermissionPolicy.evaluateAll(effective, input.action, input.resources)
       const event = yield* hooks.trigger("permission", "evaluate", {
@@ -247,7 +248,7 @@ const layer = Layer.effect(
         sessionID: input.sessionID,
         action: input.action,
         resources: input.resources,
-        save: input.save,
+        save: input.metadata?.concordeApproval === "command" ? undefined : input.save,
         metadata: input.metadata && withoutUndefined(input.metadata),
         source: row(input.source),
         message,
@@ -336,19 +337,21 @@ const layer = Layer.effect(
         Effect.gen(function* () {
           const existing = pending.get(input.requestID)
           if (!existing) return yield* new NotFoundError({ requestID: input.requestID })
+          pending.delete(input.requestID)
+          const decision = existing.request.metadata?.concordeApproval === "command" && input.reply === "always" ? "once" : input.reply
           yield* bus.publish(Permission.Event.Replied, {
             sessionID: existing.request.sessionID,
             requestID: existing.request.id,
-            reply: input.reply,
+            reply: decision,
           })
 
-          if (input.reply === "reject") {
+          if (decision === "reject") {
             yield* Deferred.fail(
               existing.deferred,
               input.message ? new CorrectedError({ feedback: input.message }) : new DeclinedError(),
             )
-            pending.delete(input.requestID)
             for (const [id, item] of pending) {
+              if (existing.request.metadata?.concordeApproval === "command" || item.request.metadata?.concordeApproval === "command") continue
               if (item.request.sessionID !== existing.request.sessionID) continue
               if (item.request.source?.messageID !== existing.request.source?.messageID) continue
               yield* bus.publish(Permission.Event.Replied, {
@@ -366,7 +369,7 @@ const layer = Layer.effect(
             return
           }
 
-          if (input.reply === "always" && existing.request.save?.length) {
+          if (decision === "always" && existing.request.save?.length) {
             yield* saved.add({
               projectID: location.project.id,
               action: existing.request.action,
@@ -374,10 +377,10 @@ const layer = Layer.effect(
             })
           }
           yield* Deferred.succeed(existing.deferred, undefined)
-          pending.delete(input.requestID)
-          if (input.reply !== "always" || !existing.request.save?.length) return
+          if (decision !== "always" || !existing.request.save?.length) return
 
           for (const [id, item] of pending) {
+            if (item.request.metadata?.concordeApproval === "command") continue
             const result = yield* evaluateInput({ ...item.request, agent: item.agent }).pipe(
               Effect.catchTag("Session.NotFoundError", () => Effect.undefined),
             )

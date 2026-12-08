@@ -69,7 +69,7 @@ const fixture = test.extend<{ site: Site }, { builds: Record<string, Record<stri
             root,
             logLevel: "silent",
             build: { outDir, assetsDir: "_assets", sourcemap: true },
-            plugins: serviceWorker(outDir),
+            plugins: serviceWorker(),
           })
           builds[version] = Object.fromEntries(
             await Promise.all(

@@ -5,6 +5,8 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { useTabs } from "@/shell/tabs/tabs"
 import { useGlobal, useServerCtx } from "@/runtime/server/runtime"
 import { ServerConnection } from "@/runtime/server/registry"
+import { usePlatform } from "@/runtime/platform/platform"
+import { ExtensionPlugins } from "@/runtime/plugin/extension-plugins"
 import type { LocalProject } from "@/shell/state/layout"
 import { DialogServer } from "@/servers/connect/dialog"
 import { LocationProvider } from "@/workspaces/location"
@@ -16,7 +18,7 @@ import { SettingsNotifications } from "./notifications/notifications"
 import { SettingsProviders } from "./providers/providers"
 import { SettingsModels } from "./models/models"
 import { SettingsServerGeneral, SettingsServerList } from "./servers/servers"
-import { SettingsServerSwitcher } from "./servers/switcher"
+import { SettingsHostSelector } from "./servers/switcher"
 import { SettingsServerUnavailable } from "./servers/unavailable"
 import { useSettingsServers, useSettingsServersLoaded } from "./servers/inventory"
 import { serverPagesConnection } from "./servers/machine"
@@ -43,8 +45,8 @@ const rootClientTabs = [
 ] as const
 
 const serverTabs = [
+  { value: "host-general", icon: pageIcons["host-general"], label: pageLabels["host-general"] },
   { value: "providers", icon: pageIcons.providers, label: "settings.providers.title" },
-  { value: "models", icon: pageIcons.models, label: "settings.models.title" },
   { value: "extensions", icon: pageIcons.extensions, label: "settings.tab.extensions" },
   { value: "projects", icon: pageIcons.projects, label: "settings.tab.projects" },
   { value: "workspaces", icon: pageIcons.workspaces, label: "settings.tab.workspaces" },
@@ -52,11 +54,11 @@ const serverTabs = [
 
 // The heading of each per-server page, which its unreachable state keeps.
 const serverPages = {
-  providers: { title: "settings.providers.title", description: "settings.providers.description" },
-  models: { title: "settings.models.title", description: "settings.models.description" },
-  extensions: { title: "settings.tab.extensions", description: "settings.extensions.description" },
-  projects: { title: "settings.projects.title", description: "settings.projects.description" },
-  workspaces: { title: "settings.tab.workspaces", description: "settings.workspaces.description" },
+  "host-general": { description: "settings.server.description" },
+  providers: { description: "settings.providers.description" },
+  extensions: { description: "settings.extensions.description" },
+  projects: { description: "settings.projects.description" },
+  workspaces: { description: "settings.workspaces.description" },
 } as const
 
 const experimentalTab = [
@@ -126,8 +128,9 @@ export function SettingsScreen() {
   })
 
   createEffect(() => {
+    const view = surface.view()
     const next = settingsViewRedirect({
-      view: surface.view(),
+      view: view.type === "root" && view.server === undefined ? { ...view, server: surface.sourceServer() } : view,
       loaded: loaded(),
       servers: servers().map((item) => ({ key: item.key, availability: item.availability.status })),
     })
@@ -169,13 +172,16 @@ function RootSettings() {
   const dialog = useDialog()
   const surface = useSettingsSurface()
   const inventory = useSettingsServers()
+  const loaded = useSettingsServersLoaded()
+  const platform = usePlatform()
 
   const [state, setState] = createStore<{ worktreeFilterReset: number; modelProvider: string | undefined }>({
     worktreeFilterReset: 0,
     modelProvider: undefined,
   })
 
-  const multiple = createMemo(() => inventory().length > 1)
+  createEffect(on(() => surface.server()?.key, () => setState("modelProvider", undefined), { defer: true }))
+  const scopedTabs = [...serverTabs, { value: "models", icon: pageIcons.models, label: pageLabels.models }] as const
 
   // The selected server while its pages can load; an unreachable one shows its pages' unavailable state instead.
   const reachable = createMemo(() => {
@@ -194,9 +200,13 @@ function RootSettings() {
     if (view.tab === "experimental" && !experimentalSettingsAvailable) surface.open("general")
   })
 
-  const selectServer = (server: ServerConnection.Any) => surface.selectServer(ServerConnection.key(server))
+  const editedServer = (previous: string, server: ServerConnection.Any) =>
+    surface.serverEdited(previous, ServerConnection.key(server))
 
-  const addServer = () => void dialog.push(() => <DialogServer mode="add" onSave={selectServer} />)
+  const addServer = () =>
+    void dialog.push(() => (
+      <DialogServer mode="add" onSave={(server) => surface.openServers(ServerConnection.key(server))} />
+    ))
 
   const pluginTabs = (include: (page: { id: string; group?: "about" }) => boolean) =>
     surface.plugins
@@ -206,26 +216,24 @@ function RootSettings() {
 
   const groups = createMemo<SettingsNavGroup[]>(() =>
     [
-      { items: rootClientTabs.map((item) => ({ ...item, label: language.t(item.label) })) },
       {
-        items: [
-          ...serverTabs.map((item) => ({
-            ...item,
-            label: language.t(item.label),
-            onPrefetch: item.value === "workspaces" ? prefetchWorkspaces : undefined,
-          })),
-          {
-            value: "servers",
-            icon: pageIcons.servers,
-            label: language.t(multiple() ? "settings.tab.servers" : pageLabels.servers),
-          },
-          // Pairing is a built-in plugin page, but it belongs with Servers rather than with other plugins' pages.
-          ...pluginTabs((page) => page.id === "pairing"),
-        ],
+        label: language.t("settings.host.group"),
+        items: serverTabs.map((item) => ({
+          ...item,
+          label: language.t(item.label),
+          onPrefetch: item.value === "workspaces" ? prefetchWorkspaces : undefined,
+        })),
       },
-      { items: pluginTabs((page) => !page.group && page.id !== "pairing") },
       {
+        label: language.t("settings.device.group"),
         items: [
+          ...rootClientTabs.map((item) => ({ ...item, label: language.t(item.label) })),
+          { value: "models", icon: pageIcons.models, label: language.t(pageLabels.models) },
+          ...(platform.platform === "desktop"
+            ? [{ value: "desktop-plugins", icon: pageIcons["desktop-plugins"], label: language.t(pageLabels["desktop-plugins"]) }]
+            : []),
+          { value: "servers", icon: pageIcons.servers, label: language.t(pageLabels.servers) },
+          ...pluginTabs((page) => !page.group),
           ...pluginTabs((page) => page.group === "about"),
           ...(experimentalSettingsAvailable
             ? experimentalTab.map((item) => ({ ...item, label: language.t(item.label) }))
@@ -248,6 +256,7 @@ function RootSettings() {
       backLabel={language.t("settings.backToApp")}
       onBack={() => surface.close()}
       onChange={change}
+      hostControl={() => <SettingsHostSelector />}
     >
       <SettingsPanel value="general">
         <SettingsGeneral />
@@ -262,6 +271,17 @@ function RootSettings() {
         <SettingsKeybinds active={surface.view().tab === "shortcuts"} />
       </SettingsPanel>
       <PluginSettingsPages />
+      <Show when={platform.platform === "desktop"}>
+        <SettingsPanel value="desktop-plugins">
+          <div class="settings-tab-header">
+            <h2 class="settings-tab-title">{language.t("settings.device.plugins")}</h2>
+            <p class="text-11-regular text-v2-text-text-muted">{language.t("settings.device.pluginsDescription")}</p>
+          </div>
+          <div class="settings-tab-body">
+            <ExtensionPlugins plugins={[]} own />
+          </div>
+        </SettingsPanel>
+      </Show>
       <SettingsPanel value="experimental">
         <SettingsExperimental />
       </SettingsPanel>
@@ -272,32 +292,43 @@ function RootSettings() {
         when={reachable()}
         keyed
         fallback={
-          <Show when={surface.server()}>
-            {(entry) => (
-              <For each={serverTabs}>
-                {(item) => (
-                  <SettingsPanel value={item.value}>
-                    <SettingsServerUnavailable
-                      entry={entry()}
-                      title={language.t(serverPages[item.value].title)}
-                      description={language.t(serverPages[item.value].description)}
-                      headerAction={<SettingsServerSwitcher />}
-                      onManage={() => surface.openServers(entry().key)}
-                      onServerChange={selectServer}
-                    />
-                  </SettingsPanel>
-                )}
-              </For>
-            )}
+          <Show when={loaded()}>
+            <For each={scopedTabs}>
+              {(item) => (
+                <SettingsPanel value={item.value}>
+                  <Show
+                    when={surface.server()}
+                    fallback={
+                      <div class="settings-tab-header">
+                        <h2 class="settings-tab-title">{language.t(item.label)}</h2>
+                        <p role="status">{language.t("settings.host.choose")}</p>
+                      </div>
+                    }
+                  >
+                    {(entry) => (
+                      <SettingsServerUnavailable
+                        entry={entry()}
+                        title={language.t(item.label)}
+                        description={language.t(item.value === "models" ? "settings.models.description" : serverPages[item.value].description)}
+                        onManage={() => surface.openServers(entry().key)}
+                        onServerChange={(server) => editedServer(entry().key, server)}
+                      />
+                    )}
+                  </Show>
+                </SettingsPanel>
+              )}
+            </For>
           </Show>
         }
       >
         {(server) => (
           <SettingsServerDataScope server={server}>
+            <SettingsPanel value="host-general">
+              <SettingsServerGeneral server={server} name={surface.server()?.name ?? ""} />
+            </SettingsPanel>
             <SettingsPanel value="providers">
               <SettingsProviders
                 directory={undefined}
-                headerAction={<SettingsServerSwitcher />}
                 onSelectProvider={(providerID) => {
                   setState("modelProvider", providerID)
                   surface.select("models")
@@ -308,7 +339,7 @@ function RootSettings() {
               <SettingsModels
                 active={surface.view().tab === "models"}
                 provider={state.modelProvider}
-                headerAction={<SettingsServerSwitcher />}
+                hostName={surface.server()?.name}
                 onConsumeTarget={() => setState("modelProvider", undefined)}
               />
             </SettingsPanel>
@@ -316,7 +347,6 @@ function RootSettings() {
               <SettingsExtensions
                 directory={activeDirectory()}
                 subtab={surface.view().subtab}
-                headerAction={<SettingsServerSwitcher />}
                 onSubtab={(value) => surface.subtab(value)}
               />
             </SettingsPanel>
@@ -324,7 +354,6 @@ function RootSettings() {
               <SettingsProjects
                 server={server}
                 active={surface.view().tab === "projects"}
-                headerAction={<SettingsServerSwitcher />}
                 onOpenProject={(project) =>
                   surface.openProject({
                     server: ServerConnection.key(server),
@@ -337,26 +366,13 @@ function RootSettings() {
               <SettingsWorkspaces
                 activeDirectory={activeDirectory()}
                 resetProjectFilter={() => state.worktreeFilterReset}
-                headerAction={<SettingsServerSwitcher />}
               />
             </SettingsPanel>
           </SettingsServerDataScope>
         )}
       </Show>
       <SettingsPanel value="servers">
-        <Show
-          when={multiple() ? undefined : inventory()[0]}
-          fallback={
-            <SettingsServerList
-              servers={inventory()}
-              selected={surface.server()?.key}
-              onAddServer={addServer}
-              onServerChange={selectServer}
-            />
-          }
-        >
-          {(entry) => <SettingsServerGeneral entry={entry()} onAddServer={addServer} />}
-        </Show>
+        <SettingsServerList servers={inventory()} onAddServer={addServer} onServerChange={editedServer} />
       </SettingsPanel>
     </SettingsNavigation>
   )
@@ -391,6 +407,7 @@ function ProjectSettings(props: { server: ServerConnection.Any; project: LocalPr
           backLabel={language.t("settings.backToProjects")}
           onBack={() => surface.back()}
           onChange={(value) => surface.select(value)}
+          hostControl={() => <SettingsHostSelector />}
         >
           <SettingsPanel value="general">
             <SettingsProjectGeneral

@@ -16,6 +16,7 @@ import { ToolDisplay } from "./tool-display"
 
 /** One part of an assistant message on its own row: the agent's words, a thought, or a call. */
 export function AssistantContent(props: {
+  sessionID?: string
   message: SessionMessageAssistant
   content: SessionMessageAssistant["content"][number]
   contentID: string
@@ -64,6 +65,8 @@ export function AssistantContent(props: {
         {(tool) => (
           <ToolDisplay
             id={props.contentID}
+            sessionID={props.sessionID}
+            callID={tool().id}
             tool={toolRule(tool()).name}
             input={currentToolInput(tool())}
             metadata={currentToolMetadata(tool())}

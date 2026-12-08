@@ -1,6 +1,8 @@
 import type { HomeScrollController } from "../scroll"
 import type { HomeSessionSearchController } from "./search"
 import type { HomeSessionsController } from "./controller"
+import { uuid } from "@opencode/util/uuid"
+import { useProjectStart } from "../projects/start"
 import { HomeSessionsView } from "./view"
 import { Show, type JSX } from "solid-js"
 
@@ -11,6 +13,7 @@ export function HomeSessions(props: {
   searchScope?: JSX.Element
   searchInline?: boolean
 }) {
+  const project = useProjectStart("home")
   return (
     <Show when={props.sessions.session.server()}>
       {(server) => (
@@ -24,7 +27,7 @@ export function HomeSessions(props: {
           onRevealLocations={props.sessions.location.sync}
           showProjectName={props.sessions.session.showProjectName()}
           server={server()}
-          canCreateSession={props.sessions.session.canCreate()}
+          canCreateSession={project.target().type !== "loading"}
           searchValue={props.search.query.value()}
           searchPlaceholder={props.search.query.placeholder()}
           searchOpen={props.search.query.open()}
@@ -35,7 +38,7 @@ export function HomeSessions(props: {
           searchNoResultsLabel={props.search.result.noResultsLabel()}
           titleOpacity={props.scroll.header.titleOpacity}
           isOpenTab={props.sessions.tab.isOpen}
-          onCreateSession={props.sessions.session.create}
+          onCreateSession={() => project.start(uuid())}
           onOpenSession={props.sessions.session.open}
           onArchiveSession={props.sessions.session.archive}
           onRenameSession={props.sessions.session.rename}

@@ -580,7 +580,12 @@ export const createLLMEventPublisher = (bus: Pick<Bus.Interface, "publish">, inp
   })
 
   /** Publishes one canonical terminal event for a locally executed tool call. */
-  const toolExecution = Effect.fnUntraced(function* (id: string, name: string, result: Tool.NormalizedResult) {
+  const toolExecution = Effect.fnUntraced(function* (
+    id: string,
+    name: string,
+    result: Tool.NormalizedResult,
+    commit?: () => Effect.Effect<void>,
+  ) {
     const tool = tools.get(id)
     if (!tool?.called) return yield* Effect.die(new Error(`Tool execution before call: ${id}`))
     if (tool.name !== name)
@@ -590,14 +595,22 @@ export const createLLMEventPublisher = (bus: Pick<Bus.Interface, "publish">, inp
     LiveToolMetadata.clear(assistantMessageID, id)
     const content = result.content
     if (!isReadonlyArrayNonEmpty(content)) return yield* Effect.die(new Error(`Tool execution has no content: ${id}`))
-    yield* bus.publish(SessionEvent.Tool.Success, {
-      sessionID: input.sessionID,
-      assistantMessageID,
-      id,
-      content,
-      ...(result.metadata === undefined ? {} : { metadata: result.metadata }),
-      executed: tool.providerExecuted,
-    })
+    yield* bus.publish(
+      SessionEvent.Tool.Success,
+      {
+        sessionID: input.sessionID,
+        assistantMessageID,
+        id,
+        content,
+        ...(commit
+          ? { metadata: { ...result.metadata, concordeOutputStored: true } }
+          : result.metadata === undefined
+            ? {}
+            : { metadata: result.metadata }),
+        executed: tool.providerExecuted,
+      },
+      { commit },
+    )
   })
 
   return {

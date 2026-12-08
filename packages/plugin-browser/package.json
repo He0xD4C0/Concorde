@@ -26,7 +26,7 @@
     "./experimental/tunnel-host": "./src/tunnel-host.ts"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "bun ../../script/build-types.ts",
     "pack": "bun run script/pack.ts",
     "typecheck": "bun check --no-script -p tsconfig.test.json",
     "typecheck:tsc": "tsc --noEmit -p tsconfig.test.json",

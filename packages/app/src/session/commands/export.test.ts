@@ -86,7 +86,7 @@ describe("fetchSessionExport", () => {
 })
 
 describe("saveSessionExport", () => {
-  test.each([true, false])("writes pretty JSON to the native save dialog and returns %p", async (saved) => {
+  test.each(["renamed.json", null])("writes pretty JSON to the native save dialog and returns %p", async (saved) => {
     const writes: string[][] = []
 
     const platform: Pick<Platform, "saveFile"> = {

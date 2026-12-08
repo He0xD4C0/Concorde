@@ -21,6 +21,69 @@ const session = (viewed: number): SessionInfo => ({
   location: { directory: "/project" },
 })
 
+test("does not admit new input until configuration is confirmed by Core", async () => {
+  const release = Promise.withResolvers<void>()
+  const started = Promise.withResolvers<void>()
+  const first = Promise.withResolvers<void>()
+  const settleFirst = Promise.withResolvers<void>()
+  const requests: string[] = []
+  const desired = { access: "workspace", workerModel: { providerID: "local", id: "worker" } } as const
+  const persisted = { ...desired, workerModel: { ...desired.workerModel, variant: "default" } }
+  let core: SessionInfo = { ...session(0), concorde: { access: "full" } }
+  let patch = 0
+  const api = OpenCode.make({
+    baseUrl: "http://opencode.local",
+    fetch: async (input, init) => {
+      const request = input instanceof Request ? input : new Request(input, init)
+      requests.push(request.method)
+      if (request.method === "POST") {
+        first.resolve()
+        await settleFirst.promise
+        return Response.json({ data: { id: "msg_sent", type: "user", payload: { text: "test" }, delivery: "steer" } })
+      }
+      if (request.method === "GET") return Response.json({ data: core })
+      if (++patch === 1) {
+        started.resolve()
+        await release.promise
+        return Response.json({ message: "Busy" }, { status: 409 })
+      }
+      core = { ...core, concorde: persisted }
+      throw new DOMException("Request timed out", "TimeoutError")
+    },
+  })
+  const setup = createRoot((dispose) => ({
+    data: createData({ api: () => api, directory: "/project", event: { on: () => () => {}, listen: () => () => {} } }),
+    dispose,
+  }))
+  const input = { sessionID: core.id, text: "test" }
+  try {
+    setup.data.session.remember(core)
+    const sending = setup.data.session.prompt(input)
+    await first.promise
+    const saving = setup.data.session.configure(core.id, desired)
+    expect(setup.data.session.configuration(core.id)?.status).toBe("saving")
+    expect(requests).toEqual(["POST"])
+    await expect(setup.data.session.prompt(input)).rejects.toThrow("Session configuration is pending")
+    settleFirst.resolve()
+    await sending
+    await started.promise
+    expect(setup.data.session.get(core.id)?.concorde?.access).toBe("full")
+    release.resolve()
+    await saving
+    expect(setup.data.session.configuration(core.id)).toMatchObject({ status: "failed", desired })
+    await expect(setup.data.session.prompt(input)).rejects.toThrow("Session configuration is pending")
+    await setup.data.session.configure(core.id, desired)
+    expect(setup.data.session.configuration(core.id)).toBeUndefined()
+    expect(setup.data.session.get(core.id)?.concorde).toEqual(persisted)
+    await setup.data.session.prompt(input)
+    expect(requests).toEqual(["POST", "PATCH", "GET", "PATCH", "GET", "POST"])
+  } finally {
+    release.resolve()
+    settleFirst.resolve()
+    setup.dispose()
+  }
+})
+
 test("uses the configured initial window and retains normal cursor page sizes", async () => {
   const requests: { limit: string | null; cursor: string | null }[] = []
   const api = OpenCode.make({

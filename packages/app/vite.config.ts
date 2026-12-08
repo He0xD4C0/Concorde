@@ -1,10 +1,11 @@
 import { sentryVitePlugin } from "@sentry/vite-plugin"
-import { fileURLToPath } from "node:url"
+import path from "node:path"
 import { defineConfig, type Plugin, type UserConfig } from "vite"
-import desktopPlugin, { channel } from "./vite.js"
+import desktopPlugin from "./vite.js"
 import { icons } from "./vite.icons"
 import { serviceWorker } from "./vite.pwa"
 
+const output = (process.env.CONCORDE_WEB_OUT_DIR ?? "./dist").split(path.sep).join("/")
 const sentry =
   process.env.SENTRY_AUTH_TOKEN && process.env.SENTRY_ORG && process.env.SENTRY_PROJECT
     ? sentryVitePlugin({
@@ -16,8 +17,8 @@ const sentry =
           name: process.env.SENTRY_RELEASE ?? process.env.VITE_SENTRY_RELEASE,
         },
         sourcemaps: {
-          assets: "./dist/**",
-          filesToDeleteAfterUpload: "./dist/**/*.map",
+          assets: `${output}/**`,
+          filesToDeleteAfterUpload: `${output}/**/*.map`,
         },
       })
     : false
@@ -49,8 +50,8 @@ export default defineConfig({
   plugins: [
     basePath,
     desktopPlugin,
-    icons(channel),
-    serviceWorker(fileURLToPath(new URL("./dist", import.meta.url))),
+    icons(),
+    serviceWorker(),
     sentry,
   ] as any,
   server: {

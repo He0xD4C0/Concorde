@@ -1,26 +1,29 @@
 #!/usr/bin/env bun
 import { $ } from "bun"
+import { buildLibrary } from "../../../script/build-workspace"
+import path from "node:path"
 import { readdir, rm } from "node:fs/promises"
 
-await rm("dist", { recursive: true, force: true })
-await $`bunx tsc --emitDeclarationOnly`
+await buildLibrary(process.cwd(), async (output) => {
+  await $`bun tsc --emitDeclarationOnly --outDir ${output}`
 
-const build = await Bun.build({
-  entrypoints: ["src/index.ts"],
-  outdir: "dist",
-  target: "node",
-  format: "esm",
-  packages: "external",
+  const build = await Bun.build({
+    entrypoints: ["src/index.ts"],
+    outdir: output,
+    target: "node",
+    format: "esm",
+    packages: "external",
+  })
+  if (!build.success) throw new AggregateError(build.logs, "Failed to build @opencode/http-recorder")
+
+  await Promise.all(
+    (await readdir(output, { recursive: true }))
+      .filter((file) => file.endsWith(".d.ts") && file !== "index.d.ts" && file !== "api.d.ts")
+      .map((file) => rm(path.join(output, file))),
+  )
+
+  for (const file of ["index.d.ts", "api.d.ts"]) {
+    if ((await Bun.file(path.join(output, file)).text()).includes(["import", "("].join("")))
+      throw new Error(`${file} contains dynamic import syntax`)
+  }
 })
-if (!build.success) throw new AggregateError(build.logs, "Failed to build @opencode/http-recorder")
-
-await Promise.all(
-  (await readdir("dist", { recursive: true }))
-    .filter((file) => file.endsWith(".d.ts") && file !== "index.d.ts" && file !== "api.d.ts")
-    .map((file) => rm(`dist/${file}`)),
-)
-
-for (const file of ["dist/index.d.ts", "dist/api.d.ts"]) {
-  if ((await Bun.file(file).text()).includes(["import", "("].join("")))
-    throw new Error(`${file} contains dynamic import syntax`)
-}

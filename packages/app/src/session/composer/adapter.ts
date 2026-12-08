@@ -32,6 +32,7 @@ export function createActiveComposerAdapter(input: {
 
   const adapter: ActiveComposerAdapter = {
     kind: "active-session",
+    canSend: () => !data.session.configuration(id),
     state,
     ready: prompt.ready,
     controls: input.controls,

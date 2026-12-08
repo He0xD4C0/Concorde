@@ -54,16 +54,17 @@ export const Plugin = define({
   effect: Effect.fn(function* (ctx) {
     yield* ctx.agent.transform((editor) => {
       editor.update(Agent.defaultID, (item) => {
-        item.name = Agent.Name.make("Build")
-        item.description = "The default agent. Executes tools based on configured permissions."
+        item.name = Agent.Name.make("Supervisor")
+        item.description = "Research, delegate work and inspect the results of direct executors."
+        item.system = "Coordinate the project. Read files and search when needed. Delegate edits, commands and browser interactions to general executors. Inspect their tool calls, errors and attachments before reporting completion."
         item.mode = "primary"
         item.permissions.push({ action: "question", resource: "*", effect: "allow" })
       })
 
       editor.update(Agent.ID.make("general"), (item) => {
-        item.name = Agent.Name.make("General")
+        item.name = Agent.Name.make("Executor")
         item.description =
-          "General-purpose agent for researching complex questions and executing multi-step tasks. Use this agent to execute multiple units of work in parallel."
+          "Execute assigned work using project files, commands and browser automation. Report verified results to the supervisor."
         item.mode = "subagent"
         item.permissions.push(
           { action: "question", resource: "*", effect: "deny" },

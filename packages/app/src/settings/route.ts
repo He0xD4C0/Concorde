@@ -2,6 +2,8 @@ import { canHoldProjectRoute, type SettingsServerAvailability } from "./servers/
 
 export type SettingsRootTab =
   | "general"
+  | "host-general"
+  | "desktop-plugins"
   | "appearance"
   | "notifications"
   | "shortcuts"
@@ -20,7 +22,7 @@ declare const pluginTab: unique symbol
 export type SettingsPluginTab = string & { readonly [pluginTab]: true }
 
 /** Root pages that show one server's settings: the selected server, or the default one. */
-export type SettingsServerTab = "projects" | "workspaces" | "providers" | "models" | "extensions"
+export type SettingsServerTab = "host-general" | "projects" | "workspaces" | "providers" | "extensions"
 
 export type SettingsProjectTab = "general" | "workspaces" | "extensions"
 
@@ -47,6 +49,8 @@ export type SettingsTransientView = Pick<SettingsView, "target" | "searchActivat
 
 const rootTabs: Record<SettingsRootTab, true> = {
   general: true,
+  "host-general": true,
+  "desktop-plugins": true,
   appearance: true,
   notifications: true,
   shortcuts: true,
@@ -107,12 +111,12 @@ export function parseSettingsView(
 export function settingsViewUrl(view: SettingsView) {
   const params = new URLSearchParams()
 
-  if (view.server) params.set("server", view.server)
+  if (view.server !== undefined) params.set("server", view.server)
 
   if (view.type === "project") params.set("project", view.project)
 
   // A server without a tab names the Servers page, so a root view with a server always names its tab.
-  if (view.tab !== "general" || (view.type === "root" && view.server)) params.set("tab", view.tab)
+  if (view.tab !== "general" || (view.type === "root" && view.server !== undefined)) params.set("tab", view.tab)
 
   if (view.tab === "extensions" && view.subtab) params.set("subtab", view.subtab)
   const search = params.toString()
@@ -134,9 +138,8 @@ export function settingsViewRedirect(input: {
   if (!view.server || !input.loaded) return
   const server = input.servers.find((item) => item.key === view.server)
 
-  if (view.type === "root") return server ? undefined : { ...view, server: undefined }
-
-  if (!server) return { type: "root", tab: "projects" }
+  if (!server) return { type: "root", tab: "servers", server: "" }
+  if (view.type === "root") return
 
   // A signed-out or unreachable server has no project to show; its Projects page shows why and offers a retry.
   if (!canHoldProjectRoute(server.availability)) return { type: "root", tab: "projects", server: server.key }
@@ -157,4 +160,19 @@ export function isProjectTab(value: string): value is SettingsProjectTab {
 
 function isSubtab(value: string): value is NonNullable<SettingsView["subtab"]> {
   return Object.hasOwn(subtabs, value)
+}
+
+const serverTabs = {
+  "host-general": true,
+  providers: true,
+  extensions: true,
+  projects: true,
+  workspaces: true,
+} satisfies Record<SettingsServerTab, true>
+
+export function settingsViewForHost(view: SettingsView, server: string): SettingsView {
+  if (view.type === "project") return { type: "root", tab: "projects", server }
+
+  const tab = Object.hasOwn(serverTabs, view.tab) ? view.tab : "host-general"
+  return { type: "root", tab, server, subtab: tab === "extensions" ? view.subtab : undefined }
 }

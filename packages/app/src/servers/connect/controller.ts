@@ -18,7 +18,11 @@ import { useRedeemPairing } from "./redeem"
 import { redeemPairingLink } from "./pairing"
 
 export type ServerConnectControllerOptions =
-  | { readonly surface: "screen"; readonly target: Extract<ServerConnectTarget, { kind: "connect" }> }
+  | {
+      readonly surface: "screen"
+      readonly target: Extract<ServerConnectTarget, { kind: "connect" }>
+      readonly onSave?: (server: ServerConnection.Http) => void
+    }
   | {
       readonly surface: "dialog"
       readonly target: Exclude<ServerConnectTarget, { kind: "connect" }>
@@ -144,11 +148,11 @@ export function createServerConnectController(options: ServerConnectControllerOp
           (server): server is ServerConnection.Http => server.type === "http" && server.http.url === action.http.url,
         )
 
-        servers.add(
-          existing
-            ? { ...existing, http: action.http }
-            : { type: "http", displayName: action.displayName, http: action.http },
-        )
+        const connection: ServerConnection.Http = existing
+          ? { ...existing, http: action.http }
+          : { type: "http", displayName: action.displayName, http: action.http }
+        servers.add(connection)
+        if (options.surface === "screen") options.onSave?.(connection)
 
         return
       }

@@ -354,13 +354,14 @@ test.describe("touch", () => {
     await expect(page.getByRole("menuitemradio", { name: "Preferences", exact: true })).toBeHidden()
     await expect(settings).toBeVisible()
     await menu.click()
-    await page.getByRole("menuitemradio", { name: "Models", exact: true }).click()
-    await expect(settings.getByRole("heading", { name: "Models", exact: true })).toBeVisible()
-    await expect(settings.getByRole("button", { name: "Models", exact: true })).toBeVisible()
+    await page.getByRole("menuitemradio", { name: "Model visibility", exact: true }).click()
+    await expect(panel.getByRole("heading", { name: "Model visibility", exact: true })).toBeVisible()
+    const models = settings.getByRole("button", { name: "Model visibility", exact: true })
+    await expect(models).toBeVisible()
     await expect(settings.getByRole("switch", { name: "Claude Opus 4.6", exact: true })).toBeAttached()
     await expect
       .poll(async () => {
-        const navigation = await settings.getByRole("button", { name: "Models", exact: true }).boundingBox()
+        const navigation = await models.boundingBox()
         const content = await panel.boundingBox()
 
         return !!navigation && !!content && navigation.y + navigation.height <= content.y

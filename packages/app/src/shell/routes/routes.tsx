@@ -135,8 +135,8 @@ function AppLayout(props: ParentProps) {
   const open = () => (tabs.restoreReady() ? (key: string) => sessionKeyOpen(key, tabs.store, servers.scope) : undefined)
 
   return (
-    <Show when={servers.list.length > 0 && !signedOut()} fallback={<ConnectServerScreen url={signedOut()?.http.url} />}>
-      <LayoutProvider open={open}>
+    <LayoutProvider open={open}>
+      <Show when={servers.list.length > 0 && !signedOut()} fallback={<ConnectServerScreen url={signedOut()?.http.url} />}>
         <SettingsSurfaceProvider>
           <PluginAttachment>
             <AutomationSourceProvider>
@@ -144,7 +144,7 @@ function AppLayout(props: ParentProps) {
             </AutomationSourceProvider>
           </PluginAttachment>
         </SettingsSurfaceProvider>
-      </LayoutProvider>
-    </Show>
+      </Show>
+    </LayoutProvider>
   )
 }

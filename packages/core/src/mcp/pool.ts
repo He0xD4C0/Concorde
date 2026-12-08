@@ -83,6 +83,7 @@ export const key = (
     protocol: input.config.protocol ?? "auto",
     disabled: null,
     pool: null,
+    toolGrants: input.config.toolGrants ?? null,
   }
   if ("credential" in input) {
     const oauth = input.config.oauth

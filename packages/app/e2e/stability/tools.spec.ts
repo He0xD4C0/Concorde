@@ -62,6 +62,13 @@ test.describe("timeline tool state stability", () => {
 
     await timeline.send(status("busy"), 120)
 
+    for (const pair of [ids.slice(0, 2), ids.slice(3)]) {
+      const keys = pair.map((id) => renderedPartID(`prt_state_${id}`)).join(",")
+      const group = page.locator(`[data-timeline-part-ids="${keys}"]`)
+      await group.getByRole("button", { expanded: false }).filter({
+        has: page.locator('[data-component="context-tool-group-trigger"]'),
+      }).click()
+    }
     for (const id of ids) await timeline.waitForPart(`prt_state_${id}`)
     await expect(page.locator(`[data-timeline-part-id="${renderedPartID(questionID)}"]`)).toHaveCount(0)
     await expect(page.locator(`[data-timeline-part-id="${renderedPartID(todoID)}"]`)).toHaveCount(0)
@@ -113,6 +120,16 @@ test.describe("timeline tool state stability", () => {
       350,
     )
     await timeline.waitForPart(questionID)
+    await expect(page.locator(`[data-timeline-part-id="${renderedPartID(questionID)}"]`)).toContainText(
+      "Keep it stable",
+    )
+    await expect(
+      page.locator(`a[href$="/session/${childID}"]`, { has: page.locator('[data-component="task-tool-card"]') }),
+    ).toBeVisible()
+    await expect(
+      page.locator(`[data-timeline-part-id="${renderedPartID("prt_state_websearch")}"]`)
+        .getByRole("button", { name: /Exa Web Search/ }),
+    ).toBeVisible()
     await timeline.send(status("idle"), 500)
     const trace = await stopVisualProbe<keyof typeof regions>(page)
     await reportVisualStability(
@@ -129,14 +146,7 @@ test.describe("timeline tool state stability", () => {
         { type: "label-stability", regions: "all" },
       ]),
     )
-    await expect(page.locator(`[data-timeline-part-id="${renderedPartID(questionID)}"]`)).toContainText(
-      "Keep it stable",
-    )
     await expect(page.locator(`[data-timeline-part-id="${renderedPartID(todoID)}"]`)).toHaveCount(0)
-    await expect(
-      page.locator(`a[href$="/session/${childID}"]`, { has: page.locator('[data-component="task-tool-card"]') }),
-    ).toBeVisible()
-    await expect(page.getByRole("button", { name: /Exa Web Search/ })).toBeVisible()
   })
 
   test("keeps an expanded mixed context group stable through staggered completion and error", async ({
@@ -165,14 +175,14 @@ test.describe("timeline tool state stability", () => {
     await timeline.send(status("busy"), 100)
     const groupSelector = `[data-timeline-part-ids="${ids.join(",")}"]`
     const group = page.locator(groupSelector)
+    const toggle = group.getByRole("button").filter({ has: page.locator('[data-component="context-tool-group-trigger"]') })
     await expect(group).toBeVisible()
-    await group.locator('[data-slot="collapsible-trigger"]').click()
-    await expect(group.locator('[data-slot="collapsible-trigger"]')).toHaveAttribute("aria-expanded", "true")
+    await toggle.click()
+    await expect(toggle).toHaveAttribute("aria-expanded", "true")
 
     const regions = defineVisualRegions({
       status: {
-        selector: `${groupSelector} [data-component="tool-status-title"]`,
-        opacitySelectors: ['[data-slot="tool-status-active"]', '[data-slot="tool-status-done"]'],
+        selector: `${groupSelector} [data-component="context-tool-group-trigger"]`,
       },
       context: { selector: groupSelector, closest: '[data-timeline-row="AssistantPart"]' },
       following: {
@@ -194,7 +204,8 @@ test.describe("timeline tool state stability", () => {
       110,
     )
     await timeline.send(partUpdated(toolPart(ids[2]!, tools[2]!, "completed", inputs[2]!)), 250)
-    await expect(group.locator('[data-component="tool-status-title"]')).toHaveAttribute("aria-label", "Explored")
+    await expect(group.getByRole("button", { name: "Used 4 Read, Glob, Grep, List", exact: true })).toBeVisible()
+    await expect(group.getByRole("button", { name: /Read a\.ts Read interrupted/ })).toBeVisible()
     await timeline.send(status("idle"), 700)
     const trace = await stopVisualProbe<keyof typeof regions>(page)
     await reportVisualStability(
@@ -212,14 +223,14 @@ test.describe("timeline tool state stability", () => {
         { type: "flow", regions: ["context", "following"] },
       ]),
     )
-    await expect(group.locator('[data-component="tool-status-title"]')).toHaveAttribute("aria-label", "Explored")
-    await expect(group.locator('[data-slot="collapsible-trigger"]')).toHaveAttribute("aria-expanded", "true")
-    await group.locator('[data-slot="collapsible-trigger"]').click()
-    await expect(group.locator('[data-slot="collapsible-trigger"]')).toHaveAttribute("aria-expanded", "false")
+    await expect(group.getByRole("button", { name: "Used 4 Read, Glob, Grep, List", exact: true })).toBeVisible()
+    await expect(toggle).toHaveAttribute("aria-expanded", "true")
+    await toggle.click()
+    await expect(toggle).toHaveAttribute("aria-expanded", "false")
     await timeline.send(partUpdated(textPart("prt_ctx_late_sibling", "Later sibling content")), 200)
-    await expect(group.locator('[data-slot="collapsible-trigger"]')).toHaveAttribute("aria-expanded", "false")
-    await group.locator('[data-slot="collapsible-trigger"]').click()
-    await expect(group.locator('[data-slot="collapsible-trigger"]')).toHaveAttribute("aria-expanded", "true")
+    await expect(toggle).toHaveAttribute("aria-expanded", "false")
+    await toggle.click()
+    await expect(toggle).toHaveAttribute("aria-expanded", "true")
   })
 })
 

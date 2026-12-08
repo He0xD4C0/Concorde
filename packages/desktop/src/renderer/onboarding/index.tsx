@@ -74,7 +74,7 @@ export function DesktopFirstLaunchOnboarding(props: {
           servers: server.list.map(ServerConnection.key),
         })
 
-        return void props.api.finishFirstLaunchOnboarding(effect.shouldTrigger).then(
+        return void props.api.finishFirstLaunchOnboarding(false).then(
           (directory) => dispatch({ type: "finish.succeeded", directory }),
           (error) => dispatch({ type: "finish.failed", error, revealed: revealed() }),
         )

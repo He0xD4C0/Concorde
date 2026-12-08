@@ -602,11 +602,18 @@ for (const device of ["Pixel 7", "iPhone 13"]) {
           const before = await anchor.evaluate((element) => element.getBoundingClientRect().top)
           await page.mouse.down()
           expect(await anchor.evaluate((element) => element.getBoundingClientRect().top)).toBeCloseTo(before, 0)
+          const availableScroll = await scroller.evaluate((element) => element.scrollHeight - element.clientHeight)
+          const availableDrag = await thumb!.evaluate((element) => {
+            const track = element.closest<HTMLElement>('[data-slot="session-timeline-visible"]')!
+            return track.clientHeight - element.clientHeight - 16
+          })
+          expect(availableDrag).toBeGreaterThan(0)
+          const expectedShift = (4 * availableScroll) / availableDrag
           await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2 - 4)
-          await expect
-            .poll(() => anchor.evaluate((element) => element.getBoundingClientRect().top))
-            .toBeGreaterThan(before)
-          expect((await anchor.evaluate((element) => element.getBoundingClientRect().top)) - before).toBeLessThan(60)
+          await expect.poll(async () => {
+            const shift = await anchor.evaluate((element) => element.getBoundingClientRect().top) - before
+            return Math.abs(shift - expectedShift)
+          }).toBeLessThan(2)
 
           if (growsDuringDrag) {
             const prefix = scroller.locator("[data-timeline-key]", {
@@ -724,13 +731,16 @@ for (const device of ["Pixel 7", "iPhone 13"]) {
           const devtools = await page.context().newCDPSession(page)
 
           if (detach === "scroll") {
-            const bounds = (await scroller.boundingBox())!
             // The timeline scrolls on under the composer, and rows behind it stay mounted, so the drag must carry the
             // touched row past the bottom of the screen before virtualization removes it.
-            const touched = page.getByText("Part 68.", { exact: true })
-            await expect(touched).toBeInViewport()
+            const touched = page.getByText("Part 70.", { exact: true })
+            await expect(touched).toBeInViewport({ ratio: 1 })
             const box = (await touched.boundingBox())!
-            const point = { x: bounds.x + 100, y: box.y + box.height / 2 }
+            const point = { x: box.x + Math.min(25, box.width / 2), y: box.y + box.height / 2 }
+            await expect.poll(() => touched.evaluate((element, point) => {
+              const target = document.elementFromPoint(point.x, point.y)
+              return target !== null && element.contains(target)
+            }, point)).toBe(true)
             await devtools.send("Input.dispatchTouchEvent", {
               type: "touchStart",
               touchPoints: [point],
@@ -738,7 +748,7 @@ for (const device of ["Pixel 7", "iPhone 13"]) {
             })
 
             // Far enough that the delayed image above the anchor comes back into the mounted window.
-            for (let step = 1; step <= 25; step++)
+            for (let step = 1; step <= 26; step++)
               await devtools.send("Input.dispatchTouchEvent", {
                 type: "touchMove",
                 touchPoints: [{ x: point.x, y: point.y + step * 30 }],

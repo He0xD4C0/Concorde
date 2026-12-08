@@ -1,9 +1,11 @@
 export * as ConfigWebSearch from "./websearch.js"
 
 import { Schema } from "effect"
+import { optional } from "../schema.js"
 import { WebSearch } from "../websearch.js"
 
 export class Info extends Schema.Class<Info>("ConfigWebSearch.Info")({
+  url: Schema.String.pipe(optional).annotate({ description: "Base URL of the selected SearXNG instance" }),
   provider: Schema.Union([
     Schema.Literal("random").annotate({
       description:

@@ -228,11 +228,16 @@ const layer = Layer.effect(
             ]
           }),
         )
-        if (disableFree)
-          for (const providerID of [Provider.ID.opencode, Provider.ID.make("opencode-go")])
-            byProvider.get(providerID)?.forEach((model, id, models) => {
-              if (!model.cost.some((cost) => cost.input > 0)) models.delete(id)
-            })
+        byProvider.forEach((models, providerID) =>
+          models.forEach((model, id) => {
+            const openCode = providerID === Provider.ID.opencode || model.canonical === Provider.ID.opencode
+            // Hosted Console free-tier chat models require the official client.
+            const hostedFreeChat =
+              openCode && (model.type ?? "chat") === "chat" && Provider.isHostedConsole(model.settings)
+            const explicitlyDisabled = disableFree && (providerID === Provider.ID.opencode || providerID === "opencode-go")
+            if ((hostedFreeChat || explicitlyDisabled) && !model.cost.some((cost) => cost.input > 0)) models.delete(id)
+          }),
+        )
         // A model's speeds ("gpt-5.5-fast") are offered only while the model is: whatever disabled or removed the
         // model, such as a workspace's settings, did not name its speeds.
         byProvider.forEach((models) =>

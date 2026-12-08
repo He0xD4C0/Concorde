@@ -101,6 +101,7 @@ describe("createWorktreeInventory", () => {
     const result = setup(async () => [...rows])
     expect(await result.inventory.list("project")).toEqual(rows)
     const pending = result.inventory.refresh("project")
+    expect(result.inventory.refresh("project")).toBe(pending)
     rows.push({ directory: "/external" })
     expect(result.inventory.cached("project")).toEqual([{ directory: "/repo" }])
     result.refreshed.resolve()

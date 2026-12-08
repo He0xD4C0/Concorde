@@ -132,6 +132,7 @@ export const layer = Layer.effect(
       })
     })
     const coordinator = yield* SessionRunCoordinator.make<SessionSchema.ID, SessionRunner.RunError, InterruptReason>({
+      withAdmission: jobs.withAdmission,
       started: (sessionID) =>
         reportLifecycle(
           sessionID,

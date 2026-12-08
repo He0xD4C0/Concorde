@@ -7,6 +7,7 @@ import type {
 } from "@opencode/client/promise"
 import { createSimpleContext } from "@opencode/ui/context"
 import { PreloadMultiFileDiffResult } from "@pierre/diffs/ssr"
+import type { JSX } from "solid-js"
 
 export type SessionSummary = Pick<SessionInfo, "id" | "parentID" | "title" | "time">
 
@@ -87,6 +88,7 @@ export const {
     readMedia?: ReadMediaUrlFn
     peekMedia?: PeekMediaUrlFn
     toolFile?: ToolFileSource
+    renderToolOutput?: (sessionID: string, callID: string, legacy?: boolean) => JSX.Element
     onNavigateToSession?: NavigateToSessionFn
     onSessionHref?: SessionHrefFn
     /** Resolved feature flags of the session's location, from the server's experimental flag endpoint. */
@@ -122,6 +124,7 @@ export const {
       readMedia: props.readMedia,
       peekMedia: props.peekMedia,
       toolFile: props.toolFile,
+      renderToolOutput: props.renderToolOutput,
     }
   },
 })

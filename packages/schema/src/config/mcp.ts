@@ -12,6 +12,7 @@ export const OAuth = Mcp.OAuthConfig
 export type OAuth = Mcp.OAuthConfig
 export const Remote = Mcp.RemoteConfig
 export type Remote = Mcp.RemoteConfig
+export const ToolGrant = Mcp.ToolGrant
 export const Server = Mcp.ServerConfig
 export const Protocol = Mcp.Protocol
 export type Protocol = Mcp.Protocol

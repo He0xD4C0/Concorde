@@ -272,6 +272,7 @@ const schema: Omit<DatabaseMigration.Migration, "id"> = {
           \`summary_deletions\` integer,
           \`summary_files\` integer,
           \`summary_diffs\` text,
+          \`concorde\` text,
           \`metadata\` text,
           \`cost\` real DEFAULT 0 NOT NULL,
           \`tokens_input\` integer DEFAULT 0 NOT NULL,
@@ -294,6 +295,17 @@ const schema: Omit<DatabaseMigration.Migration, "id"> = {
           \`time_suspended\` integer,
           \`resume_attempts\` integer DEFAULT 0 NOT NULL,
           CONSTRAINT \`fk_session_v2_project_id_project_id_fk\` FOREIGN KEY (\`project_id\`) REFERENCES \`project\`(\`id\`) ON DELETE CASCADE
+        );
+      `)
+      yield* tx.run(`
+        CREATE TABLE \`session_tool_output\` (
+          \`session_id\` text NOT NULL,
+          \`message_id\` text NOT NULL,
+          \`call_id\` text NOT NULL,
+          \`data\` blob NOT NULL,
+          CONSTRAINT \`session_tool_output_pk\` PRIMARY KEY(\`session_id\`, \`message_id\`, \`call_id\`),
+          CONSTRAINT \`fk_session_tool_output_session_id_session_v2_id_fk\` FOREIGN KEY (\`session_id\`) REFERENCES \`session_v2\`(\`id\`) ON DELETE CASCADE,
+          CONSTRAINT \`fk_session_tool_output_message_id_session_message_id_fk\` FOREIGN KEY (\`message_id\`) REFERENCES \`session_message\`(\`id\`) ON DELETE CASCADE
         );
       `)
       yield* tx.run(`

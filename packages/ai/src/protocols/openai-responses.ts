@@ -112,6 +112,7 @@ const OpenAIResponsesTools = Schema.Union([
   OpenResponses.CustomTool,
   OpenAIResponsesNamespace,
   OpenAIResponsesImageGenerationTool,
+  Schema.Struct({ type: Schema.tag("web_search") }),
 ])
 
 const OpenAIResponsesToolChoice = Schema.Union([
@@ -207,6 +208,8 @@ const lowerTool = Effect.fnUntraced(function* (
   tool: ToolDefinition,
   custom: ReadonlyMap<string, OpenAIFreeform.Custom>,
 ) {
+  const hosted = tool.native?.openai
+  if (ProviderShared.isRecord(hosted) && hosted.type === "web_search") return { type: "web_search" } as const
   const native = nativeImageToolInput(tool)
   if (native !== undefined) {
     if (Schema.is(OpenAIResponsesImageGenerationTool)(native)) return native
@@ -322,6 +325,9 @@ const fromRequest = Effect.fn("OpenAIResponses.fromRequest")(function* (request:
     model: conversation.model,
     input: [...layout.head, ...conversation.input],
     ...generation,
+    ...(layout.tools?.some((tool) => tool.type === "web_search")
+      ? { include: [...new Set([...(generation.include ?? []), "web_search_call.action.sources"])] }
+      : {}),
     ...Cache.openAIRequestTTL(requestTTL(request)),
     ...(generation.reasoning || reasoning.reasoningMode || reasoning.reasoningContext
       ? {

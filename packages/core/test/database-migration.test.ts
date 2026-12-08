@@ -27,6 +27,7 @@ import scheduleChecksMigration from "@opencode/core/database/migration/202610291
 import automationMigration from "@opencode/core/database/migration/20261116043204_automation"
 import automationEventPosition from "@opencode/core/database/migration/20261116181958_automation_event_position"
 import automationActiveIndex from "@opencode/core/database/migration/20261116213417_automation_active_index"
+import sessionToolOutputMigration from "@opencode/core/database/migration/20261206115407_session_tool_output"
 import { Global } from "@opencode/util/global"
 
 const run = <A, E>(
@@ -196,6 +197,52 @@ describe("DatabaseMigration", () => {
           yield* db.get(sql`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'session_pending'`),
         ).toBeUndefined()
         expect(yield* db.get(sql`SELECT count(*) AS count FROM migration`)).toEqual({ count: migrations.length })
+      }),
+    )
+  })
+
+  test("moves inline tool output out of split messages, whole messages, and stored events", async () => {
+    await run(
+      Effect.gen(function* () {
+        const db = yield* makeDb
+        yield* db.run("CREATE TABLE session_v2 (id text PRIMARY KEY)")
+        yield* db.run("CREATE TABLE session_message (id text PRIMARY KEY, session_id text, type text, data text)")
+        yield* db.run(
+          "CREATE TABLE session_part (message_id text, session_id text, call_id text, type text, data text)",
+        )
+        yield* db.run("CREATE TABLE event (aggregate_id text, type text, data text)")
+        yield* db.run("INSERT INTO session_v2 VALUES ('ses_archive')")
+        const text = "Old output 😀\0" + "x".repeat(52_000)
+        const metadata = { truncated: true, concordeFullText: text }
+        const part = { type: "tool", id: "call_old", state: { metadata } }
+        const before = { type: "text", text: "Before the tool" }
+        const after = { type: "text", text: "After the tool" }
+        yield* db.run(sql`INSERT INTO session_message VALUES
+          ('msg_whole', 'ses_archive', 'assistant', ${JSON.stringify({ content: [before, part, after] })}),
+          ('msg_split', 'ses_archive', 'assistant', '{}')
+        `)
+        yield* db.run(
+          sql`INSERT INTO session_part VALUES ('msg_split', 'ses_archive', 'call_old', 'tool', ${JSON.stringify(part)})`,
+        )
+        yield* db.run(sql`INSERT INTO event VALUES ('ses_archive', 'session.tool.success.2',
+          ${JSON.stringify({ assistantMessageID: "msg_split", id: "call_old", metadata })})`)
+
+        yield* DatabaseMigration.applyOnly(db, [sessionToolOutputMigration])
+        const archived = yield* db.all<{ message_id: string; data: Uint8Array }>(
+          sql`SELECT message_id, data FROM session_tool_output ORDER BY message_id`,
+        )
+        expect(archived.map((row) => [row.message_id, Buffer.from(row.data).toString("utf8")])).toEqual([
+          ["msg_split", text],
+          ["msg_whole", text],
+        ])
+        const bounded = { truncated: true, concordeOutputStored: true }
+        const migrated = { ...part, state: { metadata: bounded } }
+        const message = yield* db.get<{ data: string }>(sql`SELECT data FROM session_message WHERE id = 'msg_whole'`)
+        expect(JSON.parse(message!.data)).toEqual({ content: [before, migrated, after] })
+        const split = yield* db.get<{ data: string }>(sql`SELECT data FROM session_part`)
+        expect(JSON.parse(split!.data)).toEqual(migrated)
+        const event = yield* db.get<{ data: string }>(sql`SELECT data FROM event`)
+        expect(JSON.parse(event!.data)).toEqual({ assistantMessageID: "msg_split", id: "call_old", metadata: bounded })
       }),
     )
   })

@@ -393,7 +393,7 @@ export function createSessionTimelineRowRenderer(input: {
               {
                 type: "text",
                 id: ref.partID,
-                render: () => <SessionAssistantContent message={message} content={content} contentID={ref.partID} />,
+                render: () => <SessionAssistantContent sessionID={input.sessionID()} message={message} content={content} contentID={ref.partID} />,
               },
             ]
 
@@ -437,6 +437,7 @@ export function createSessionTimelineRowRenderer(input: {
       return (
         <div class="contents" data-notices-only={parts().every((part) => part.type === "notice") ? "" : undefined}>
           <SessionContextToolGroup
+            sessionID={input.sessionID()}
             parts={parts()}
             patchGroupKey={(tools) => {
               const parts = tools.map((tool) => patchPartKeys.get(tool)!)
@@ -683,6 +684,7 @@ export function createSessionTimelineRowRenderer(input: {
           <Show when={content()}>
             {(content) => (
               <SessionAssistantContent
+                sessionID={input.sessionID()}
                 message={message()}
                 content={content()}
                 contentID={ref()!.partID}
@@ -1514,7 +1516,15 @@ export function createSessionTimelineRowRenderer(input: {
     return (
       <Frame row={current()}>
         <div data-slot="session-turn-message-container" class={`w-full ${padding()}`}>
-          <Switch fallback={<SessionError message={current().text} />}>
+          <Switch
+            fallback={
+              <SessionError
+                message={
+                  current().kind === "upgrade-required" ? i18n.t("ui.sessionTurn.providerUpgradeRequired") : current().text
+                }
+              />
+            }
+          >
             <Match when={budgetLimit()}>
               {(notice) => (
                 <div

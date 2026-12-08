@@ -1,45 +1,27 @@
-# OpenCode Desktop
+# Concorde 桌面端
 
-The OpenCode Desktop app, built with Electron.
+Windows 桌面端使用 Electron，安装包内含 Core 和命令沙箱。安装、远程连接与完整构建步骤见[项目指南](../../README.md)。
 
-## Development
+## 开发与打包
 
-```bash
-bun install
-bun dev
+在仓库根目录安装依赖并启动桌面开发环境。
+
+```sh
+bun install --frozen-lockfile
+bun run dev:desktop
 ```
 
-## Build
+正式打包时先按项目指南编译同一目标平台的 Core，再依次运行以下命令。
 
-`bun run build` prepares `resources/` (icons, metainfo and the bundled CLI) and builds the app into `out/`.
-`bun run pack` then packages it, unsigned, into `dist/desktop/` at the repository root: a `.app` tarball on macOS,
-the unpacked app on Windows, and AppImage/deb/rpm on Linux. The release workflow signs and notarizes afterwards.
-
-```bash
-bun run build && bun run pack
+```sh
+bun run --cwd packages/desktop build
+bun run --cwd packages/desktop pack
 ```
 
-Both read the same environment as every other release package:
-
-| Variable           | Meaning                                                                                                         |
-| ------------------ | --------------------------------------------------------------------------------------------------------------- |
-| `OPENCODE_CHANNEL` | `dev` (default), `beta`, or `latest`/`prod`. Picks the app identity, icons and bundled CLI.                     |
-| `OPENCODE_VERSION` | Version stamped into the app and its packages.                                                                  |
-| `OPENCODE_TARGET`  | `darwin-arm64`, `darwin-x64`, `windows-arm64`, `windows-x64`, `linux-x64`, `linux-arm64`. Defaults to the host. |
-
-The CLI is placed outside `app.asar` in the application's resources directory, and packaging fails if it is missing.
-`bun run build` uses `packages/cli/dist` when that holds the target's CLI. Otherwise `dev` (and `local`, unset or unrecognized)
-downloads the published dev CLI, `beta` downloads the beta CLI, and `prod`/`latest` fail.
-
-`bun dev` is separate from packaging: it uses local renderer/server mode, the dev app identity, and the CLI source by
-default. `bun dev --download-server <version>` instead downloads that CLI version for local development.
-
-## Beta channel
-
-Every push to the `beta` branch publishes OpenCode Beta (`ai.opencode.desktop.beta`) as version `0.0.0-beta-<run>` to
-the `beta` update channel. Beta publishes only the desktop app; the CLI and SDK packages ship
-from `dev`. Install it from `https://opencode.ai/update/api/beta/desktop/opencode/<asset>`, for example
-`opencode-desktop-mac-arm64.dmg` or `opencode-desktop-win-x64.exe`. Installed builds update in place on every platform.
+- `build` 将主进程、预加载脚本和界面编译到 `packages/desktop/out/`。
+- `preview` 从 `packages/cli/dist/` 运行对应目标的 Core。
+- `pack` 从 `packages/cli/dist/` 读取对应目标的 Core 和沙箱，从[图标源目录](icons/README.md)读取桌面图标，并将目标安装包写入仓库根目录的 `dist/desktop/`。Windows x64 当前用户安装包的文件名为 `Concorde-win-x64-<版本>.exe`。
+- `OPENCODE_TARGET` 指定构建目标，如 `windows-x64`。`OPENCODE_VERSION` 指定发行版本。Windows 的 `pack` 使用随包 Core 的版本，显式指定的版本必须一致。开发、测试和正式渠道分别使用 `dev`、`beta` 和 `latest`（或 `prod`），由 `OPENCODE_CHANNEL` 选择。
 
 ## Startup benchmark
 
@@ -57,13 +39,8 @@ and `SENTRY_*` environment removed), so it never touches the developer's app, pr
 | dev start to Home               | `bun dev:desktop` with Vite's caches and `out` deleted.                             | Home         |
 
 ```bash
-# A returning user's launches of two packaged builds (pack each with OPENCODE_CHANNEL=beta or prod), or two installed
-# channels.
-strobe bench perf/startup.bench.ts --target desktop --base exe:<old>/OpenCode.exe --head exe:<new>/OpenCode.exe
-strobe bench perf/startup.bench.ts --target desktop --base app:opencode --head app:opencode-beta
-
-# The first launch after an install.
-strobe bench perf/startup.bench.ts --target install --base app:opencode --head app:opencode-beta
+# Compare packaged executables.
+strobe bench perf/startup.bench.ts --target desktop --base exe:<old>/Concorde.exe --head exe:<new>/Concorde.exe
 
 # The dev loop's cold start, dev against this checkout.
 strobe bench perf/startup.bench.ts --target dev --base origin/dev --head .
@@ -81,7 +58,3 @@ first launch of each build is discarded, because a new binary pays the antivirus
 returning-user cases keep the GPU shader caches their build compiled in earlier launches, as a person's machine has
 them; `first launch` starts each launch without them. `--why always` adds a profiled
 launch per build: the main process and the renderer, both from their first statement.
-
-A packaged beta or prod build registers itself as the `opencode://` handler when it starts, even from the bench; the
-installed app takes the registration back on its next launch. Those channels run with `HTTPS_PROXY` pointed at a
-closed port (`--offline` forces it for dev) so the updater's first check fails fast instead of reaching GitHub.

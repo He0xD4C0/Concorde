@@ -203,9 +203,8 @@ export const Request = Schema.Struct({
     description:
       'When it runs: { type: "at", at: "in 20 minutes" | "2026-10-27T09:00" }, { type: "every", every: "1 hour" } or { type: "cron", cron: "0 9 * * 1-5" }, each with an optional tz. Or { type: "event", server, event, args? } for a connected MCP server advertising push delivery.',
   }),
-  action: ActionInput.annotate({
-    description:
-      'What it does: { type: "prompt", prompt, to? } sends a prompt; { type: "code", code, args? } runs Code Mode; { type: "shell", command } runs a fixed shell command.',
+  action: PromptActionInput.annotate({
+    description: 'Sends a prompt to the owning primary session or a direct executor.',
   }),
   expires: Schema.String.pipe(optional).annotate({
     description: 'When it stops for good: an instant, a wall-clock time in tz, or "in 8 hours".',
@@ -214,7 +213,7 @@ export const Request = Schema.Struct({
 export interface Request extends Schema.Schema.Type<typeof Request> {}
 
 export const CreateInput = Schema.Struct({
-  // A creating Session supplies the directory, default recipient, and authority for code or child actions.
+  // A creating Session supplies the directory and default recipient.
   sessionID: SessionID.pipe(optional),
   directory: Schema.String.annotate({
     description: "Where it runs when there is no Session. Defaults to the server user's home folder.",

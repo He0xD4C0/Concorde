@@ -258,6 +258,7 @@ async function run(input: {
   turn: (inboxID: string) => V2Event[]
   pendingForms?: FormInfo[]
   standalone?: boolean
+  auto?: boolean
   format?: "default" | "json"
   cancel?: (input: { sessionID: string; formID: string }) => Promise<void>
   renderTool?: (part: SessionMessageAssistantTool) => Promise<void>
@@ -292,6 +293,7 @@ async function run(input: {
   })()
   spyOn(sdk.event, "subscribe").mockImplementation((() => stream) as typeof sdk.event.subscribe)
   spyOn(sdk.permission, "list").mockImplementation(() => ok([]) as never)
+  spyOn(sdk.permission, "reply").mockImplementation(() => ok(undefined) as never)
   spyOn(sdk.session.form, "list").mockImplementation(
     (request) => ok(input.pendingForms?.filter((item) => item.sessionID === request.sessionID) ?? []) as never,
   )
@@ -338,7 +340,7 @@ async function run(input: {
     files: [],
     thinking: false,
     format: input.format ?? "default",
-    auto: false,
+    auto: input.auto ?? false,
     standalone: input.standalone ?? false,
     signal: input.signal ?? new AbortController().signal,
     renderTool: input.renderTool ?? (() => Promise.resolve()),
@@ -346,6 +348,34 @@ async function run(input: {
   })
   return sdk
 }
+
+test("a private non-interactive run rejects manual command approval even with auto enabled", async () => {
+  const sdk = await run({
+    standalone: true,
+    auto: true,
+    turn: (id) => [
+      prompted(id),
+      {
+        id: "evt_approval",
+        created: 0,
+        type: "permission.asked",
+        data: {
+          id: "per_command",
+          sessionID: "ses_child",
+          action: "shell",
+          resources: ["echo test"],
+          metadata: { concordeApproval: "command" },
+        },
+      },
+      settled(),
+    ],
+  })
+  expect(sdk.permission.reply).toHaveBeenCalledWith(expect.objectContaining({
+    sessionID: "ses_child",
+    requestID: "per_command",
+    decision: "reject",
+  }))
+})
 
 async function capture(input: Parameters<typeof run>[0]) {
   const stdout: string[] = []

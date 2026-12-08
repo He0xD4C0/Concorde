@@ -173,6 +173,8 @@ export const Plugin = {
               Effect.mapError((error) => {
                 const fallback = `Unable to search the web for ${input.query}`
                 if (!Schema.is(WebSearch.RequestError)(error)) return new ToolFailure({ message: fallback, error })
+                if ((error.providerID === "native" || error.providerID === "searxng") && error.cause instanceof Error)
+                  return new ToolFailure({ message: error.cause.message, error, metadata: { provider: error.providerID } })
                 const status = HttpClientError.isHttpClientError(error.cause) ? error.cause.response?.status : undefined
                 return new ToolFailure({
                   message: Schema.is(WebSearchMcp.ToolError)(error.cause)

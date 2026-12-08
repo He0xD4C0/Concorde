@@ -3,6 +3,7 @@ import { ConfigShell } from "@opencode/schema/config/shell"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 import { LocationQuery, locationQueryOpenApi } from "./location.js"
+import { InvalidRequestError } from "../errors.js"
 
 export const ConfigGroup = HttpApiGroup.make("server.config")
   .add(
@@ -35,6 +36,7 @@ export const ConfigGroup = HttpApiGroup.make("server.config")
     HttpApiEndpoint.patch("config.update", "/api/experimental/config", {
       payload: Config.Patch,
       success: HttpApiSchema.NoContent,
+      error: InvalidRequestError,
     }).annotateMerge(
       OpenApi.annotations({
         identifier: "experimental.config.update",

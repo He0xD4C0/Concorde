@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { parseSettingsView, settingsViewRedirect, settingsViewUrl, type SettingsView } from "./route"
+import { parseSettingsView, settingsViewForHost, settingsViewRedirect, settingsViewUrl, type SettingsView } from "./route"
 
 const parse = (view: SettingsView) => parseSettingsView(new URL(settingsViewUrl(view), "http://localhost").search)
 
@@ -75,8 +75,11 @@ describe("settings route", () => {
     expect(settingsViewRedirect({ view, loaded: true, servers: [local, wsl] })).toBeUndefined()
     expect(settingsViewRedirect({ view, loaded: true, servers: [local] })).toEqual({
       type: "root",
-      tab: "models",
-      server: undefined,
+      tab: "servers",
+      server: "",
+    })
+    expect(parse({ type: "root", tab: "servers", server: "" })).toEqual({
+      type: "root", tab: "servers", server: "", subtab: undefined,
     })
   })
 
@@ -94,7 +97,19 @@ describe("settings route", () => {
       expect(
         settingsViewRedirect({ view, loaded: true, servers: [local, { key: "wsl:Debian", availability }] }),
       ).toEqual({ type: "root", tab: "projects", server: "wsl:Debian" })
-    expect(settingsViewRedirect({ view, loaded: true, servers: [local] })).toEqual({ type: "root", tab: "projects" })
+    expect(settingsViewRedirect({ view, loaded: true, servers: [local] })).toEqual({ type: "root", tab: "servers", server: "" })
+  })
+
+  test("switches hosts without carrying search, project, or device-page targets across", () => {
+    expect(settingsViewForHost({ type: "root", tab: "extensions", subtab: "mcps", target: "old" }, "next")).toEqual({
+      type: "root", tab: "extensions", server: "next", subtab: "mcps",
+    })
+    expect(settingsViewForHost({ type: "root", tab: "models", server: "old" }, "next")).toMatchObject({
+      type: "root", tab: "host-general", server: "next",
+    })
+    expect(settingsViewForHost({ type: "project", project: "/old/project", tab: "general", server: "old" }, "next")).toEqual({
+      type: "root", tab: "projects", server: "next",
+    })
   })
 
   test("falls back for invalid scope and tab combinations", () => {

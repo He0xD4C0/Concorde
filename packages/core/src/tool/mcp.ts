@@ -4,15 +4,13 @@ import { ToolFailure } from "@opencode/ai/effect"
 import { McpEvent } from "@opencode/schema/mcp-event"
 import { Context, Effect, Fiber, type JsonSchema, Layer, Option, PubSub, Schema, Semaphore, Stream } from "effect"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
-import { extension } from "mime-types"
 import { Bus } from "../bus.js"
 
 import { Mcp } from "../mcp/index.js"
-import { Mime } from "../mime.js"
 import { Permission } from "../permission.js"
 import { Tool } from "../tool.js"
-import { ToolOutput } from "../tool-output.js"
-import { ReadToolFileSystem } from "./read-filesystem.js"
+import { Mcp as McpSchema } from "@opencode/schema/mcp"
+import { SessionStore } from "../session/store.js"
 import { effectiveName, normalizedName } from "./runtime.js"
 
 const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown))
@@ -41,7 +39,7 @@ export const layer = Layer.effect(
     const tools = yield* Tool.Service
     const bus = yield* Bus.Service
     const permission = yield* Permission.Service
-    const toolOutput = yield* ToolOutput.Service
+    const sessions = yield* SessionStore.Service
     const lock = Semaphore.makeUnsafe(1)
     let discovered: Mcp.Tool[] = []
 
@@ -52,23 +50,35 @@ export const layer = Layer.effect(
           discovered = yield* mcp.tools()
           yield* tools.transform((editor) => {
             for (const tool of discovered) {
+              const grant = tool.grant
+              if (!grant) continue
               editor.add({
                 name: tool.name,
-                options: { namespace: namespace(tool.server), codemode: tool.codemode !== false },
+                options: { namespace: namespace(tool.server), codemode: false, concordeMcp: grant },
                 description: tool.description ?? "",
                 input: tool.inputSchema as JsonSchema.JsonSchema,
                 output: (tool.outputSchema ?? {}) as JsonSchema.JsonSchema,
                 execute: (input, context) =>
                   Effect.gen(function* () {
-                    yield* permission.assert({
-                      action: name(tool.server, tool.name),
-                      resources: ["*"],
-                      save: ["*"],
-                      metadata: { input: input ?? {} },
-                      ...Permission.invocation(context),
-                    })
+                    const session = yield* sessions.get(context.sessionID)
+                    if (!session || !McpSchema.permits(grant, session.parentID ? "executor" : "primary"))
+                      return yield* new ToolFailure({ message: "This role has no permission for that MCP tool" })
+                    const root = session.parentID ? yield* sessions.get(session.parentID) : session
+                    if (!root || root.parentID || root.projectID !== session.projectID)
+                      return yield* new ToolFailure({ message: "MCP session ownership changed" })
+                    const full = root.concorde?.access === "full"
+                    if (grant === "executor-command" && !full) {
+                      yield* permission.assert({
+                        ...Permission.invocation(context),
+                        action: name(tool.server, tool.name),
+                        resources: [tool.server + "/" + tool.name], metadata: { concordeApproval: "command", input: input ?? {} },
+                      })
+                    }
                     const result = yield* mcp
                       .callTool({
+                        offered: tool,
+                        localAccess: session.parentID && full ? "full" : grant === "executor-command" || grant === "executor-write" ? "write" : "read",
+                        projectRoot: root.location.directory,
                         server: tool.server,
                         name: tool.name,
                         args: (input ?? {}) as Record<string, unknown>,
@@ -89,7 +99,7 @@ export const layer = Layer.effect(
                             .join("\n")
                             .trim() || "MCP tool returned an error",
                       })
-                    const content = yield* Effect.forEach(result.content, (part) => toContent(part, toolOutput))
+                    const content = result.content.map(toContent)
                     const text = content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n")
                     const output = () => {
                       if (result.structured !== undefined) return result.structured
@@ -152,26 +162,14 @@ export const layer = Layer.effect(
   }),
 )
 
-// Only media the read tool also accepts is sent inline; other types would fail request lowering on every later turn.
-const toContent = Effect.fnUntraced(function* (part: Mcp.ToolResultContent, toolOutput: ToolOutput.Interface) {
-  if (part.type === "text") return { type: "text" as const, text: part.text }
-  const mime = part.mimeType.split(";", 1)[0].trim().toLowerCase()
-  if (ReadToolFileSystem.MEDIA_MIMES.has(mime))
-    return { type: "file" as const, uri: `data:${part.mimeType};base64,${part.data}`, mime: part.mimeType }
-  const bytes = Buffer.from(part.data, "base64")
-  const label = part.uri ?? "content"
-  if (Mime.isTextual(mime))
-    return { type: "text" as const, text: `[Resource ${label} (${part.mimeType})]\n${bytes.toString("utf8")}` }
-  const ext = extension(mime)
-  const file = yield* toolOutput.save(bytes, ext ? `.${ext}` : "")
-  return {
-    type: "text" as const,
-    text: `[Binary resource ${label} (${part.mimeType}, ${bytes.byteLength} bytes) saved to ${file}]`,
-  }
-})
+// Preserve original attachments in the journal. Provider-specific projection happens when building model history.
+function toContent(part: Mcp.ToolResultContent): Tool.Content {
+  if (part.type === "text") return { type: "text", text: part.text }
+  return { type: "file", uri: "data:" + part.mimeType + ";base64," + part.data, mime: part.mimeType, name: part.uri }
+}
 
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [Tool.node, Mcp.node, Bus.node, Permission.node, ToolOutput.node],
+  deps: [Tool.node, Mcp.node, Bus.node, Permission.node, SessionStore.node],
 })

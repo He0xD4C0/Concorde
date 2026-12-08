@@ -33,6 +33,8 @@ import { Plugin } from "@opencode/core/plugin"
 import { PluginHooks } from "@opencode/core/plugin/hooks"
 import { Provider } from "@opencode/core/provider"
 import { Session } from "@opencode/core/session"
+import { SessionStore } from "@opencode/core/session/store"
+import { Shell } from "@opencode/core/shell"
 import { SessionInbox } from "@opencode/core/session/inbox"
 import { SharedCache } from "@opencode/core/shared-cache"
 import { InstructionEntry } from "@opencode/core/session/instruction-entry"
@@ -142,6 +144,8 @@ export const makePluginTestLayer = (
       KV.node,
       Mcp.node,
       SessionInbox.node,
+      SessionStore.node,
+      Shell.node,
       Session.node,
       SharedCache.node,
       InstructionEntry.node,

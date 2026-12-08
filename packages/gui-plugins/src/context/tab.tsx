@@ -247,16 +247,18 @@ export default function SessionContextTab(props: { session: MountedSession }) {
     }
 
     if (effect.type === "export.save") {
-      const filename = sessionExportFilename(effect.data.info)
+      const file = { name: sessionExportFilename(effect.data.info), content: JSON.stringify(effect.data, null, 2) }
 
-      void Promise.try(() => system.save({ name: filename, content: JSON.stringify(effect.data, null, 2) })).then(
-        (saved) =>
+      void Promise.try(async () => {
+        if (system.saveNamed) return system.saveNamed(file)
+        return (await system.save(file)) ? file.name : null
+      }).then(
+        (filename) =>
           dispatchExport({
             type: "export.saved",
             attempt: effect.attempt,
             sessionKey: effect.sessionKey,
             filename,
-            saved,
           }),
         (cause: unknown) =>
           dispatchExport({

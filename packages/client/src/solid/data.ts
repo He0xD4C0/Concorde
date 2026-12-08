@@ -129,9 +129,24 @@ type LocationData = {
   flags?: Record<string, boolean>
 }
 
+type SessionConfiguration = NonNullable<SessionInfo["concorde"]>
+type ConfigurationSave =
+  | { status: "saving"; desired: SessionConfiguration }
+  | { status: "failed"; desired: SessionConfiguration; error: unknown }
+
+function sameConfiguration(actual: SessionInfo["concorde"], desired: SessionConfiguration) {
+  return (
+    actual?.access === desired.access &&
+    actual?.workerModel?.id === desired.workerModel?.id &&
+    actual?.workerModel?.providerID === desired.workerModel?.providerID &&
+    (actual?.workerModel?.variant ?? "default") === (desired.workerModel?.variant ?? "default")
+  )
+}
+
 type Store = {
   session: {
     info: Record<string, SessionInfo>
+    configuration: Record<string, ConfigurationSave | undefined>
     missing: Record<string, true | undefined>
     // Family index keyed by a family's root (or furthest-known-ancestor when the
     // true root is not yet loaded). The value is a flat deduplicated list of every
@@ -403,6 +418,7 @@ export function createData(config: CreateDataInput) {
   const [store, setStore] = createStore<Store>({
     session: {
       info: {},
+      configuration: {},
       missing: {},
       family: {},
       active: {},
@@ -562,6 +578,21 @@ export function createData(config: CreateDataInput) {
       (link?.(request) ?? request).catch(() => undefined),
     )
     return request
+  }
+
+  function applyConfiguration(sessionID: string, concorde: SessionConfiguration, model?: ModelRef) {
+    const worker = concorde.workerModel ?? model
+    batch(() => {
+      for (const current of Object.values(store.session.info)) {
+        if (!current || (current.id !== sessionID && current.parentID !== sessionID)) continue
+        setStore("session", "info", current.id, "concorde", reconcile({
+          access: concorde.access,
+          workerModel: concorde.workerModel && { ...concorde.workerModel },
+        }))
+        if (current.parentID)
+          setStore("session", "info", current.id, "model", reconcile(worker && { ...worker }))
+      }
+    })
   }
 
   // Upsert an admitted inbox item into pending and (for user and synthetic
@@ -791,6 +822,7 @@ export function createData(config: CreateDataInput) {
         }
       }
       setStore("session", "missing", sessionID, true)
+      setStore("session", "configuration", sessionID, undefined)
       removeSession(sessionID)
     })
   }
@@ -948,9 +980,16 @@ export function createData(config: CreateDataInput) {
         return
       }
       case "session.model.selected": {
-        const previous = event.data.previous ?? store.session.info[event.data.sessionID]?.model
-        if (store.session.info[event.data.sessionID])
-          setStore("session", "info", event.data.sessionID, "model", event.data.model)
+        const currentModel = store.session.info[event.data.sessionID]?.model
+        const previous = event.data.previous ?? (currentModel && { ...currentModel })
+        batch(() => {
+          const { sessionID, model } = event.data
+          if (store.session.info[sessionID]) setStore("session", "info", sessionID, "model", reconcile({ ...model }))
+          for (const current of Object.values(store.session.info)) {
+            if (current?.parentID === sessionID && !current.concorde?.workerModel)
+              setStore("session", "info", current.id, "model", reconcile({ ...model }))
+          }
+        })
         if (!store.session.message[event.data.sessionID]) return
         message.insert(event.data.sessionID, {
           id: SessionMessage.ID.fromEvent(event.id),
@@ -988,6 +1027,13 @@ export function createData(config: CreateDataInput) {
       case "session.permissions":
         if (store.session.info[event.data.sessionID])
           setStore("session", "info", event.data.sessionID, "permissions", event.data.permissions)
+        return
+      case "session.configuration.updated":
+        applyConfiguration(
+          event.data.sessionID,
+          event.data.concorde,
+          store.session.info[event.data.sessionID]?.model,
+        )
         return
       case "session.metadata.updated":
         // The event carries the whole record, so keys it drops must go too.
@@ -1752,6 +1798,40 @@ export function createData(config: CreateDataInput) {
       list() {
         return sessions()
       },
+      configuration(sessionID: string) {
+        return store.session.configuration[sessionID]
+      },
+      discardConfiguration(sessionID: string) {
+        if (store.session.configuration[sessionID]?.status === "failed")
+          setStore("session", "configuration", sessionID, undefined)
+      },
+      async configure(sessionID: string, input: SessionConfiguration) {
+        if (store.session.configuration[sessionID]?.status === "saving") return
+        const desired = { access: input.access, workerModel: input.workerModel && { ...input.workerModel } }
+        setStore("session", "configuration", sessionID, reconcile({ status: "saving", desired }))
+
+        await sendAdmission(sessionID, async () => {
+          let saveError: unknown
+          try {
+            await api().session.update({ sessionID, concorde: desired }, { signal: AbortSignal.timeout(15_000) })
+          } catch (error) {
+            saveError = error
+          }
+          // The transport can fail after Core commits the update.
+          const actual = await api().session.get({ sessionID }, { signal: AbortSignal.timeout(15_000) }).catch((error) => {
+            throw saveError ?? error
+          })
+          if (actual.concorde) applyConfiguration(sessionID, actual.concorde, actual.model)
+          else if (store.session.info[sessionID]) setStore("session", "info", sessionID, "concorde", undefined)
+          if (!sameConfiguration(actual.concorde, desired)) throw saveError ?? new Error()
+        }).then(
+          () => setStore("session", "configuration", sessionID, undefined),
+          (error: unknown) => {
+            if (store.session.configuration[sessionID])
+              setStore("session", "configuration", sessionID, reconcile({ status: "failed", desired, error }))
+          },
+        )
+      },
       get(sessionID: string) {
         return store.session.info[sessionID]
       },
@@ -1898,6 +1978,7 @@ export function createData(config: CreateDataInput) {
         title?: string
         agent?: string
         model?: ModelRef
+        concorde?: SessionInfo["concorde"]
         location?: LocationRef
         projectID?: string
       }) {
@@ -1914,6 +1995,7 @@ export function createData(config: CreateDataInput) {
             projectID: projectID ?? store.location[locationKey(location)]?.info?.project.id ?? "",
             agent: payload.agent,
             model: payload.model,
+            concorde: payload.concorde,
             cost: 0,
             tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
             time: { created: now, updated: now },
@@ -1997,6 +2079,7 @@ export function createData(config: CreateDataInput) {
       // when the request settles or has had `SEQUENCE_HANDOFF_MS` to reach the
       // server, whichever is first.
       sequence<Value>(sessionID: string, send: () => Promise<Value>, prepare?: () => Promise<unknown>) {
+        if (store.session.configuration[sessionID]) return Promise.reject(new Error("Session configuration is pending"))
         const left = Promise.withResolvers<void>()
         return sendAdmission(
           sessionID,
@@ -2021,6 +2104,8 @@ export function createData(config: CreateDataInput) {
       // double-admit.
       prompt(input: SessionPromptInput & { gate?: Promise<unknown>; prepare?: () => Promise<unknown> }) {
         const { gate, prepare, ...request } = input
+        if (store.session.configuration[request.sessionID])
+          return Promise.reject(new Error("Session configuration is pending"))
         const id = request.id ?? SessionMessage.ID.create()
         // A retry may reuse an ID that is already rendered — and possibly
         // already durable. Admit optimistically only for new IDs so a failed
@@ -2450,9 +2535,11 @@ export function createData(config: CreateDataInput) {
       default() {
         return defaultLocation()
       },
-      syncInfo(ref?: LocationRef) {
+      syncInfo(ref?: LocationRef, options?: { readonly refresh?: boolean }) {
         const current = ref ?? defaultLocation()
-        return sync.run(`location:${locationKey(current)}`, async () => {
+        const key = `location:${locationKey(current)}`
+        if (options?.refresh) sync.invalidate(key)
+        return sync.run(key, async () => {
           const location = await api().location.get({ location: locationQuery(current) })
           const key = locationKey(location)
           if (!store.location[key]) setStore("location", key, {})

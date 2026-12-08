@@ -1,9 +1,11 @@
 import { lazy, Show, Suspense, type Component, type ComponentProps } from "solid-js"
 import { Button } from "@opencode/ui/button"
 import { TextInput } from "@opencode/ui/text-input"
-import { Wordmark } from "@opencode/ui/wordmark"
+import brandIcon from "../../../../desktop/icons/concorde/dock.png"
 import { useLanguage } from "@/runtime/i18n/language"
 import { createServerConnectController } from "./controller"
+import { ServerConnection } from "@/runtime/server/registry"
+import { useLayout } from "@/shell/state/layout"
 import { ConnectMethodSwitch } from "./method"
 import "./screen.css"
 
@@ -11,7 +13,12 @@ const PairingScanner = lazy(() => import("./scanner").then((module) => ({ defaul
 
 export function ConnectServerScreen(props: { url?: string } = {}) {
   // Read once: the screen leaves when the server it signs in to answers, so its address does not change while it shows.
-  const form = createServerConnectController({ surface: "screen", target: { kind: "connect", url: props.url } })
+  const layout = useLayout()
+  const form = createServerConnectController({
+    surface: "screen",
+    target: { kind: "connect", url: props.url },
+    onSave: (server) => layout.home.setSelection({ server: ServerConnection.key(server) }),
+  })
 
   return <ConnectServerForm form={form} scanner={PairingScanner} />
 }
@@ -29,8 +36,8 @@ export function ConnectServerForm(props: {
   return (
     <main data-component="connect-server" aria-labelledby="server-connect-title">
       <div class="server-connect-content">
-        <div class="server-connect-brand" role="img" aria-label="OpenCode">
-          <Wordmark />
+        <div class="server-connect-brand" role="img" aria-label={language.t("desktop.menu.app")}>
+          <img src={brandIcon} alt="" width="56" height="56" class="mx-auto" />
         </div>
         <header>
           <h1 id="server-connect-title">{language.t("server.connect.title")}</h1>
@@ -154,7 +161,7 @@ export function ConnectServerForm(props: {
           <Show when={view().draft.method === "link"}>
             <footer>
               <p>{language.t("server.connect.pair.link")}</p>
-              <code dir="ltr">opencode pair</code>
+              <code dir="ltr">concorde pair</code>
             </footer>
           </Show>
         </Show>

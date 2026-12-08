@@ -4,8 +4,13 @@ import { SessionStats } from "@opencode/core/session/stats"
 import { SessionTitle } from "@opencode/core/session/title"
 import { SessionTransfer } from "@opencode/core/session/transfer"
 import { InstructionEntry } from "@opencode/core/session/instruction-entry"
+import { SessionEvent } from "@opencode/core/session/event"
+import { SessionStore } from "@opencode/core/session/store"
+import { Bus } from "@opencode/core/bus"
+import { Job } from "@opencode/core/job"
 import { Form } from "@opencode/core/form"
 import { DateTime, Effect, Stream } from "effect"
+import { stat } from "node:fs/promises"
 import { HttpServerResponse } from "effect/http"
 import { HttpApiBuilder, HttpApiSchema } from "effect/http-api"
 import { SessionMediaMessageResponse } from "@opencode/protocol/groups/message"
@@ -37,9 +42,17 @@ function missingForm(id: Form.ID) {
 export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handlers) =>
   Effect.gen(function* () {
     const session = yield* Session.Service
+    const store = yield* SessionStore.Service
+    const bus = yield* Bus.Service
+    const jobs = yield* Job.Service
     const transfer = yield* SessionTransfer.Service
     const instructions = yield* InstructionEntry.Service
     const instances = yield* Instance.Service
+    const requireDirectory = Effect.fnUntraced(function* (directory: string) {
+      const info = yield* Effect.tryPromise(() => stat(directory)).pipe(Effect.orElseSucceed(() => undefined))
+      if (!info?.isDirectory())
+        return yield* new InvalidRequestError({ message: `Project directory is unavailable: ${directory}` })
+    })
     const requireSession = (sessionID: Session.ID) =>
       session.get(sessionID).pipe(Effect.catchTag("Session.NotFoundError", missingSession))
     const requireOwnedForm = Effect.fnUntraced(function* (sessionID: Form.Info["sessionID"], formID: Form.ID) {
@@ -105,6 +118,12 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
       .handle(
         "session.create",
         Effect.fn(function* (ctx) {
+          const location = ctx.payload.location ?? { directory: AbsolutePath.make(process.cwd()) }
+          const recorded = ctx.payload.id ? yield* store.get(ctx.payload.id) : undefined
+          if (recorded) return { data: recorded }
+          yield* requireDirectory(
+            ctx.payload.parentID ? (yield* requireSession(ctx.payload.parentID)).location.directory : location.directory,
+          )
           return {
             data: yield* session
               .create({
@@ -113,9 +132,10 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
                 agent: ctx.payload.agent,
                 model: ctx.payload.model,
                 metadata: ctx.payload.metadata,
+                concorde: ctx.payload.concorde,
                 permissions: ctx.payload.permissions,
                 ...(ctx.payload.parentID === undefined
-                  ? { location: ctx.payload.location ?? { directory: AbsolutePath.make(process.cwd()) } }
+                  ? { location }
                   : { parentID: ctx.payload.parentID }),
               })
               .pipe(Effect.catchTag("Session.NotFoundError", missingSession)),
@@ -133,6 +153,10 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
               })
               .pipe(
                 Effect.catchTag("Session.NotFoundError", missingSession),
+                Effect.catchTag(
+                  "SessionTransfer.ImportParentError",
+                  (error) => new InvalidRequestError({ message: error.message, kind: "executor_parent" }),
+                ),
                 Effect.catchTag(
                   "SessionTransfer.ImportConflictError",
                   (error) =>
@@ -210,6 +234,10 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
               Effect.catchTag("Session.NotFoundError", missingSession),
               Effect.catchTag("Session.MessageNotFoundError", missingMessage),
               Effect.catchTag(
+                "Session.ForkExecutorError",
+                (error) => new InvalidRequestError({ message: error.message, kind: "executor_session" }),
+              ),
+              Effect.catchTag(
                 "Session.ForkEmptyError",
                 (error) => new InvalidRequestError({ message: error.message, kind: "empty_session" }),
               ),
@@ -239,6 +267,28 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
         "session.update",
         Effect.fn(function* (ctx) {
           const info = yield* requireSession(ctx.params.sessionID)
+          const { concorde } = ctx.payload
+          if (concorde) {
+            if (info.parentID)
+              return yield* new InvalidRequestError({ message: "Change executor settings on the primary session." })
+            yield* jobs.withAdmission(
+              Effect.gen(function* () {
+                const children = yield* store.list({ parentID: info.id })
+                const family = new Set([info.id, ...children.map((child) => child.id)])
+                const active = yield* session.active
+                const running = yield* jobs.runningRecoverable
+                if (
+                  [...active].some((id) => family.has(id)) ||
+                  running.some((job) => family.has(job.kind === "subagent" ? job.parentSessionID : job.sessionID))
+                )
+                  return yield* new SessionBusyError({
+                    sessionID: info.id,
+                    message: "Wait for this session and its executors to finish or interrupt them before changing settings.",
+                  })
+                yield* bus.publish(SessionEvent.ConfigurationUpdated, { sessionID: info.id, concorde })
+              }),
+            )
+          }
           if (ctx.payload.title !== undefined) {
             if (ctx.payload.title) {
               yield* session
@@ -293,6 +343,7 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
       .handle(
         "session.prompt",
         Effect.fn(function* (ctx) {
+          yield* requireDirectory((yield* requireSession(ctx.params.sessionID)).location.directory)
           const data = yield* session
             .prompt({
               sessionID: ctx.params.sessionID,

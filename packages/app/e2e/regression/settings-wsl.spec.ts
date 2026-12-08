@@ -22,7 +22,7 @@ test("WSL distribution radios stay inset and aligned in both add-server lists", 
     })}`,
   )
   const settings = page.getByTestId("settings-screen")
-  await settings.getByRole("tab", { name: "Servers", exact: true }).click()
+  await settings.getByRole("tab", { name: "Connections", exact: true }).click()
   await expect(settings.getByRole("region", { name: "Ubuntu", exact: true })).toHaveCount(1)
   await settings.getByRole("button", { name: "Add server", exact: true }).press("Enter")
   await page.getByRole("menuitem", { name: "Add WSL server", exact: true }).click()
@@ -87,7 +87,7 @@ async function expectDistroLayout(dialog: Locator) {
 }
 
 for (const mode of ["failed", "stopped", "ready"] as const) {
-  test(`manages a ${mode} configured WSL server from the Servers page`, async ({ page }) => {
+  test(`manages a ${mode} configured WSL server from the Connections page`, async ({ page }) => {
     await mockOpenCodeServer(page, {
       directory: "/repo",
       project: project({ id: "proj_wsl_settings", directory: "/repo", name: "WSL project" }),
@@ -97,7 +97,7 @@ for (const mode of ["failed", "stopped", "ready"] as const) {
     })
     await page.goto(`/e2e/utils/settings-wsl.html?${new URLSearchParams({ server: SERVER, mode })}`)
     const settings = page.getByTestId("settings-screen")
-    const switcher = settings.getByRole("button", { name: /^Server / })
+    const switcher = settings.getByRole("button", { name: /^Host / })
     await settings.getByRole("tab", { name: "Projects", exact: true }).click()
     await switcher.click()
     await page.getByRole("menuitemradio", { name: /^Ubuntu/ }).click()
@@ -105,7 +105,7 @@ for (const mode of ["failed", "stopped", "ready"] as const) {
 
     if (mode !== "ready") await expect(unavailable).toBeVisible()
 
-    await settings.getByRole("tab", { name: "Servers", exact: true }).click()
+    await settings.getByRole("tab", { name: "Connections", exact: true }).click()
     const connection = settings.getByRole("region", { name: "Ubuntu", exact: true })
 
     if (mode !== "ready") {
@@ -115,9 +115,9 @@ for (const mode of ["failed", "stopped", "ready"] as const) {
     }
 
     await settings.getByRole("tab", { name: "Projects", exact: true }).click()
-    await expect(switcher).toHaveText("ServerUbuntu")
+    await expect(switcher).toHaveAccessibleName("Host Ubuntu")
     await expect(unavailable).toHaveCount(0)
-    await settings.getByRole("tab", { name: "Servers", exact: true }).click()
+    await settings.getByRole("tab", { name: "Connections", exact: true }).click()
     await connection.getByRole("button", { name: "Update OpenCode", exact: true }).click()
     await expect(page.getByLabel("WSL actions")).toContainText("update:Ubuntu")
     await expect(connection.getByRole("button", { name: "Update OpenCode", exact: true })).toHaveCount(0)
@@ -126,7 +126,7 @@ for (const mode of ["failed", "stopped", "ready"] as const) {
     await page.getByRole("menuitem", { name: "Remove", exact: true }).click()
     await expect(page.getByLabel("WSL actions")).toContainText("remove:wsl:Ubuntu")
     await expect(connection).toHaveCount(0)
-    await expect(settings.getByRole("tab", { name: "Server", exact: true })).toBeEnabled()
+    await expect(settings.getByRole("tab", { name: "Host preferences", exact: true })).toBeEnabled()
   })
 }
 
@@ -140,7 +140,7 @@ test("adding a WSL server while the WSL plugin is down shows that WSL is unavail
   })
   await page.goto(`/e2e/utils/settings-wsl.html?${new URLSearchParams({ server: SERVER, mode: "ready" })}`)
   const settings = page.getByTestId("settings-screen")
-  await settings.getByRole("tab", { name: "Servers", exact: true }).click()
+  await settings.getByRole("tab", { name: "Connections", exact: true }).click()
   await expect(settings.getByRole("region", { name: "Ubuntu", exact: true })).toHaveCount(1)
   await page.getByRole("checkbox", { name: "WSL plugin" }).uncheck()
 
@@ -162,7 +162,7 @@ test("adding an SSH server while the SSH plugin is down fails instead of connect
   })
   await page.goto(`/e2e/utils/settings-wsl.html?${new URLSearchParams({ server: SERVER, mode: "ready" })}`)
   const settings = page.getByTestId("settings-screen")
-  await settings.getByRole("tab", { name: "Servers", exact: true }).click()
+  await settings.getByRole("tab", { name: "Connections", exact: true }).click()
   await expect(settings.getByRole("region", { name: "Ubuntu", exact: true })).toHaveCount(1)
   await page.getByRole("checkbox", { name: "SSH plugin" }).uncheck()
 
@@ -186,7 +186,7 @@ test("adding an SSH server closes the dialog when the connection is ready", asyn
   await page.goto(`/e2e/utils/settings-wsl.html?${new URLSearchParams({ server: SERVER, mode: "ready" })}`)
   const settings = page.getByTestId("settings-screen")
 
-  await settings.getByRole("tab", { name: "Servers", exact: true }).click()
+  await settings.getByRole("tab", { name: "Connections", exact: true }).click()
   await settings.getByRole("button", { name: "Add server", exact: true }).press("Enter")
   await page.getByRole("menuitem", { name: "Add SSH server", exact: true }).click()
   const dialog = page.getByRole("dialog")
@@ -211,7 +211,7 @@ test("SSH asks for the account password after a rejected key passphrase", async 
   await page.goto(`/e2e/utils/settings-wsl.html?${new URLSearchParams({ server: SERVER, mode: "ready" })}`)
   const settings = page.getByTestId("settings-screen")
 
-  await settings.getByRole("tab", { name: "Servers", exact: true }).click()
+  await settings.getByRole("tab", { name: "Connections", exact: true }).click()
   await settings.getByRole("button", { name: "Add server", exact: true }).press("Enter")
   await page.getByRole("menuitem", { name: "Add SSH server", exact: true }).click()
   const dialog = page.getByRole("dialog")
@@ -254,7 +254,7 @@ test("WSL session and draft tabs outlive the plugin going away until the server 
     `/e2e/utils/settings-wsl.html?${new URLSearchParams({ server: SERVER, mode: "ready", wsl: REMOTE_SERVER, path: href })}`,
   )
   await expectSessionTitle(page, wsl.title)
-  await page.getByRole("button", { name: "New session", exact: true }).click()
+  await page.locator('[data-action="vertical-tabs-new-session"]').click()
   await expect(page.getByRole("heading", { name: wsl.title })).toHaveCount(0)
   const editor = page.locator('[data-component="composer-editor"]')
   await editor.fill("keep this draft")
@@ -280,7 +280,7 @@ test("WSL session and draft tabs outlive the plugin going away until the server 
 
   await page.keyboard.press("Control+,")
   const settings = page.getByTestId("settings-screen")
-  await settings.getByRole("tab", { name: "Servers", exact: true }).click()
+  await settings.getByRole("tab", { name: "Connections", exact: true }).click()
   const connection = settings.getByRole("region", { name: "Ubuntu", exact: true })
   await connection.getByRole("button", { name: "More options", exact: true }).click()
   await page.getByRole("menuitem", { name: "Remove", exact: true }).click()
@@ -324,7 +324,7 @@ test("an SSH host that asks for sign-in again opens the dialog once per selected
 
   // Another tab selected and this one selected again is a new selection, even while the host was ready.
   const tabs = page.locator("a[data-titlebar-tab-link]")
-  await page.getByRole("button", { name: "New session", exact: true }).click()
+  await page.locator('[data-action="vertical-tabs-new-session"]').click()
   await expect(tabs).toHaveCount(2)
   await expect(tabs.nth(1)).toHaveAttribute("href", /^\/new-session\?draftId=/)
   await expect(page.getByRole("heading", { name: box.title })).toHaveCount(0)
@@ -410,7 +410,7 @@ test("a session being created on an SSH host that turns out incompatible says so
     `/e2e/utils/settings-wsl.html?${new URLSearchParams({ server: SERVER, mode: "ready", ssh: REMOTE_SERVER, path })}`,
   )
   await expectSessionTitle(page, box.title)
-  await page.getByRole("button", { name: "New session", exact: true }).click()
+  await page.locator('[data-action="vertical-tabs-new-session"]').click()
 
   // The create request stays in flight, so the new session stays in preparation.
   await holdRoute(page, new RegExp(`^${REMOTE_SERVER.replace(/[.]/g, "\\.")}/api/session(\\?|$)`), { method: "POST" })

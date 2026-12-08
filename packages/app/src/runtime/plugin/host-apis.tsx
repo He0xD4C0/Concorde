@@ -148,6 +148,16 @@ export function createHostApis() {
   const removed = new Set<(value: { server: string; directory: string }) => void>()
   const memory = new Map<string, ReturnType<Storage["memory"]>>()
   const current = () => attached()
+  const saveNamed = async (file: { name: string; content: string }) => {
+    if (platform.saveFile) return platform.saveFile({ defaultPath: file.name }, file.content)
+    const url = URL.createObjectURL(new Blob([file.content], { type: "application/octet-stream" }))
+    const link = document.createElement("a")
+    link.href = url
+    link.download = file.name
+    link.click()
+    URL.revokeObjectURL(url)
+    return file.name
+  }
   // Removals of a session's store wait for its location, as layout writes do.
   const located = createLocatedWrites()
 
@@ -305,16 +315,9 @@ export function createHostApis() {
         if (!(await writeClipboard(text))) throw new Error(language.t("common.requestFailed"))
       },
       async save(file) {
-        if (platform.saveFile) return platform.saveFile({ defaultPath: file.name }, file.content)
-        const url = URL.createObjectURL(new Blob([file.content], { type: "application/octet-stream" }))
-        const link = document.createElement("a")
-        link.href = url
-        link.download = file.name
-        link.click()
-        URL.revokeObjectURL(url)
-
-        return true
+        return (await saveNamed(file)) !== null
       },
+      saveNamed,
       openExternal(url) {
         if (/^(?:https?:\/\/|mailto:)/i.test(url) && URL.canParse(url)) platform.openExternal(url)
       },

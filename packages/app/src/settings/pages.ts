@@ -4,6 +4,8 @@ import type { SettingsRootTab } from "./surface"
 
 export const pageIcons = {
   general: "sliders",
+  "host-general": "sliders",
+  "desktop-plugins": "extensions",
   appearance: "appearance",
   notifications: "notifications",
   shortcuts: "keyboard",
@@ -19,15 +21,17 @@ export const pageIcons = {
 
 export const pageLabels = {
   general: "settings.tab.preferences",
+  "host-general": "settings.host.general",
+  "desktop-plugins": "settings.device.plugins",
   appearance: "settings.general.section.appearance",
   notifications: "settings.tab.notifications",
   shortcuts: "settings.shortcuts.title",
   projects: "settings.tab.projects",
   workspaces: "settings.tab.workspaces",
   providers: "settings.providers.title",
-  models: "settings.models.title",
+  models: "settings.device.models",
   extensions: "settings.tab.extensions",
-  servers: "settings.section.server",
+  servers: "settings.device.connections",
   experimental: "settings.tab.experimental",
   about: "settings.tab.about",
 } as const satisfies Record<SettingsRootTab, Parameters<ReturnType<typeof useLanguage>["t"]>[0]>

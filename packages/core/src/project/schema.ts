@@ -21,5 +21,6 @@ export const Event = Project.Event
 export const Vcs = Schema.Struct({
   type: Project.Vcs,
   store: AbsolutePath,
+  git: Schema.optional(Schema.Struct({ checkout: AbsolutePath, main: AbsolutePath })),
 })
 export type Vcs = typeof Vcs.Type

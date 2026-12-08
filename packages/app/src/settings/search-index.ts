@@ -46,9 +46,7 @@ export function settingsSearchIndex(input: {
             entry.section ??
               (view.type !== "root" && view.tab === "general"
                 ? "settings.general.section.general"
-                : view.tab === "servers" && multiple
-                  ? "settings.tab.servers"
-                  : pageLabels[view.tab]),
+                : pageLabels[view.tab]),
           )
 
     items.push({
@@ -100,7 +98,7 @@ export function settingsSearchIndex(input: {
     if (entry.available === "browser" && !input.browser) return
 
     if (entry.available === "mobile" && !input.mobile) return
-    add(entry, { type: "root", tab: entry.tab, target: entry.target }, "")
+    add(entry, { type: "root", tab: entry.tab, target: entry.target }, input.translate("settings.device.group"))
   })
   plugins.forEach((item) => {
     const setting = item.value
@@ -132,7 +130,7 @@ export function settingsSearchIndex(input: {
   })
   input.servers.forEach((server) => {
     // With several servers, a result names the server its page shows.
-    const view = (tab: SettingsServerTab | "servers", target?: string, subtab?: SettingsView["subtab"]) =>
+    const view = (tab: SettingsServerTab | "servers" | "models", target?: string, subtab?: SettingsView["subtab"]) =>
       ({ type: "root", tab, server: multiple ? server.key : undefined, target, subtab }) satisfies SettingsHostView
 
     items.push({
@@ -141,14 +139,17 @@ export function settingsSearchIndex(input: {
       title: server.name,
       description: "",
       keywords: "",
-      owner: input.translate("settings.tab.servers"),
+      owner: input.translate("settings.device.connections"),
       page: input.translate("settings.server.section.connection"),
       server: server.key,
       view: view("servers"),
     })
 
     if (!server.connected || server.key !== input.selected) return
-    serverSettings.forEach((entry) => add(entry, view(entry.tab, entry.target, entry.subtab), server.name, server.key))
+    serverSettings.forEach((entry) =>
+      add(entry, view(entry.tab, entry.target, entry.subtab),
+        entry.tab === "models" ? input.translate("settings.device.group") : server.name, server.key),
+    )
     // Sections on the servers page render with each server's connection.
     plugins.forEach((item) => {
       if (item.value.page !== "servers") return

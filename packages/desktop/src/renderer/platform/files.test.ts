@@ -20,7 +20,7 @@ function fileApi(events: string[]): Parameters<typeof createDesktopFiles>[0] {
       events.push(`release:${token}`)
     },
     getPathForFile: () => "fallback",
-    saveFile: async () => false,
+    saveFile: async () => null,
     openExternal: () => {},
     openBrowser: async () => true,
     resolveAppPath: async () => null,

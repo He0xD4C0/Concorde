@@ -27,6 +27,7 @@ target
 .scripts
 .cache
 .direnv/
+.agents/
 
 # Local dev files
 opencode-dev

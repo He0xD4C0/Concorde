@@ -114,6 +114,7 @@ await writeFile(
   JSON.stringify({
     id,
     version,
+    binarySha256: process.env.CONCORDE_DESKTOP_CORE_SHA256,
     url: server.url.toString(),
     pid: process.pid,
     password: "private",

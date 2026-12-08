@@ -10,15 +10,18 @@ import { Shutdown } from "../lifecycle/shutdown"
 import { getMainWindows } from "../windows"
 import { BackgroundServiceMachine } from "./background-service-machine"
 import { cleanStages } from "./cli-stages"
-import { keptStages, serviceVersion, shouldRetryEnsure } from "./cli-version"
+import { runningStages, serviceVersion, shouldRetryEnsure } from "./cli-version"
 import { DesktopCli } from "./desktop-cli"
 import { getKeepServiceRunning } from "./keep-running"
 import { SidecarCredentials } from "./sidecar-credentials"
-import { takeSidecarProbe } from "./sidecar-probe"
+import { desktopServiceFile, takeSidecarProbe } from "./sidecar-probe"
 
 export * as BackgroundService from "./background-service"
 
-const RegisteredService = Schema.Struct({ version: Schema.optional(Schema.String) })
+const RegisteredService = Schema.Struct({
+  version: Schema.optional(Schema.String),
+  binarySha256: Schema.optional(Schema.String),
+})
 
 export interface Interface {
   readonly connection: Effect.Effect<SidecarCredentials.Data>
@@ -81,6 +84,8 @@ const ensure = Effect.fn("BackgroundService.ensure")(function* (mode: Background
     setup.client.Service.ensure({
       file: setup.file,
       version,
+      binarySha256: setup.binarySha256,
+      env: setup.cli.binarySha256 ? { CONCORDE_DESKTOP_CORE_SHA256: setup.cli.binarySha256 } : undefined,
       // A fixed port makes a second contender fail to bind and back off; port 0 never collides, so two
       // services could boot against the same database.
       command: [
@@ -108,7 +113,9 @@ const ensure = Effect.fn("BackgroundService.ensure")(function* (mode: Background
   // once `Service.ensure` settled which server runs, never for a probed one it may still replace.
   if (mode === "initial" && (app.isPackaged || setup.isolated) && setup.cli.binary && ready.runningVersion)
     runFork(
-      cleanStages(setup.cli.binary, { keep: keptStages(setup.cli.version, ready.runningVersion) }).pipe(
+      cleanStages(setup.cli.binary, {
+        keep: runningStages(ready.runningVersion, ready.runningBinarySha256),
+      }).pipe(
         Effect.catch((error) => Effect.logError("failed to clean staged v2 CLIs", { error })),
       ),
     )
@@ -117,46 +124,38 @@ const ensure = Effect.fn("BackgroundService.ensure")(function* (mode: Background
 })
 
 const stop = Effect.fn("BackgroundService.stop")(function* () {
-  const path = yield* Path.Path
   const reuse = !app.isPackaged && process.env.OPENCODE_DESKTOP_REUSE_SERVER === "1"
 
   // A reused development server belongs to whoever started it.
   if (reuse) return
   const client = yield* Effect.promise(() => import("@opencode/client/service"))
   yield* Effect.logInfo("stopping v2 background service on quit")
-  yield* Effect.tryPromise(() => client.Service.stop({ file: serviceFile(path, false), pty: "clear" })).pipe(
+  yield* Effect.tryPromise(() => client.Service.stop({ file: desktopServiceFile(client.fallback()), pty: "clear" })).pipe(
     Effect.catch((error) => Effect.logError("failed to stop v2 background service on quit", { error })),
   )
 })
 
 const prepare = Effect.fn("BackgroundService.prepare")(function* (mode: BackgroundServiceMachine.ConnectMode) {
   yield* Effect.logInfo("starting v2 background service")
-  const path = yield* Path.Path
   const desktopCli = yield* DesktopCli.Service
   const reuse = !app.isPackaged && process.env.OPENCODE_DESKTOP_REUSE_SERVER === "1"
   const isolated = !app.isPackaged && !reuse && process.env.OPENCODE_DESKTOP_ISOLATED_SERVER === "1"
   const cli = yield* desktopCli.resolve
   const version = reuse ? undefined : serviceVersion({ channel: CHANNEL, isolated, mode, version: cli.version })
+  const binarySha256 =
+    process.platform === "win32" && app.isPackaged && CHANNEL === "prod" && mode === "initial"
+      ? cli.binarySha256
+      : undefined
 
   if (isolated) process.env.XDG_STATE_HOME = app.getPath("userData")
   const client = yield* Effect.promise(() => import("@opencode/client/service"))
 
-  const file = serviceFile(path, reuse)
+  const file = reuse
+    ? process.env.OPENCODE_DESKTOP_REUSE_SERVICE_FILE || undefined
+    : desktopServiceFile(client.fallback())
 
-  return { cli, client, file, isolated, version }
+  return { cli, client, file, isolated, version, binarySha256 }
 })
-
-function serviceFile(path: Path.Path, reuse: boolean) {
-  if (reuse) return process.env.OPENCODE_DESKTOP_REUSE_SERVICE_FILE || undefined
-
-  return process.env.OPENCODE_DESKTOP_SERVER_CHANNEL === "local"
-    ? path.join(
-        process.env.XDG_STATE_HOME ?? path.join(app.getPath("home"), ".local", "state"),
-        "opencode",
-        "service-local.json",
-      )
-    : undefined
-}
 
 const adopt = Effect.fn("BackgroundService.adopt")(function* (
   setup: Effect.Success<ReturnType<typeof prepare>>,
@@ -170,24 +169,25 @@ const adopt = Effect.fn("BackgroundService.adopt")(function* (
 
   if (url.hostname === "0.0.0.0") url.hostname = "127.0.0.1"
 
-  const runningVersion = yield* fs.readFileString(setup.file ?? setup.client.fallback()).pipe(
+  const registration = yield* fs.readFileString(setup.file ?? setup.client.fallback()).pipe(
     Effect.map(
       (text) =>
-        Option.getOrUndefined(Schema.decodeUnknownOption(Schema.fromJsonString(RegisteredService))(text))?.version,
+        Option.getOrUndefined(Schema.decodeUnknownOption(Schema.fromJsonString(RegisteredService))(text)),
     ),
     Effect.orElseSucceed(() => undefined),
   )
 
   yield* Effect.logInfo("v2 CLI background service ready", {
     version: setup.version,
-    runningVersion,
+    runningVersion: registration?.version,
     probed,
     ...endpoint(url.origin),
   })
 
   return {
     credentials: { url: url.origin, password: service.auth.password } satisfies SidecarCredentials.Data,
-    runningVersion,
+    runningVersion: registration?.version,
+    runningBinarySha256: registration?.binarySha256,
   }
 })
 

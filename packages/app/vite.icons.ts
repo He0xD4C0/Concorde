@@ -2,24 +2,21 @@ import { readFileSync } from "node:fs"
 import type { Plugin } from "vite"
 import manifest from "./manifest.json" with { type: "json" }
 
-export function icons(channel: string): Plugin {
-  const selected = channel === "beta" || channel === "prod" ? channel : "dev"
-  const prefix = `icons/${selected}`
+export function icons(): Plugin {
+  const prefix = "icons/concorde"
+  const desktopIcon = readFileSync(new URL("../desktop/icons/concorde/icon.ico", import.meta.url))
 
   const iconFiles = [
-    ...Object.entries({
-      "favicon.ico": "icon.ico",
-      "apple-touch-icon.png": "ios/AppIcon-60x60@3x.png",
-      "web-app-manifest-192x192.png": "android/mipmap-xxxhdpi/ic_launcher.png",
-      "web-app-manifest-512x512.png": "icon.png",
-    }).map(([name, source]) => ({
+    { fileName: "favicon.ico", source: desktopIcon, type: "image/x-icon" },
+    { fileName: `${prefix}/favicon.ico`, source: desktopIcon, type: "image/x-icon" },
+    ...["apple-touch-icon.png", "web-app-manifest-192x192.png", "web-app-manifest-512x512.png", "web-app-manifest-maskable.png"].map((name) => ({
       fileName: `${prefix}/${name}`,
-      source: readFileSync(new URL(`../desktop/icons/${selected}/${source}`, import.meta.url)),
-      type: name.endsWith(".ico") ? "image/x-icon" : "image/png",
+      source: readFileSync(new URL(`../ui/src/assets/favicon/${name}`, import.meta.url)),
+      type: "image/png",
     })),
   ]
 
-  // Vite's resolved `base`, such as `/opencode/` for `vite build --base=/opencode/`.
+  // Vite's resolved `base`, such as `/concorde/` for `vite build --base=/concorde/`.
   let base = "/"
 
   const webManifest = () => ({
@@ -37,7 +34,7 @@ export function icons(channel: string): Plugin {
   const files = () => [...iconFiles, webManifest()]
 
   return {
-    name: "opencode-app:icons",
+    name: "concorde-app:icons",
     configResolved(config) {
       base = config.base
     },
@@ -57,8 +54,8 @@ export function icons(channel: string): Plugin {
       order: "pre",
       handler(html) {
         return html
-          .replace("%OPENCODE_FAVICON%", `${base}${prefix}/favicon.ico`)
-          .replace("%OPENCODE_APPLE_TOUCH_ICON%", `${base}${prefix}/apple-touch-icon.png`)
+          .replace("%CONCORDE_FAVICON%", `${base}${prefix}/favicon.ico`)
+          .replace("%CONCORDE_APPLE_TOUCH_ICON%", `${base}${prefix}/apple-touch-icon.png`)
       },
     },
   }

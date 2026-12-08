@@ -634,6 +634,32 @@ describe("Permission", () => {
     }),
   )
 
+  it.effect("denies matching workspace commands and asks each time for allowed commands", () =>
+    Effect.gen(function* () {
+      yield* setup([{ action: "shell", resource: "git *", effect: "allow" }])
+      const { db } = yield* Database.Service
+      yield* db
+        .update(SessionTable)
+        .set({ permission: [{ action: "shell", resource: "git push *", effect: "deny" }] })
+        .where(eq(SessionTable.id, Session.ID.make("ses_test")))
+        .run()
+        .pipe(Effect.orDie)
+
+      const service = yield* Permission.Service
+      const command = { action: "shell", metadata: { concordeApproval: "command" }, save: ["git *"] }
+      const denied = assertion({ ...command, resources: ["git push origin main"] })
+      expect(yield* service.ask(denied)).toMatchObject({ effect: "deny" })
+      expect(yield* service.assert(denied).pipe(Effect.flip)).toBeInstanceOf(Permission.BlockedError)
+      expect(yield* service.list()).toEqual([])
+
+      const allowed = assertion({ ...command, resources: ["git status"] })
+      expect(yield* service.ask(allowed)).toMatchObject({ effect: "ask" })
+      expect((yield* service.get(allowed.id))?.save).toBeUndefined()
+      yield* service.reply({ requestID: allowed.id, reply: "always" })
+      expect(yield* service.ask(allowed)).toMatchObject({ effect: "ask" })
+    }),
+  )
+
   it.effect("resolves an asked permission once", () =>
     Effect.gen(function* () {
       yield* setup()

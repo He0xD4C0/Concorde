@@ -6,6 +6,15 @@ Retrieve one message of the session by ID.
 
 Returns: `{ data: Session.Message.Info }`
 
+## GET /api/session/{sessionID}/message/{messageID}/tool/{callID}/output
+
+Get archived text for this tool call. Follow nextOffset until it is null. The total is measured in UTF-8 bytes.
+
+Parameters:
+- `offset?: string` Byte offset returned as nextOffset by the previous page. Defaults to zero.
+
+Returns: `SessionToolOutputPage`
+
 ## GET /api/session/{sessionID}/message
 
 List a session's messages, optionally filtered by type. Follow cursor.next or cursor.previous with the same type filter. Items still in the inbox aren't included.
@@ -44,4 +53,5 @@ Returns: `SessionMessagesResponse`
 - `Session.Message.User`: `{ id: string; metadata?: Record<string, unknown>; time: { created }; text: string; files?: Prompt.FileAttachment[]; agents?: Prompt.AgentAttachment[]; skills?: Prompt.SkillAttachment[]; type: "user" }`
 - `Session.StructuredError`: `{ type: string; message: string; status?: number; response?: { body }; retryAfterMs?: number }`
 - `SessionMessagesResponse`: `{ data: Session.Message.Info[]; cursor: { previous, next } }`
+- `SessionToolOutputPage`: `{ text: string; total: number; nextOffset: number }`
 - `TokenUsage.Info`: `{ input: number; output: number; reasoning: number; cache: { read, write } }`

@@ -102,8 +102,7 @@ export const Plugin = {
               const updates = new Map<string, { target: FileAccess.Target; content: string | null }>()
               const resolveTarget = Effect.fnUntraced(function* (value: string) {
                 const target = yield* access.resolve({ path: value, kind: "file" })
-                if (!target.externalDirectory) return target
-                yield* access.authorizeExternal([target], context, {
+                yield* access.authorizeExternal([target], context, target.externalDirectory && {
                   filepath: target.absolute,
                   parentDir: target.externalDirectory.directory,
                 })

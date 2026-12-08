@@ -11,6 +11,7 @@ import { Tooltip } from "@opencode/ui/tooltip"
 import { useLayout } from "@/shell/state/layout"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useCommand } from "@/shell/commands/command"
+import { documentationCommand } from "@/shell/commands/desktop"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useSettings } from "@/settings/model"
 import { useProjectNavigation } from "@/shell/project-navigation"
@@ -306,9 +307,6 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
             const openDraft = (draftID: string) => {
               const route = layout.route()
 
-              if (projectNavigation() && (route.type === "home" || route.type === "settings"))
-                return projectStart.start(draftID)
-
               switch (route.type) {
                 case "session": {
                   const pending = tabs.pendingSession(route.server, route.sessionId)
@@ -355,28 +353,8 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                 case "settings":
                 case "connect":
                 case "components":
-                case "home": {
-                  const selection = layout.home.selection()
-
-                  const conn =
-                    global.servers.list().find((item) => ServerConnection.key(item) === selection.server) ??
-                    global.servers.list()[0]
-
-                  const projects = conn ? global.serverCtx(ServerConnection.key(conn))?.projects : undefined
-
-                  const project =
-                    projects?.list().find((item) => item.worktree === selection.directory) ??
-                    projects?.last() ??
-                    projects?.list()[0]
-
-                  if (conn && project) {
-                    void tabs.newDraft({ server: ServerConnection.key(conn), directory: project.worktree, draftID }, "")
-
-                    return true
-                  }
-
-                  return false
-                }
+                case "home":
+                  return projectStart.start(draftID)
               }
             }
 
@@ -499,8 +477,25 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
             )
 
             const newSessionButton = () => (
-              <RecentlyClosedTabsMenu vertical onNewTab={openNewTab} keybind={command.keybindParts("tab.new")} />
+              <RecentlyClosedTabsMenu
+                vertical
+                primary={projectNavigation()}
+                onNewTab={openNewTab}
+                keybind={command.keybindParts("tab.new")}
+              />
             )
+
+            const sidebarProjects = {
+              get canAdd() {
+                const target = projectStart.target()
+                return target.type === "new" || target.type === "add"
+              },
+              add() {
+                const target = projectStart.target()
+                if (target.type === "new" || target.type === "add") projectStart.addProject(target.connection)
+              },
+              browse: () => browseProjects(),
+            }
 
             const settingsButton = () => {
               const show = useSettingsCommand()
@@ -960,7 +955,7 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                                         class="flex h-7 shrink-0 items-center gap-2 rounded-[6px] px-2 text-[13px] leading-4 text-v2-text-text-faint hover:bg-v2-background-bg-layer-02 focus-visible:-outline-offset-2"
                                         onClick={() => {
                                           closeMobileTabs()
-                                          platform.openExternal("https://opencode.ai/desktop-feedback")
+                                          command.trigger(documentationCommand.id)
                                         }}
                                       >
                                         <Icon name="help" />
@@ -1063,9 +1058,9 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                                         fallback={
                                           <>
                                             {searchButton(true)}
-                                            {automationsButton(true)}
-                                            <Show when={projectNavigation()} fallback={newSessionButton()}>
-                                              {settingsButton()}
+                                            <Show when={!projectNavigation()}>
+                                              {automationsButton(true)}
+                                              {newSessionButton()}
                                             </Show>
                                           </>
                                         }
@@ -1098,7 +1093,11 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                                           <SidebarInbox />
                                         </Match>
                                         <Match when={settings.general.sidebarOrganize() === "customize"}>
-                                          <SidebarCustomized currentTab={currentTab()} onNewSession={openNewTab}>
+                                          <SidebarCustomized
+                                            currentTab={currentTab()}
+                                            onNewSession={openNewTab}
+                                            projectNavigation={projectNavigation() ? sidebarProjects : undefined}
+                                          >
                                             {(grouped) => verticalTabStrip(undefined, undefined, grouped)}
                                           </SidebarCustomized>
                                         </Match>
@@ -1107,6 +1106,15 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                                         </Match>
                                       </Switch>
                                     </div>
+                                    <Show when={projectNavigation()}>
+                                      <div
+                                        data-slot="project-sidebar-footer"
+                                        class="mt-2 flex w-full shrink-0 flex-col gap-1 border-t border-v2-border-border-muted pt-2"
+                                      >
+                                        {automationsButton(true)}
+                                        {settingsButton()}
+                                      </div>
+                                    </Show>
                                     <Show when={titlebarItems.ids().length > 0}>
                                       <div data-slot="vertical-tabs-footer" class="mt-2 flex w-full shrink-0 flex-col">
                                         <TitlebarItems items={titlebarItems} vertical />

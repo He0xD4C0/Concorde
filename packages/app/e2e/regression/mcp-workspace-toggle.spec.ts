@@ -93,6 +93,29 @@ async function open(
   return { requests, panel, show, push: mock.push, toggle: panel.getByRole("switch") }
 }
 
+test("MCP tool permissions discard the unsaved grant when switching tools", async ({ page }) => {
+  const view = await open(page, {
+    surface: "dialog",
+    mcp: () => [{
+      name: "figma-desktop",
+      status: { status: "connected" },
+      toolAccess: [{ name: "first" }, { name: "second" }],
+    }],
+  })
+
+  await view.panel.getByRole("button", { name: "Tool permissions", exact: true }).click()
+  const tool = view.panel.getByRole("combobox", { name: "Tool", exact: true })
+  const grant = view.panel.getByRole("combobox", { name: "Role and capability", exact: true })
+  await expect(tool).toHaveValue("first")
+  await expect(grant).toHaveValue("")
+  await grant.selectOption("executor-command")
+  await expect(grant).toHaveValue("executor-command")
+  await tool.selectOption("second")
+  await expect(grant).toHaveValue("")
+  await tool.selectOption("first")
+  await expect(grant).toHaveValue("")
+})
+
 test("settings shows and toggles the MCP of the session it was opened from", async ({ page }) => {
   const actions: Parameters<NonNullable<MockServerConfig["onMcpAction"]>>[0][] = []
 
@@ -439,11 +462,13 @@ test("the MCP list shrinks with matches and keeps its search anchored while scro
     container.evaluate((element) => ({
       height: element.getBoundingClientRect().height,
       inputTop: element.querySelector('[role="combobox"]')!.getBoundingClientRect().top,
+      topOffset: element.getBoundingClientRect().top - Math.max(48, (innerHeight - 600) / 2),
     }))
 
   await expect(input).toBeFocused()
   await expect(view.panel.getByRole("option")).toHaveCount(25)
   await input.hover()
+  await expect.poll(async () => (await geometry()).topOffset).toBeCloseTo(0, 0)
   const initial = await geometry()
 
   await input.fill("figma-desktop")

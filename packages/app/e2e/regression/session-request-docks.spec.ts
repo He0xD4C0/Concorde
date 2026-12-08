@@ -2,6 +2,7 @@ import type { OpenCodeEvent } from "@opencode/client/promise"
 import { expect, test, type Page } from "@playwright/test"
 import { SERVER, sessionHref } from "../utils/app"
 import { installSseTransport } from "../utils/sse-transport"
+import { userMessage, userText } from "../utils/timeline"
 import { expectSessionTitle } from "../utils/waits"
 import { mockWorkspace, type WorkspaceInput } from "../utils/workspace"
 
@@ -72,7 +73,11 @@ test("shows a pending question dock", async ({ page }) => {
   await expect(question.getByRole("radio", { name: /Minimal/ })).toBeVisible()
   expect(rejectRequests).toEqual([])
 
-  await question.getByRole("radio", { name: /Minimal/ }).click()
+  const minimal = question.getByRole("radio", { name: /Minimal/ })
+  await minimal.click()
+  await page.getByRole("button", { name: "Trajectory", exact: true }).click()
+  await expect(page.getByRole("searchbox", { name: "Search events" })).toBeVisible()
+  await expect(minimal).toHaveAttribute("aria-checked", "true")
 
   const reply = page.waitForRequest(
     (request) =>
@@ -449,8 +454,13 @@ test("shows a pending permission dock", async ({ page }) => {
   await expect(permission.getByText("Run shell commands", { exact: true })).toBeVisible()
   await expect(permission.getByText("git status")).toBeVisible()
   await expect(permission.getByText("git diff")).toBeVisible()
-  await expect(permission.locator('[data-slot="permission-footer-actions"] button')).toHaveCount(3)
+  await expect(permission.locator('[data-slot="permission-footer-actions"] button')).toHaveCount(2)
   await expect(page.locator('[data-component="composer"]')).toHaveCount(0)
+
+  const trajectory = page.getByRole("button", { name: "Trajectory", exact: true })
+  await trajectory.click()
+  await expect(page.getByRole("searchbox", { name: "Search events" })).toBeVisible()
+  await expect(permission).toBeVisible()
 
   const reply = page.waitForResponse((response) => response.request().method() === "POST")
   await permission.getByRole("button", { name: "Allow once" }).click()
@@ -460,7 +470,105 @@ test("shows a pending permission dock", async ({ page }) => {
   expect(response.status()).toBe(204)
   expect(replies).toEqual([{ sessionID, permissionID: "permission-request", body: { decision: "once" } }])
   await expect(permission).toHaveCount(0)
+  await expect(trajectory).toHaveAttribute("aria-pressed", "true")
+  await page.getByRole("button", { name: "Chat", exact: true }).click()
   await expect(page.locator('[data-component="composer"]')).toBeVisible()
+})
+
+test("loads full trajectory tool output one page at a time on request", async ({ page }) => {
+  const messageID = "msg_trace_tool"
+  const callID = "call_trace_tool"
+  const offsets: number[] = []
+  await mockWorkspace(page, {
+    name: "RequestDocks",
+    directory,
+    sessions: [{ id: sessionID, title }],
+    pageMessages: () => ({
+      items: [userMessage(), {
+        id: messageID,
+        type: "assistant",
+        agent: "build",
+        model: { id: "test", providerID: "test" },
+        time: { created: 1700000000000, completed: 1700000002000 },
+        content: [{
+          id: callID,
+          type: "tool",
+          name: "read",
+          executed: false,
+          time: { created: 1700000000100, completed: 1700000001000 },
+          state: {
+            status: "completed",
+            input: { filePath: "example.txt" },
+            content: [{ type: "text", text: "Stored preview" }],
+            metadata: { truncated: true, concordeOutputStored: true },
+          },
+        }],
+      }],
+    }),
+    pageToolOutput: (input) => {
+      expect(input).toMatchObject({ sessionID, messageID, callID })
+      offsets.push(input.offset)
+      return input.offset === 0
+        ? { text: "Full output first page", total: 36, nextOffset: 22 }
+        : { text: "Last page text", total: 36, nextOffset: null }
+    },
+  })
+  await page.goto(sessionHref(sessionID))
+  await expectSessionTitle(page, title)
+  await page.getByRole("button", { name: "Trajectory", exact: true }).click()
+  await page.getByRole("option", { name: /read · example.txt/ }).click()
+  const details = page.getByRole("complementary", { name: "Event details" })
+  await expect(details.getByText("Stored preview", { exact: true })).toBeVisible()
+  expect(offsets).toEqual([])
+
+  await details.getByRole("button", { name: "Load full output", exact: true }).click()
+  await expect(details.getByText("Full output first page", { exact: true })).toBeInViewport()
+  const next = details.getByRole("button", { name: "Next", exact: true })
+  await next.click()
+  await expect(details.getByText("Last page text", { exact: true })).toBeInViewport()
+  await expect(details.getByText("Full output first page", { exact: true })).toHaveCount(0)
+  await expect(next).toBeDisabled()
+  await details.getByRole("button", { name: "Previous", exact: true }).click()
+  await expect(details.getByText("Full output first page", { exact: true })).toBeInViewport()
+  expect(offsets).toEqual([0, 22, 0])
+})
+
+test("refreshes executor trajectory after reconnect and keeps previously loaded history", async ({ page }) => {
+  const childID = "ses_trajectory_worker"
+  const old = userMessage([userText("Earlier executor event")], { id: "msg_worker_earlier", created: 1700000000000 })
+  const current = userMessage([userText("Current executor event")], { id: "msg_worker_current", created: 1700000001000 })
+  const offline = userMessage([userText("Executor event while offline")], {
+    id: "msg_worker_offline",
+    created: 1700000002000,
+  })
+  let latest = [current]
+  const transport = await installSseTransport(page, { server: SERVER, retry: 20 })
+  await mockWorkspace(page, {
+    name: "RequestDocks",
+    directory,
+    sessions: [{ id: sessionID, title }, { id: childID, title: "Worker", parentID: sessionID }],
+    seed: { tabs: [sessionID] },
+    pageMessages: (id, _, before) => {
+      if (id !== childID) return { items: [userMessage()] }
+      if (before) return { items: [old] }
+      return { items: latest, cursor: current.id }
+    },
+  })
+  await page.goto(sessionHref(sessionID))
+  const first = await transport.waitForConnection()
+  await expectSessionTitle(page, title)
+  await page.getByRole("button", { name: "Trajectory", exact: true }).click()
+  const trace = page.getByRole("region", { name: "Trajectory", exact: true })
+  await expect(trace.getByRole("option", { name: /Current executor event/ })).toBeVisible()
+  await trace.getByRole("button", { name: /Worker.*Load earlier events/ }).click()
+  const earlier = trace.getByRole("option", { name: /Earlier executor event/ })
+  await expect(earlier).toBeVisible()
+  await earlier.click()
+  latest = [current, offline]
+  await transport.disconnect()
+  await transport.waitForConnection({ after: first.id })
+  await expect(trace.getByRole("option", { name: /Executor event while offline/ })).toBeVisible()
+  await expect(earlier).toHaveAttribute("aria-selected", "true")
 })
 
 test("sends one permission reply and closes the dock when it lands, before permission.replied", async ({ page }) => {
@@ -496,7 +604,8 @@ test("sends one permission reply and closes the dock when it lands, before permi
   await permission.getByRole("button", { name: "Allow once" }).dblclick()
   await expect.poll(() => replies.length).toBe(1)
 
-  for (const name of ["Deny", "Allow always", "Allow once"])
+  await expect(actions.getByRole("button", { name: "Allow always", exact: true })).toHaveCount(0)
+  for (const name of ["Deny", "Allow once"])
     await expect(actions.getByRole("button", { name, exact: true })).toBeDisabled()
 
   released.resolve()

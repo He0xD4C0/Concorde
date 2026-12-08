@@ -1,5 +1,5 @@
 export const dict = {
-  "desktop.menu.app": "OpenCode",
+  "desktop.menu.app": "Concorde",
   "desktop.menu.file": "Fails",
   "desktop.menu.edit": "Rediģēt",
   "desktop.menu.view": "Skats",
@@ -38,18 +38,16 @@ export const dict = {
   "desktop.menu.nextProject": "Nākamais projekts",
   "desktop.menu.minimize": "Minimizēt",
   "desktop.menu.maximize": "Maksimizēt",
-  "desktop.menu.documentation": "OpenCode dokumentācija",
-  "desktop.menu.supportForum": "Atbalsta forums",
-  "desktop.menu.shareFeedback": "Sniegt atsauksmi",
-  "desktop.menu.reportBug": "Ziņot par kļūdu",
-  "desktop.menu.ariaLabel": "OpenCode izvēlne",
+  "desktop.menu.documentation": "Concorde dokumentācija",
+
+  "desktop.menu.ariaLabel": "Concorde izvēlne",
   "desktop.recovery.action.relaunch": "Palaist no jauna",
   "desktop.recovery.action.exportLogs": "Eksportēt žurnālus",
   "desktop.recovery.action.keepWaiting": "Turpināt gaidīt",
   "desktop.recovery.action.quit": "Iziet",
-  "desktop.recovery.loadFailed": "Neizdevās ielādēt OpenCode",
-  "desktop.recovery.terminated": "OpenCode logs negaidīti aizvērts",
-  "desktop.recovery.unresponsive": "OpenCode neatbild",
+  "desktop.recovery.loadFailed": "Neizdevās ielādēt Concorde",
+  "desktop.recovery.terminated": "Concorde logs negaidīti aizvērts",
+  "desktop.recovery.unresponsive": "Concorde neatbild",
   "desktop.recovery.unresponsive.detail": "Varat palaist lietotni no jauna, atvērt žurnālus vai turpināt gaidīt.",
   "desktop.recovery.loadFailed.detail": "Logs: {{window}}\nURL: {{url}}\nKļūda: {{code}} {{description}}",
   "desktop.recovery.terminated.detail": "Logs: {{window}}\nIemesls: {{reason}}\nKods: {{code}}",
@@ -151,7 +149,7 @@ export const dict = {
   "provider.connect.status.waiting": "Gaida autorizāciju",
   "provider.connect.status.failed": "Autorizācija neizdevās: {{error}}",
   "provider.connect.apiKey.description":
-    "Ievadiet savu {{provider}} API atslēgu, lai savienotu kontu un izmantotu {{provider}} modeļus OpenCode.",
+    "Ievadiet savu {{provider}} API atslēgu, lai savienotu kontu un izmantotu {{provider}} modeļus Concorde.",
   "provider.connect.apiKey.label": "{{provider}} API atslēga",
   "provider.connect.apiKey.placeholder": "API atslēga",
   "provider.connect.apiKey.required": "Nepieciešama API atslēga",
@@ -265,8 +263,7 @@ export const dict = {
   "error.page.action.checkUpdates": "Pārbaudīt atjauninājumus",
   "error.page.action.updateTo": "Atjaunināt uz {{version}}",
   "error.page.circular": "[Ciklisks]",
-  "error.page.report.prefix": "Lūdzu, ziņojiet par šo kļūdu OpenCode komandai",
-  "error.page.report.discord": "Discord",
+
   "error.page.version": "Versija: {{version}}",
   "error.dev.rootNotFound":
     "Saknes elements nav atrasts. Vai aizmirsāt to pievienot index.html? Vai arī id atribūts ir kļūdaini uzrakstīts?",
@@ -288,7 +285,7 @@ export const dict = {
   "error.chain.modelNotFound": "Modelis nav atrasts: {{provider}}/{{model}}",
   "error.chain.checkConfig": "Pārbaudiet konfigurāciju (opencode.json) pakalpojuma/modela nosaukumus",
   "error.chain.mcpFailed":
-    'MCP serveris "{{name}}" neizdevās. Ņemiet vērā, OpenCode vēl neatbalsta MCP autentifikāciju.',
+    'MCP serveris "{{name}}" neizdevās. Ņemiet vērā, Concorde vēl neatbalsta MCP autentifikāciju.',
   "error.chain.providerAuthFailed": "Pakalpojuma autentifikācija neizdevās ({{provider}}): {{message}}",
   "error.chain.providerInitFailed":
     'Neizdevās inicializēt pakalpojumu "{{provider}}". Pārbaudiet akreditācijas datus un konfigurāciju.',
@@ -392,16 +389,16 @@ export const dict = {
   "settings.general.section.notifications": "Sistēmas paziņojumi",
   "settings.general.section.sounds": "Skaņas efekti",
   "settings.general.row.language.title": "Valoda",
-  "settings.general.row.language.description": "Mainīt OpenCode saskarnes valodu",
+  "settings.general.row.language.description": "Mainīt Concorde saskarnes valodu",
   "settings.general.row.shell.title": "Termināļa čaula",
   "settings.general.row.shell.description": "Čaula, ko izmanto terminālis un aģenta rīki",
   "settings.general.row.shell.autoDefault": "Automātiski (noklusējums)",
   "settings.general.row.shell.terminalOnly": "tikai terminālis",
   "settings.general.row.colorScheme.title": "Krāsu shēma",
   "settings.general.row.colorScheme.description":
-    "Izvēlieties, vai OpenCode sekos sistēmas, gaišajai vai tumšajai tēmai",
+    "Izvēlieties, vai Concorde sekos sistēmas, gaišajai vai tumšajai tēmai",
   "settings.general.row.theme.title": "Tēma",
-  "settings.general.row.theme.description": "Pielāgojiet OpenCode tēmu.",
+  "settings.general.row.theme.description": "Pielāgojiet Concorde tēmu.",
   "settings.general.row.font.title": "Koda fonts",
   "settings.general.row.font.description": "Pielāgojiet fontu, kas tiek izmantots koda blokos",
   "settings.general.row.terminalFont.title": "Termināļa fonts",
@@ -613,7 +610,7 @@ export const dict = {
   "command.project.copyID": "Kopēt projekta ID",
   "command.session.copyID": "Kopēt sesijas ID",
   "server.row.incompatible":
-    "Šajā serverī darbojas OpenCode {{version}}, kas nav saderīga ar šo lietotni. Lai turpinātu, jauniniet serveri uz OpenCode V2.",
+    "Šajā serverī darbojas Concorde {{version}}, kas nav saderīga ar šo lietotni. Lai turpinātu, jauniniet serveri uz Concorde.",
   "toast.session.copyID.failed.title": "Neizdevās kopēt sesijas ID",
   "toast.session.copyID.failed.description": "Kopējot sesijas ID, radās kļūda",
   "toast.project.copyID.failed.title": "Neizdevās kopēt projekta ID",
@@ -623,7 +620,7 @@ export const dict = {
   "error.page.action.reload": "Ielādēt atkārtoti",
   "session.error.incompatible": "Šī servera versija netiek atbalstīta",
   "session.error.incompatible.description":
-    "Serverī {{server}} darbojas OpenCode {{version}}, kas nav saderīga ar šo lietotni. Lai turpinātu, jauniniet serveri uz OpenCode V2.",
+    "Serverī {{server}} darbojas Concorde {{version}}, kas nav saderīga ar šo lietotni. Lai turpinātu, jauniniet serveri uz Concorde.",
   "session.background.moveInline": "Nospiediet {{keybind}}, lai pārvietotu aktīvo darbu fonā",
   "session.background.runningCount.zero": "Fonā tiek veikti {{count}} darbi",
   "dialog.server.menu.hide": "Paslēpt projektu sarakstā",
@@ -678,12 +675,11 @@ export const dict = {
   "settings.about.otherContributor.other": "{{count}} citi",
   "settings.about.firstPublished": "Pirmo reizi publicēts Misūri štatā, ASV",
   "settings.about.firstIllustrated": "Pirmo reizi ilustrēts Londonā, Anglijā",
-  "settings.about.website": "www.opencode.ai",
-  "settings.about.description": "OpenCode, atvērtā koda kodēšanas aģents",
-  "settings.about.trademark": "OpenCode ir Anomaly Innovations, Inc. reģistrēta preču zīme.",
+
+  "settings.about.description": "Concorde, atvērtā koda kodēšanas aģents",
+
   "settings.about.typeset": "Salikums Inter un OpenMono",
-  "settings.about.tagline": "AI nevar izveidot lielisku programmatūru bez jums",
-  "settings.about.copyright": "© Anomaly Innovations, Inc.",
+
   "project.settings.title": "Rediģēt projektu",
   "settings.timeline.title": "Laika skala",
   "settings.timeline.detail": "Laika skalas informācija",
@@ -725,8 +721,8 @@ export const dict = {
   "server.connect.failed":
     "Nevarēja izveidot savienojumu. Pārbaudiet servera adresi un paroli, pēc tam mēģiniet vēlreiz.",
   "server.connect.scan": "Skenējiet QR kodu",
-  "server.connect.scan.description": "Pavērsiet kameru pret QR kodu, ko parāda opencode pair.",
-  "server.connect.scan.invalid": "Šis nav kods OpenCode savienošanai pārī. Skenējiet kodu, ko parāda opencode pair.",
+  "server.connect.scan.description": "Pavērsiet kameru pret QR kodu, ko parāda concorde pair.",
+  "server.connect.scan.invalid": "Šis nav kods Concorde savienošanai pārī. Skenējiet kodu, ko parāda concorde pair.",
   "server.connect.camera": "Kameras savienošana pārī",
   "server.connect.camera.starting": "Tiek atvērta kamera…",
   "server.connect.mixedContent":
@@ -762,7 +758,7 @@ export const dict = {
     "Atlasiet meklēšanas nodrošinātāja aģentus, ko izmanto, lai meklētu tīmeklī",
   "settings.projects.search.placeholder": "Meklēt projektus",
   "project.settings.name.title": "Projekta nosaukums",
-  "project.settings.name.description": "Šī projekta nosaukums tiek rādīts visā OpenCode",
+  "project.settings.name.description": "Šī projekta nosaukums tiek rādīts visā Concorde",
   "project.settings.icon.description":
     "Ieteicamais: 128 × 128 pikseļi. Noklikšķiniet vai velciet, lai augšupielādētu attēlu.",
   "project.settings.color.description": "Izmanto projekta ikonai, ja nav iestatīts pielāgots attēls",
@@ -770,11 +766,11 @@ export const dict = {
   "project.settings.worktree.startup.hint.base": "Pamatdarba kokam izmantojiet $OPENCODE_WORKTREE_BASE.",
   "project.settings.worktree.startup.hint.new": "Izmantojiet $OPENCODE_WORKTREE_PATH jaunajam darbkokam.",
   "project.settings.extensions.empty.mcps.title": "MCPs vēl nav",
-  "project.settings.extensions.empty.mcps.description": "MCPs, kas pieejams OpenCode, tiks parādīts šeit",
+  "project.settings.extensions.empty.mcps.description": "MCPs, kas pieejams Concorde, tiks parādīts šeit",
   "project.settings.extensions.empty.plugins.title": "Vēl nav spraudņu",
-  "project.settings.extensions.empty.plugins.description": "OpenCode pieejamie spraudņi parādīsies šeit",
+  "project.settings.extensions.empty.plugins.description": "Concorde pieejamie spraudņi parādīsies šeit",
   "project.settings.extensions.empty.skills.title": "Vēl nav prasmju",
-  "project.settings.extensions.empty.skills.description": "OpenCode pieejamās prasmes parādīsies šeit",
+  "project.settings.extensions.empty.skills.description": "Concorde pieejamās prasmes parādīsies šeit",
   "project.settings.extensions.lsp.configured": "Konfigurēti valodu serveri",
   "project.settings.extensions.lsp.status.enabled": "Iespējots konfigurācijā",
   "project.settings.extensions.lsp.status.disabled": "Atspējots konfigurācijā",
@@ -794,7 +790,7 @@ export const dict = {
   "settings.timeline.collapsed.label": "{{activity}} sabruka",
   "session.new.workspace.search.empty": "Nav atbilstošu darba koku",
   "settings.workspaces.description": "Pārskatiet darba kokus un pārvaldiet diska lietojumu",
-  "settings.workspaces.empty.description": "Šeit tiks parādīti OpenCode izveidotie darba koki",
+  "settings.workspaces.empty.description": "Šeit tiks parādīti Concorde izveidotie darba koki",
   "settings.workspaces.sessions.filtered.one": "{{count}} sesija",
   "settings.workspaces.sessions.filtered.other": "{{count}} sesijas",
   "settings.workspaces.deleteAll.confirm.one": "Tādējādi tiks neatgriezeniski izdzēsts atlasītais darbkoks {{count}}.",
@@ -850,22 +846,22 @@ export const dict = {
   "voice.captions.hide": "Slēpt subtitrus",
   "voice.connecting": "Savienojas…",
   "voice.you": "Jūs:",
-  "voice.assistant": "OpenCode:",
+  "voice.assistant": "Concorde:",
   "voice.failure.unavailable": "Balss zvaniem šajā serverī nepieciešama OpenAI API atslēga.",
   "voice.failure.microphone": "Lai zvanītu, nepieciešama piekļuve mikrofonam.",
   "voice.failure.dropped": "Zvans tika pārtraukts.",
   "voice.failure.connection": "Neizdevās savienot zvanu.",
-  "desktop.microphoneUsage": "OpenCode izmanto jūsu mikrofonu balss zvaniem.",
+  "desktop.microphoneUsage": "Concorde izmanto jūsu mikrofonu balss zvaniem.",
   "desktop.documentsFolderUsage":
-    "OpenCode izmanto failus jūsu mapē Dokumenti projektiem, ko tur atverat, un komandām, ko tur izpildāt.",
+    "Concorde izmanto failus jūsu mapē Dokumenti projektiem, ko tur atverat, un komandām, ko tur izpildāt.",
   "desktop.desktopFolderUsage":
-    "OpenCode izmanto failus jūsu darbvirsmā projektiem, ko tur atverat, un komandām, ko tur izpildāt.",
+    "Concorde izmanto failus jūsu darbvirsmā projektiem, ko tur atverat, un komandām, ko tur izpildāt.",
   "desktop.downloadsFolderUsage":
-    "OpenCode izmanto failus jūsu mapē Lejupielādes projektiem, ko tur atverat, un komandām, ko tur izpildāt.",
+    "Concorde izmanto failus jūsu mapē Lejupielādes projektiem, ko tur atverat, un komandām, ko tur izpildāt.",
   "desktop.networkVolumesUsage":
-    "OpenCode izmanto failus tīkla sējumos projektiem, ko tur atverat, un komandām, ko tur izpildāt.",
+    "Concorde izmanto failus tīkla sējumos projektiem, ko tur atverat, un komandām, ko tur izpildāt.",
   "desktop.removableVolumesUsage":
-    "OpenCode izmanto failus noņemamos sējumos projektiem, ko tur atverat, un komandām, ko tur izpildāt.",
+    "Concorde izmanto failus noņemamos sējumos projektiem, ko tur atverat, un komandām, ko tur izpildāt.",
   "desktop.contextMenu.spellcheck": "Pareizrakstības pārbaude",
   "desktop.contextMenu.spellcheckLanguages": "Pareizrakstības pārbaudes valodas",
   "session.location.unavailable": "Sesijas atrašanās vieta nav pieejama",
@@ -907,7 +903,7 @@ export const dict = {
   "palette.group.settings": "Iestatījumi",
   "palette.session.location": "{{project}} · {{server}}",
   "dialog.provider.title": "Integrācijas",
-  "dialog.provider.description": "Pievienojiet pakalpojumus, lai OpenCode varētu tos izmantot.",
+  "dialog.provider.description": "Pievienojiet pakalpojumus, lai Concorde varētu tos izmantot.",
   "dialog.provider.group.services": "Pakalpojumi",
   "dialog.provider.environmentOnly": "Tikai no vides",
   "dialog.provider.signInRequired": "Nepieciešama pierakstīšanās →",
@@ -964,7 +960,7 @@ export const dict = {
   "provider.connect.models.description": "Izvēlieties modeli, ar ko sākt. Modeļus varat mainīt jebkurā laikā.",
   "provider.connect.models.available": "Pieejamie modeļi",
   "provider.connect.chatgptWelcome.title": "ChatGPT savienots",
-  "provider.connect.chatgptWelcome.description": "Atbilstoši pieprasījumi OpenCode var izmantot jūsu ChatGPT plānu.",
+  "provider.connect.chatgptWelcome.description": "Atbilstoši pieprasījumi Concorde var izmantot jūsu ChatGPT plānu.",
   "provider.connect.chatgptWelcome.usage": "Pārvaldiet lietojumu ChatGPT iestatījumos",
   "provider.connect.chatgptWelcome.confirm": "Sapratu",
   "provider.connect.models.list": "{{provider}} pieejamie modeļi",
@@ -1017,7 +1013,7 @@ export const dict = {
     "Neizdevās atvērt pārlūkprogrammu. Izvēlieties “Atvērt pārlūkprogrammu”, lai mēģinātu vēlreiz.",
   "provider.connect.oauth.paste.toggle": "Pierakstāties no citas ierīces?",
   "provider.connect.oauth.paste.description":
-    "Ja pārlūkprogramma nevar sasniegt datoru, kurā darbojas OpenCode, ielīmējiet URL, uz kuru tā tika novirzīta.",
+    "Ja pārlūkprogramma nevar sasniegt datoru, kurā darbojas Concorde, ielīmējiet URL, uz kuru tā tika novirzīta.",
   "provider.connect.oauth.expired": "Autorizācijas termiņš beidzies",
   "model.details.input.text": "Teksts",
   "model.details.input.image": "Attēls",
@@ -1054,7 +1050,7 @@ export const dict = {
   "dialog.mcp.signIn": "Pierakstīties",
   "dialog.mcp.signIn.open": "Pierakstīties pakalpojumā {{name}}",
   "dialog.mcp.signIn.description":
-    "Tiks atvērta pārlūkprogramma, lai jūs varētu pierakstīties pakalpojumā {{name}}. Ja tā nevar sasniegt datoru, kurā darbojas OpenCode, ielīmējiet zemāk URL, uz kuru tā tika novirzīta.",
+    "Tiks atvērta pārlūkprogramma, lai jūs varētu pierakstīties pakalpojumā {{name}}. Ja tā nevar sasniegt datoru, kurā darbojas Concorde, ielīmējiet zemāk URL, uz kuru tā tika novirzīta.",
   "dialog.mcp.signIn.syncFailed": "Pierakstīšanās izdevās, bet neizdevās atsvaidzināt {{name}}: {{error}}",
   "dialog.mcp.error.details":
     "MCP serveris: {{name}}\nStatuss: neizdevās\nKonfigurācija: mcp.servers.{{name}}\nKļūda: {{error}}",
@@ -1082,21 +1078,21 @@ export const dict = {
   "server.connect.link": "Saite savienošanai pārī",
   "server.connect.link.placeholder": "http://192.168.1.2:4096/auth/connect/…",
   "server.connect.link.invalid":
-    "Ielīmējiet pilnu saiti savienošanai pārī no opencode pair vai no Iestatījumi → Savienošana pārī servera datorā.",
+    "Ielīmējiet pilnu saiti savienošanai pārī no concorde pair vai no Iestatījumi → Savienošana pārī servera datorā.",
   "server.connect.password.prompt": "Nav saites savienošanai pārī?",
   "server.connect.password.use": "Izmantot paroli",
-  "server.connect.password.hint": "Lai to redzētu, servera datorā izpildiet opencode service get password.",
+  "server.connect.password.hint": "Lai to redzētu, servera datorā izpildiet concorde service get password.",
   "server.connect.link.prompt": "Ir saite savienošanai pārī?",
   "server.connect.link.use": "Izmantot saiti savienošanai pārī",
   "server.connect.pair.link": "Izpildiet šo komandu servera datorā, lai iegūtu saiti savienošanai pārī un QR kodu.",
   "server.connect.scan.failed":
     "Šī pārlūkprogramma nevarēja nolasīt QR kodu. Ievadiet savienojuma informāciju manuāli.",
   "server.connect.link.expired":
-    "Šīs saites savienošanai pārī termiņš ir beidzies vai tā jau ir izmantota. Izpildiet opencode pair, lai iegūtu jaunu.",
+    "Šīs saites savienošanai pārī termiņš ir beidzies vai tā jau ir izmantota. Izpildiet concorde pair, lai iegūtu jaunu.",
   "server.connect.link.unreachable":
     "Nevarēja sasniegt {{url}}. Pārbaudiet, vai šī ierīce var sasniegt serveri, un mēģiniet vēlreiz.",
   "server.connect.link.legacy":
-    "Šis kods savienošanai pārī ir no vecākas OpenCode versijas. Atjauniniet OpenCode serverī un vēlreiz izpildiet opencode pair.",
+    "Šis kods savienošanai pārī ir no vecākas Concorde versijas. Atjauniniet Concorde serverī un vēlreiz izpildiet concorde pair.",
   "server.connect.camera.native":
     "Šī lapa nevar izmantot kameru caur HTTP. Ielīmējiet saiti savienošanai pārī augstāk.",
   "dialog.server.signedOut":
@@ -1119,7 +1115,7 @@ export const dict = {
   "home.sessions.load.timeout": "Serveris pārāk ilgi neatbildēja",
   "tips.browse.title": "Vadiet savu pārlūkprogrammu",
   "tips.browse.description":
-    "Ļaujiet OpenCode strādāt jūsu pārlūkprogrammā ar jūsu cilnēm, pierakstīšanās datiem un paplašinājumiem.",
+    "Ļaujiet Concorde strādāt jūsu pārlūkprogrammā ar jūsu cilnēm, pierakstīšanās datiem un paplašinājumiem.",
   "tips.browse.install": "Instalēt",
   "tips.hex.title": "Izmantojiet savu balsi",
   "tips.hex.description":
@@ -1315,7 +1311,7 @@ export const dict = {
     'Slēdži izslēdz tikai spraudņa darbvirsmas saskarni. Pievienojiet "-<id>" sadaļai plugins savā globālajā opencode.json, lai izslēgtu tā servera daļu, vai "-" un tā TUI spraudņa ID sadaļai plugins failā cli.json, lai izslēgtu tā TUI daļu.',
   "settings.about.copyVersionFailed": "Neizdevās kopēt versiju",
   "settings.about.notices.title": "Trešo pušu paziņojumi",
-  "settings.about.notices.description": "OpenCode ietver šādu atvērtā koda programmatūru.",
+  "settings.about.notices.description": "Concorde ietver šādu atvērtā koda programmatūru.",
   "settings.about.notices.license": "Licences teksts",
   "settings.about.notices.fonts.title": "Fonti Office priekšskatījumos",
   "settings.about.notices.fonts.description":

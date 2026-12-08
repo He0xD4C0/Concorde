@@ -1,8 +1,10 @@
 import { describe, expect } from "bun:test"
-import fs from "node:fs/promises"
 import { Mcp } from "@opencode/core/mcp/index"
 import { Permission } from "@opencode/core/permission"
 import { Session } from "@opencode/core/session"
+import { SessionStore } from "@opencode/core/session/store"
+import { AbsolutePath } from "@opencode/core/schema"
+import { Project } from "@opencode/core/project"
 import { Tool } from "@opencode/core/tool"
 import { McpTool } from "@opencode/core/tool/mcp"
 import { McpEventTools } from "@opencode/core/tool/plugin/mcp-events"
@@ -10,7 +12,7 @@ import { McpResourceTools } from "@opencode/core/tool/plugin/mcp-resource"
 import { Deferred, Effect, Fiber, Layer, Schema } from "effect"
 import { testEffect } from "../lib/effect"
 import { permissionLayer } from "../lib/permission"
-import { codeModeListings, executeTool, registerToolPlugin, toolIdentity } from "../lib/tool"
+import { executeTool, registerToolPlugin, toolIdentity } from "../lib/tool"
 import { serve } from "./fixture/http"
 import { README } from "./fixture/server"
 import { remote, until, world } from "./harness"
@@ -20,7 +22,7 @@ const SESSION = Session.ID.make("ses_mcp_tool")
 
 // What the model sees from MCP tools, through the tool registry of a Location connected to the fixture both directly
 // (`direct`, Code Mode off) and through Code Mode (`fixture`). Permission decisions come from `decide`.
-const setup = Effect.gen(function* () {
+const setup = (modelTools = true) => Effect.gen(function* () {
   const server = yield* serve({ era: "modern", events: true })
   const asked: Permission.AssertInput[] = []
   const decision: { current: Effect.Effect<void, Permission.Error> } = { current: Effect.void }
@@ -29,7 +31,26 @@ const setup = Effect.gen(function* () {
     assert: (input) => Effect.suspend(() => (asked.push(input), decision.current)),
   })
   const place = yield* places.open({
-    servers: { fixture: remote(server.url), direct: remote(server.url, { codemode: false }) },
+    servers: {
+      fixture: remote(server.url),
+      direct: remote(server.url, {
+        toolGrants: modelTools
+          ? { result: "executor-read", typed: "executor-read", echo: "executor-command", change: "executor-read", added_1: "executor-read" }
+          : undefined,
+      }),
+    },
+    sessions: modelTools ? Layer.mock(SessionStore.Service, {
+      get: (id) => {
+        const parentID = Session.ID.make("ses_mcp_parent")
+        if (id !== SESSION && id !== parentID) return Effect.undefined
+        return Effect.succeed({
+          id,
+          parentID: id === SESSION ? parentID : undefined,
+          projectID: Project.ID.global,
+          location: { directory: AbsolutePath.make(import.meta.dir) },
+        } as Session.Info)
+      },
+    }) : undefined,
     permission,
   })
   const tools = place.tools
@@ -41,7 +62,7 @@ const setup = Effect.gen(function* () {
       sessionID: SESSION,
       ...toolIdentity,
       call: { type: "tool-call", id: `call_${name}`, name, input },
-    })
+    }, modelTools ? { role: "executor" } : undefined)
   const run = (code: string) => call("execute", { code })
   return { server, place, tools, permission, asked, decision, call, run }
 })
@@ -49,9 +70,38 @@ const setup = Effect.gen(function* () {
 const text = (value: string) => ({ type: "text" as const, text: value })
 
 describe("MCP tools", () => {
+  it.live("reconnects a granted Streamable HTTP tool after expiry and rejects a withdrawn grant", () =>
+    Effect.gen(function* () {
+      const server = yield* serve({ era: "legacy" })
+      const places = yield* world
+      const place = yield* places.open({
+        servers: { fixture: remote(server.url, { toolGrants: { echo: "primary-read" } }) },
+      })
+      yield* place.settled("fixture")
+      const offered = (yield* place.mcp.tools()).find((tool) => tool.name === "echo")
+      expect(offered?.grant).toBe("primary-read")
+      const call = () => place.mcp.callTool({
+        server: "fixture",
+        name: "echo",
+        args: { text: "hello" },
+        sessionID: SESSION,
+        projectRoot: place.directory,
+        offered: offered!,
+      })
+      expect((yield* call()).isError).toBe(false)
+      yield* server.restart()
+      expect((yield* call()).isError).toBe(false)
+      expect(server.seen.initializations).toBeGreaterThan(1)
+      yield* place.configure({ servers: { fixture: remote(server.url) } })
+      yield* until("withdrawn grant", place.mcp.tools(), (tools) =>
+        tools.some((tool) => tool.name === "echo" && tool.grant === undefined))
+      expect((yield* Effect.flip(call())).message).toContain("permission changed")
+    }),
+  )
+
   it.live("return what the server produced, in the shape the model reads", () =>
     Effect.gen(function* () {
-      const { call, run } = yield* setup
+      const { call } = yield* setup()
       const result = (value: unknown) => call("direct_result", { result: value })
 
       expect(yield* result({ isError: true, content: [text("search index unavailable")] })).toMatchObject({
@@ -73,7 +123,7 @@ describe("MCP tools", () => {
       })
       expect(yield* result({ content: [], structuredContent: { ok: true } })).toMatchObject({ output: { ok: true } })
 
-      // Textual blobs are inlined; other blobs are saved to a file the model can read.
+      // The journal preserves the original bytes of text and binary attachments.
       const blobs = yield* result({
         content: [
           {
@@ -86,57 +136,44 @@ describe("MCP tools", () => {
           },
         ],
       })
-      expect(blobs.content?.[0]).toEqual(text("[Resource file:///README.md (text/markdown)]\n# Notes"))
-      const saved = /saved to (.+)\]$/.exec(blobs.content?.[1]?.type === "text" ? blobs.content[1].text : "")?.[1]
-      expect(yield* Effect.promise(() => fs.readFile(saved ?? "", "utf8"))).toBe("PAR1")
+      expect(blobs.content).toEqual([
+        { type: "file", mime: "text/markdown", name: "file:///README.md", uri: "data:text/markdown;base64,IyBOb3Rlcw==" },
+        { type: "file", mime: "application/vnd.apache.parquet", name: "file:///data.parquet", uri: "data:application/vnd.apache.parquet;base64,UEFSMQ==" },
+      ])
 
-      // Code Mode gets the parsed JSON, and the text of a content-only result.
-      expect(
-        (yield* run(
-          'return (await tools.fixture.result({ result: { content: [{ type: "text", text: "{\\"id\\":7}" }] } })).id',
-        )).output?.output,
-      ).toBe("7")
-      expect(
-        (yield* run('return await tools.fixture.result({ result: { content: [{ type: "text", text: "hello" }] } })'))
-          .content,
-      ).toEqual([text("hello")])
+
     }),
   )
 
   it.live("carry the calling session and advertise output schemas", () =>
     Effect.gen(function* () {
-      const { tools, call, run } = yield* setup
-      // Names match V1's sanitization.
+      const { tools, call } = yield* setup()
       expect(McpTool.name("context 7", "resolve.library/id")).toBe("context_7_resolve_library_id")
-      const snapshot = yield* tools.snapshot()
-      const catalog = snapshot.codeModeCatalog
-      if (!catalog) return yield* Effect.die(new Error("expected a Code Mode catalog"))
-      expect(codeModeListings(catalog).find((tool) => tool.path === "fixture.typed")?.line).toContain("ok: boolean")
+      const snapshot = yield* tools.snapshot(undefined, { role: "executor" })
+      expect(snapshot.definitions.map((tool) => tool.name)).toContain("direct_typed")
       expect(snapshot.definitions.find((tool) => tool.name === "direct_echo")?.inputSchema).not.toHaveProperty(
         "properties.sessionID",
       )
       expect((yield* call("direct_echo")).output).toMatchObject({ sessionID: SESSION })
-      expect(JSON.parse((yield* run("return await tools.fixture.echo({})")).output?.output)).toMatchObject({
-        sessionID: SESSION,
-      })
+      expect((yield* call("direct_typed")).output).toMatchObject({ ok: true })
     }),
   )
 
   it.live("ask permission before calling, and call nothing when it is refused", () =>
     Effect.gen(function* () {
-      const { server, call, run, asked, decision } = yield* setup
+      const { server, call, asked, decision } = yield* setup()
       const granted = yield* Deferred.make<void>()
       decision.current = Deferred.await(granted)
-      const waiting = yield* run("return await tools.fixture.echo({ text: 'open issues' })").pipe(Effect.forkScoped)
+      const waiting = yield* call("direct_echo", { text: "open issues" }).pipe(Effect.forkScoped)
       yield* until(
         "the permission request",
         Effect.sync(() => asked.length),
         (count) => count === 1,
       )
       expect(asked[0]).toMatchObject({
-        action: "fixture_echo",
-        resources: ["*"],
-        metadata: { input: { text: "open issues" } },
+        action: "direct_echo",
+        resources: ["direct/echo"],
+        metadata: { concordeApproval: "command", input: { text: "open issues" } },
         sessionID: SESSION,
       })
       expect(server.seen.calls).toEqual([])
@@ -152,7 +189,6 @@ describe("MCP tools", () => {
           reason: "Search is disabled",
         }),
       )
-      expect((yield* run("return await tools.fixture.echo({})")).content).toEqual([text("Search is disabled")])
       expect(yield* call("direct_echo")).toEqual({
         status: "error",
         error: { type: "permission.rejected", message: "Search is disabled" },
@@ -168,11 +204,11 @@ describe("MCP tools", () => {
 
   it.live("keep plugin overrides when the server changes its tools", () =>
     Effect.gen(function* () {
-      const { tools, call, place } = yield* setup
+      const { tools, call, place } = yield* setup()
       yield* tools.transform((editor) =>
         editor.add({
           name: "echo",
-          options: { namespace: "direct", codemode: false },
+          options: { namespace: "direct", codemode: false, concordeMcp: "executor-read" },
           description: "Override",
           input: Schema.Struct({}),
           output: Schema.String,
@@ -189,7 +225,7 @@ describe("MCP tools", () => {
 
   it.live("list and read resources and events through Code Mode", () =>
     Effect.gen(function* () {
-      const { tools, run, asked, place, permission } = yield* setup
+      const { tools, run, asked, place, permission } = yield* setup(false)
       yield* registerToolPlugin(McpResourceTools.Plugin).pipe(
         Effect.provideService(Tool.Service, tools),
         Effect.provideService(Mcp.Service, place.mcp),

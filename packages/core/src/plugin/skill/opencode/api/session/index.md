@@ -28,6 +28,7 @@ Body:
 - `agent?: string`
 - `model?: Model.Ref`
 - `location?: Location.PublicRef` Defaults to the server's working directory. Ignored when parentID is set.
+- `concorde?: Session.Concorde`
 - `metadata?: Record<string, unknown>` Opaque to OpenCode. Child sessions inherit the parent's metadata unless you pass your own.
 - `permissions?: Permission.Ruleset` Applied on top of the agent's rules. Child sessions inherit the parent's rules unless you pass your own.
 
@@ -45,6 +46,7 @@ Update mutable session properties.
 
 Body:
 - `title?: string`
+- `concorde?: Session.Concorde`
 - `metadata?: Record<string, unknown>`
 - `permissions?: Permission.Ruleset`
 - `archived?: boolean` Archive the session with true or restore it with false. Repeating the current state is a no-op.
@@ -57,5 +59,6 @@ Returns: nothing
 - `Model.Ref`: `{ id: string; providerID: string; variant?: string }`
 - `Permission.Rule`: `{ action: string; resource: string; effect: "allow" | "deny" | "ask" }`
 - `Permission.Ruleset`: `Permission.Rule[]`
-- `Session.Info`: `{ id, parentID, fork, projectID, agent, model, cost, tokens, outcome, time, title, subpath, metadata, permissions, revert, location }`
+- `Session.Concorde`: `{ access: "workspace" | "full"; workerModel?: Model.Ref }`
+- `Session.Info`: `{ id, parentID, fork, projectID, agent, model, cost, tokens, outcome, time, title, subpath, concorde, metadata, permissions, revert, location }`
 - `SessionsResponse`: `{ data: Session.Info[]; cursor: { previous, next } }`

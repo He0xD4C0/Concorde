@@ -13,6 +13,7 @@ const decodeInfo = Schema.decodeUnknownEffect(infoJson)
 
 export const register = Effect.fnUntraced(function* (options: {
   readonly address: NetAddress.SocketAddress
+  readonly binarySha256?: string
   readonly password: string
   readonly id: string
   readonly file: string
@@ -24,6 +25,7 @@ export const register = Effect.fnUntraced(function* (options: {
   const info = {
     id: options.id,
     version: OPENCODE_VERSION,
+    binarySha256: options.binarySha256,
     url: HttpServer.formatAddress(options.address),
     pid: process.pid,
     password: options.password,
@@ -33,6 +35,7 @@ export const register = Effect.fnUntraced(function* (options: {
   const owns = (found: Info) =>
     found.id === info.id &&
     found.version === info.version &&
+    found.binarySha256 === info.binarySha256 &&
     found.url === info.url &&
     found.pid === info.pid &&
     found.password === info.password

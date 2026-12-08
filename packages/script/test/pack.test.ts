@@ -1,6 +1,6 @@
 import { $ } from "bun"
 import { afterEach, describe, expect, test } from "bun:test"
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdtemp, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { pack } from "../src/pack"
@@ -18,17 +18,23 @@ describe("pack", () => {
     await Bun.write(path.join(directory, "src/button.tsx"), "export const Button = 1\n")
     await Bun.write(path.join(directory, "src/button.css"), "button {}\n")
     await Bun.write(
+      path.join(directory, "build-test.ts"),
+      'await Bun.write(process.env.CONCORDE_LIBRARY_DIR + "/button.d.ts", "export declare const Button: 1\\n")',
+    )
+    await Bun.write(
       path.join(directory, "package.json"),
       JSON.stringify({
         name: "@opencode/pack-fixture",
         version: "0.0.0-test",
         type: "module",
-        scripts: { build: "true" },
-        files: ["src"],
+        scripts: { build: "bun build-test.ts" },
+        files: ["src", "dist"],
         exports: { "./button": "./src/button.tsx", "./button.css": "./src/button.css" },
+        dependencies: { "@opencode/util": "workspace:*", effect: "catalog:" },
       }),
     )
 
+    const original = await readFile(path.join(directory, "package.json"), "utf8")
     const tarball = await pack(directory, { source: true })
     cleanup.push(tarball)
     // A relative name, since Windows' GNU tar reads the `C:` in an absolute path as a remote host.
@@ -39,5 +45,8 @@ describe("pack", () => {
     expect(manifest.exports["./button"]).toEqual({ types: "./dist/button.d.ts", import: "./src/button.tsx" })
     expect(Object.keys(manifest.exports["./button"])).toEqual(["types", "import"])
     expect(manifest.exports["./button.css"]).toBe("./src/button.css")
-  })
+    expect(manifest.dependencies["@opencode/util"]).toMatch(/^\d+\.\d+\.\d+$/)
+    expect(manifest.dependencies.effect).toMatch(/^\d+\.\d+\.\d+$/)
+    expect(await readFile(path.join(directory, "package.json"), "utf8")).toBe(original)
+  }, 30000)
 })

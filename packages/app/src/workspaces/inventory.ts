@@ -33,6 +33,8 @@ export function createWorktreeInventory(input: {
   api: () => Pick<ServerApi["worktree"], "list" | "refresh">
   updated: (projectID: string, worktrees: WorktreeDirectory[]) => void
 }) {
+  const refreshing = new Map<string, Promise<void>>()
+  const refreshedAt = new Map<string, number>()
   const options = (projectID: string) => ({
     queryKey: worktreeInventoryKey(input.scope, projectID),
     queryFn: () =>
@@ -55,10 +57,18 @@ export function createWorktreeInventory(input: {
       input.queryClient.getQueryData<WorktreeDirectory[]>(worktreeInventoryKey(input.scope, projectID)),
     list: (projectID: string) =>
       input.queryClient.fetchQuery({ ...options(projectID), staleTime: 0 }).catch(() => undefined),
-    refresh: (projectID: string) =>
-      input
+    refresh: (projectID: string) => {
+      const current = refreshing.get(projectID)
+      if (current) return current
+      // A navigation can expose the same project in both Location and settings.
+      if (Date.now() - (refreshedAt.get(projectID) ?? 0) < 1_000) return Promise.resolve()
+      const request = input
         .api()
         .refresh({ projectID })
-        .catch(() => undefined),
+        .then(() => { refreshedAt.set(projectID, Date.now()) }, () => undefined)
+        .finally(() => refreshing.delete(projectID))
+      refreshing.set(projectID, request)
+      return request
+    },
   }
 }

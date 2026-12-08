@@ -8,7 +8,7 @@ import { Content } from "./tool.js"
 import { Model } from "./model.js"
 import { NonNegativeInt, PositiveInt, RelativePath } from "./schema.js"
 import { SessionID } from "./session-id.js"
-import { SessionMetadata } from "./session-metadata.js"
+import { SessionConcorde, SessionMetadata } from "./session-metadata.js"
 import { Location } from "./location.js"
 import { SessionMessage } from "./session-message.js"
 import { Revert } from "./session-revert.js"
@@ -49,6 +49,7 @@ export const Created = Event.durable({
     title: Schema.String.pipe(optional),
     agent: Agent.ID.pipe(optional),
     model: Model.Ref.pipe(optional),
+    concorde: SessionConcorde.pipe(optional),
     /** Host-supplied annotations resolved at creation, including any inherited from a parent. */
     metadata: SessionMetadata.pipe(optional),
     permissions: Permission.Ruleset.pipe(optional),
@@ -108,6 +109,12 @@ export const MetadataUpdated = Event.durable({
   },
 })
 export type MetadataUpdated = typeof MetadataUpdated.Type
+
+export const ConfigurationUpdated = Event.durable({
+  type: "session.configuration.updated",
+  ...options,
+  schema: { ...Base, concorde: SessionConcorde },
+})
 
 export const Permissions = Event.durable({
   type: "session.permissions",
@@ -669,6 +676,7 @@ export const Definitions = Event.inventory(
   Moved,
   Renamed,
   MetadataUpdated,
+  ConfigurationUpdated,
   Permissions,
   Viewed,
   Archived,

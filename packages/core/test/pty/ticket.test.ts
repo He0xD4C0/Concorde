@@ -14,6 +14,22 @@ const itExpiring = testEffect(
 )
 
 describe("PTY websocket tickets", () => {
+  it.live("invalidates unredeemed and active tickets for only the revoked authorization", () =>
+    Effect.gen(function* () {
+      const tickets = yield* PtyTicket.Service
+      let valid = true
+      const scope = { ptyID: Pty.ID.ascending(), directory: "/tmp/a" }
+      const first = yield* tickets.issue(scope, () => valid)
+      const unused = yield* tickets.issue(scope, () => valid)
+      const other = yield* tickets.issue(scope, () => true)
+      const active = yield* tickets.redeem({ ...scope, ticket: first.ticket })
+      expect(active?.valid?.()).toBe(true)
+      valid = false
+      expect(active?.valid?.()).toBe(false)
+      expect(yield* tickets.redeem({ ...scope, ticket: unused.ticket })).toBeUndefined()
+      expect((yield* tickets.redeem({ ...scope, ticket: other.ticket }))?.valid?.()).toBe(true)
+    }),
+  )
   it.live("consumes tickets once", () =>
     Effect.gen(function* () {
       const tickets = yield* PtyTicket.Service

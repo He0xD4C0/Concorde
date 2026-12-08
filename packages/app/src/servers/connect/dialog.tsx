@@ -24,6 +24,7 @@ type DialogLifecycle = Pick<
 
 export function DialogServer(props: {
   mode: "add" | "edit"
+  pairingLink?: string
   server?: ServerConnection.Http
   onSave?: (server: ServerConnection.Http) => void
   createForm?: (dialog: DialogLifecycle) => ReturnType<typeof createServerConnectController>
@@ -47,6 +48,10 @@ export function DialogServer(props: {
       if (saved) props.onSave?.(saved)
     },
   })
+  if (props.pairingLink) {
+    form.dispatch({ type: "method.changed", method: "link" })
+    form.dispatch({ type: "field.changed", field: "link", value: props.pairingLink })
+  }
 
   const view = form.view
   const submit = () => form.dispatch({ type: "submitted" })

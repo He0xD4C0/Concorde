@@ -35,11 +35,16 @@ it.live("preserves imported parentID through HTTP import, read, and parent filte
     const id = Session.ID.create()
     const imported = Schema.decodeUnknownSync(SessionResponse)(
       yield* request("/api/experimental/session/import", {
-        info: { ...parent.data, id, parentID: parent.data.id, title: "Imported child" },
+        info: { ...parent.data, id, parentID: parent.data.id, title: "Imported child", concorde: { access: "full" } },
         messages: [],
       }),
     )
     const read = Schema.decodeUnknownSync(SessionResponse)(yield* request(`/api/session/${id}`))
+    expect(read.data.concorde?.access).toBe("workspace")
+    yield* request("/api/experimental/session/import", {
+      info: { ...parent.data, id: Session.ID.create(), parentID: id },
+      messages: [],
+    }, 400)
     const children = Schema.decodeUnknownSync(SessionsResponse)(
       yield* request(`/api/session?parentID=${parent.data.id}`),
     )

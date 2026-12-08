@@ -30,14 +30,12 @@ export function shouldRetryEnsure(version: string | undefined, message: string) 
   )
 }
 
-export function stageName(version: string, arch = process.arch) {
-  return `${version}-${arch}`.replace(/[^a-zA-Z0-9._-]/g, "-")
+export function stageName(version: string, arch = process.arch, digest?: string) {
+  return `${version}-${arch}${digest ? `-${digest}` : ""}`.replace(/[^a-zA-Z0-9._-]/g, "-")
 }
 
-export function keptStages(bundledVersion: string, runningVersion?: string, arch = process.arch) {
-  const stages = [stageName(bundledVersion, arch)]
-
-  if (runningVersion && runningVersion !== bundledVersion) stages.push(stageName(runningVersion, arch))
-
-  return stages
+export function runningStages(version: string, digest?: string) {
+  // An x64 and an ARM64 Desktop share the same Windows userData and local service.
+  const architectures = process.platform === "win32" ? (["x64", "arm64"] as const) : [process.arch]
+  return architectures.map((arch) => stageName(version, arch, digest))
 }

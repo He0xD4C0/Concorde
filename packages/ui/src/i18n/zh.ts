@@ -281,6 +281,7 @@ export const dict = {
   "ui.sessionTurn.diffs.failed": "差异不可用",
   "ui.sessionTurn.diffs.retry": "重试",
   "ui.sessionTurn.freeLimit.title": "你已用完今天的免费消息。",
+  "ui.sessionTurn.providerUpgradeRequired": "模型提供商要求使用更新版本的客户端。请切换模型或连接其他提供商以继续。",
   "ui.sessionTurn.freeLimit.lineReset": "你已用完今天的免费消息，将于 {{time}} 重置。",
   "ui.sessionTurn.budgetLimit.all": "已达工作区预算上限 · 付费模型暂停至 {{time}} · 免费模型仍可使用",
   "ui.sessionTurn.budgetLimit.allUntilReset": "已达工作区预算上限 · 付费模型暂停至预算重置 · 免费模型仍可使用",

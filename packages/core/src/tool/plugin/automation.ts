@@ -61,17 +61,20 @@ export const Plugin = {
     const caller = (sessionID: SessionSchema.ID) =>
       Effect.gen(function* () {
         const session = yield* sessions.get(sessionID)
+        if (session.parentID) return yield* new Automation.DisabledError()
         const on = yield* automations
           .enabled(session.location.directory)
           .pipe(Effect.catchTag("FileSystem.DirectoryNotFoundError", () => Effect.succeed(false)))
         if (!on) return yield* new Automation.DisabledError()
         return session
       })
-    // Tools act only on automations in the calling Session's project.
+    // Tools act only on automations owned by the calling primary session.
     const owned = (id: Automation.ID, sessionID: SessionSchema.ID) =>
       Effect.gen(function* () {
         const session = yield* caller(sessionID)
-        return yield* automations.get(id, { projectID: session.projectID })
+        const automation = yield* automations.get(id, { projectID: session.projectID })
+        if (automation.sessionID !== session.id) return yield* new Automation.NotFoundError({ automationID: id })
+        return automation
       })
     const failure = (error: { readonly message: string }) => new ToolFailure({ message: error.message, error })
 
@@ -81,23 +84,25 @@ export const Plugin = {
         editor.namespace({
           name: "automation",
           description:
-            "Schedule recurring or one-off jobs (cron jobs, timers, reminders). Each one runs a prompt or Code Mode action at a time, every interval, on a cron or when a connected MCP server pushes an event. Use these when the user asks you to schedule, remind, repeat or check back on something, instead of waiting, sleeping or polling.",
+            "Schedule a prompt at a set time, on an interval, on a cron, or when a connected MCP server pushes an event.",
         })
         editor.add({
           name: "create",
           description:
-            "Create an automation that runs a prompt, a Code Mode script, or a shell command once at a set time, on an interval, on a cron, or when an MCP server sends an event.",
+            "Create an automation that runs once at a set time, on an interval, on a cron, or when an MCP server sends an event. Use a prompt action in a main session.",
           input: Automation.Request,
           output: View,
           options: { namespace: "automation", codemode: true },
           execute: (input, context) =>
-            automations
-              .create({ ...input, sessionID: context.sessionID }, Permission.invocation(context))
-              .pipe(Effect.map(changed("Created")), Effect.mapError(failure)),
+            caller(context.sessionID).pipe(
+              Effect.andThen(automations.create({ ...input, sessionID: context.sessionID }, Permission.invocation(context))),
+              Effect.map(changed("Created")),
+              Effect.mapError(failure),
+            ),
         })
         editor.add({
           name: "list",
-          description: "List this project's automations with their status and next run, and the current time.",
+          description: "List this session's automations with their status and next run, and the current time.",
           input: Schema.Struct({}),
           output: ListOutput,
           options: { namespace: "automation", codemode: true },
@@ -105,7 +110,7 @@ export const Plugin = {
             Effect.gen(function* () {
               const session = yield* caller(context.sessionID)
               const now = DateTime.formatIso(yield* DateTime.now)
-              const list = (yield* automations.list({ projectID: session.projectID })).map(toView)
+              const list = (yield* automations.list({ sessionID: session.id })).map(toView)
               return {
                 output: { now, automations: list },
                 content: [`Now: ${now}`, ...(list.length === 0 ? ["No automations."] : list.map(summary))].join("\n"),
@@ -159,7 +164,7 @@ export const Plugin = {
       if (!enabled()) return
       editor.add({
         name: "automation",
-        description: "create an automation, or list, pause, resume and delete this project's automations",
+        description: "create an automation, or list, pause, resume and delete this session's automations",
         execute: (input) =>
           ctx.session
             .prompt({

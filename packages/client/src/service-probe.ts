@@ -15,12 +15,17 @@ export type LocalService = {
   readonly compatible: boolean
 }
 
+export function matchesService(service: LocalService, options: DiscoverOptions) {
+  return matchesVersion(service.version, options) &&
+    (options.binarySha256 === undefined || service.info.binarySha256 === options.binarySha256)
+}
+
 /**
  * What `ensure()` does with a registered service that answered: return it, keep polling while
  * it starts, replace it because its version does not meet the requirement, or fail.
  */
 export function decide(service: LocalService, options: DiscoverOptions) {
-  if (!matchesVersion(service.version, options))
+  if (!matchesService(service, options))
     return { _tag: "replace", pty: service.state === "ready" ? "handoff" : "clear" } as const
   if (!service.compatible)
     return fail(
@@ -41,7 +46,7 @@ function fail(message: string) {
  * always resolve the same registration path.
  */
 export function fallback() {
-  return join(process.env["XDG_STATE_HOME"] || join(homedir(), ".local", "state"), "opencode", "service.json")
+  return join(process.env["XDG_STATE_HOME"] || join(homedir(), ".local", "state"), "concorde", "service.json")
 }
 
 /** Whether two registrations describe the same service instance. */

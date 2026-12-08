@@ -58,6 +58,8 @@ export type SidebarView<R extends SidebarRow> = {
   groups: SidebarGroup<R>[]
 }
 
+export type SidebarProject = { readonly id: string; readonly server: string }
+
 export const SIDEBAR_STATUSES: readonly SidebarStatus[] = ["running", "input", "unread", "failed", "idle"]
 
 export const SIDEBAR_GROUPINGS: readonly SidebarGrouping[] = ["none", "project", "server-project", "server"]
@@ -66,7 +68,11 @@ export const SIDEBAR_ORDERINGS: readonly SidebarOrdering[] = ["manual", "updated
 
 export const SIDEBAR_SHOW_KEYS: readonly SidebarShowKey[] = ["recent", "subagents", "serverLabels"]
 
-export function sidebarView<R extends SidebarRow>(rows: readonly R[], state: SidebarViewState): SidebarView<R> {
+export function sidebarView<R extends SidebarRow>(
+  rows: readonly R[],
+  state: SidebarViewState,
+  projects: readonly SidebarProject[] = [],
+): SidebarView<R> {
   const kept = keptRows(rows, state)
   const keys = new Set(kept.map((row) => row.key))
 
@@ -86,7 +92,16 @@ export function sidebarView<R extends SidebarRow>(rows: readonly R[], state: Sid
     ...(children.get(row.key) ?? []).toSorted((a, b) => b.updated - a.updated || byKey(a, b)).flatMap(withChildren),
   ]
 
-  return { groups: buildGroups(top, withChildren, state) }
+  const filters = state.filters
+  const shownProjects = filters.status.length
+    ? []
+    : projects.filter(
+        ({ id, server }) =>
+          (!filters.project.length || filters.project.includes(id)) &&
+          (!filters.server.length || filters.server.includes(server)),
+      )
+
+  return { groups: buildGroups(top, withChildren, state, shownProjects) }
 }
 
 const ATTENTION: Record<SidebarStatus, number> = { input: 0, failed: 1, unread: 2, running: 3, idle: 4 }
@@ -142,7 +157,12 @@ type Bucket<R> = {
   rows: R[]
 }
 
-function buildGroups<R extends SidebarRow>(top: R[], withChildren: (row: R) => R[], state: SidebarViewState) {
+function buildGroups<R extends SidebarRow>(
+  top: R[],
+  withChildren: (row: R) => R[],
+  state: SidebarViewState,
+  projects: readonly SidebarProject[],
+) {
   const collapsed = state.collapsed
 
   if (state.grouping === "none") {
@@ -150,20 +170,26 @@ function buildGroups<R extends SidebarRow>(top: R[], withChildren: (row: R) => R
   }
 
   if (state.grouping === "project") {
-    return projectBuckets(top, "", undefined).map((bucket) => leaf(bucket, withChildren, collapsed))
+    return projectBuckets(top, "", undefined, projects).map((bucket) => leaf(bucket, withChildren, collapsed))
   }
 
-  const servers = [...Map.groupBy(top, (row) => row.server)]
+  const servers = Map.groupBy(top, (row) => row.server)
 
   if (state.grouping === "server") {
-    return servers.map(([server, rows]) =>
+    return Array.from(servers, ([server, rows]) =>
       leaf({ key: `server:${server}`, kind: "server", id: server, server, rows }, withChildren, collapsed),
     )
   }
 
-  return servers.map(([server, rows]): SidebarGroup<R> => {
+  const projectsByServer = Map.groupBy(projects, (project) => project.server)
+  for (const server of projectsByServer.keys()) {
+    if (!servers.has(server)) servers.set(server, [])
+  }
+  return Array.from(servers, ([server, rows]): SidebarGroup<R> => {
     const key = `server:${server}`
-    const nested = projectBuckets(rows, `${key}/`, server).map((bucket) => leaf(bucket, withChildren, collapsed))
+    const nested = projectBuckets(rows, `${key}/`, server, projectsByServer.get(server) ?? []).map((bucket) =>
+      leaf(bucket, withChildren, collapsed),
+    )
 
     return {
       key,
@@ -180,8 +206,17 @@ function buildGroups<R extends SidebarRow>(top: R[], withChildren: (row: R) => R
 }
 
 /** Project buckets in first-row order, with rows lacking a project in a trailing "other" bucket. */
-function projectBuckets<R extends SidebarRow>(rows: R[], prefix: string, server: string | undefined): Bucket<R>[] {
-  return [...Map.groupBy(rows, (row) => row.projectID)]
+function projectBuckets<R extends SidebarRow>(
+  rows: R[],
+  prefix: string,
+  server: string | undefined,
+  projects: readonly SidebarProject[],
+): Bucket<R>[] {
+  const byProject = Map.groupBy(rows, (row) => row.projectID)
+  for (const { id } of projects) {
+    if (!byProject.has(id)) byProject.set(id, [])
+  }
+  return [...byProject]
     .toSorted(([a], [b]) => Number(a === undefined) - Number(b === undefined))
     .map(([projectID, rows]) => {
       const id = projectID ?? "other"

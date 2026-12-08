@@ -8,6 +8,7 @@ import { PermissionPolicy } from "@opencode/core/permission/policy"
 import { Project } from "@opencode/core/project"
 import { AbsolutePath } from "@opencode/core/schema"
 import { Session } from "@opencode/core/session"
+import { SessionStore } from "@opencode/core/session/store"
 import { Tool } from "@opencode/core/tool"
 import { AutomationTools } from "@opencode/core/tool/plugin/automation"
 import { Document, Info } from "@opencode/schema/config"
@@ -32,6 +33,12 @@ const names = [
 ].map((name) => name.replace("automation_", "automation."))
 
 const it = testEffect(AppNodeBuilder.build(Tool.node, toolNodeReplacements()))
+const roleIt = testEffect(AppNodeBuilder.build(Tool.node, [
+  ...toolNodeReplacements(),
+  SessionStore.node.replace(Layer.mock(SessionStore.Service, {
+    get: (id) => Effect.succeed(id === sessionID ? { id } as Session.Info : undefined),
+  })),
+]))
 
 /** An in-memory Automation service. The real one is covered in automation.test.ts; this exercises the tool layer. */
 const memory = () => {
@@ -60,10 +67,7 @@ const memory = () => {
           directory: "/project",
           trigger: input.trigger,
           tz: "America/New_York",
-          action:
-            input.action.type === "prompt"
-              ? { ...input.action, to: input.action.to ?? { session: input.sessionID! } }
-              : input.action,
+          action: { ...input.action, to: input.action.to ?? { session: input.sessionID! } },
           status: "active",
           ...(input.trigger.type === "event" ? {} : { nextDueAt: DateTime.add(now, { minutes: 20 }) }),
           runCount: 0,
@@ -72,7 +76,7 @@ const memory = () => {
         rows.set(info.id, info)
         return info
       }),
-    list: (input) => Effect.sync(() => [...rows.values()].filter((info) => info.projectID === input?.projectID)),
+    list: (input) => Effect.sync(() => [...rows.values()].filter((info) => info.sessionID === input?.sessionID)),
     get: (id, options) =>
       find(id).pipe(
         Effect.filterOrFail(
@@ -196,7 +200,35 @@ describe("AutomationTools", () => {
     }),
   )
 
-  it.effect("creates, lists, pauses, resumes and deletes this project's automations", () =>
+  roleIt.effect("lets the main model schedule prompts while keeping automation tools out of executor sessions", () =>
+    Effect.gen(function* () {
+      const { registry, rows } = yield* setup()
+      const primary = yield* registry.snapshot(undefined, { role: "primary" })
+      const executor = yield* registry.snapshot(undefined, { role: "executor" })
+      expect(primary.definitions.map(({ name }) => name)).toEqual(names.map((name) => name.replace(".", "_")).sort())
+      expect(executor.definitions).toEqual([])
+
+      const create = (action: Automation.ActionInput) =>
+        primary.execute({
+          sessionID,
+          ...toolIdentity,
+          call: {
+            type: "tool-call",
+            id: "new-automation",
+            name: "automation_create",
+            input: { name: "Reminder", trigger: { type: "at", at: "in 20 minutes" }, action },
+          },
+        })
+
+      const scheduled = yield* create({ type: "prompt", prompt: "Review the report" })
+      expect(scheduled.output).toMatchObject({ name: "Reminder", action: { type: "prompt" } })
+      const rejected = yield* create({ type: "shell", command: "echo reminder" }).pipe(Effect.flip)
+      expect(rejected.message).toContain("prompt")
+      expect(rows.size).toBe(1)
+    }),
+  )
+
+  it.effect("creates, lists, pauses, resumes and deletes this session's automations", () =>
     Effect.gen(function* () {
       const { registry, rows } = yield* setup()
 
@@ -297,7 +329,7 @@ describe("AutomationTools", () => {
 
   it.effect("puts each automation's id, trigger, status, next run and action in the text without Code Mode", () =>
     Effect.gen(function* () {
-      const { registry } = yield* setup()
+      const { registry, rows } = yield* setup()
       expect(
         yield* direct(registry, "automation_create", {
           name: "ci",
@@ -310,8 +342,10 @@ describe("AutomationTools", () => {
       yield* direct(registry, "automation_create", {
         name: "watch",
         trigger: { type: "cron", cron: "0 9 * * 1-5" },
-        action: { type: "code", code: `\n  const t = await tools.slack.read_thread({})\n  return { state: t }` },
+        action: { type: "prompt", prompt: "Check status" },
       })
+      const legacyID = Automation.ID.make("aut_2")
+      rows.set(legacyID, { ...rows.get(legacyID)!, action: { type: "code", code: "const t = await tools.slack.read_thread({})" } })
       yield* direct(registry, "automation_pause", { id: "aut_2" })
       const list = yield* direct(registry, "automation_list", {})
       expect(list?.split("\n").slice(1)).toEqual([

@@ -122,6 +122,12 @@ function copyBinary(source) {
     fs.copyFileSync(source, targetBinary)
   }
   fs.chmodSync(targetBinary, 0o755)
+  const sandbox = path.join(path.dirname(source), "sandbox")
+  if (fs.existsSync(sandbox)) {
+    const target = path.join(path.dirname(targetBinary), "sandbox")
+    fs.cpSync(sandbox, target, { recursive: true })
+    if (platform === "linux") fs.chmodSync(path.join(target, "lxc-exec"), 0o755)
+  }
 }
 
 function resolveBinary(name) {

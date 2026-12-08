@@ -8,6 +8,9 @@ import { usePlatform } from "@/runtime/platform/platform"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { useGlobal } from "@/runtime/server/runtime"
 import { useTabs } from "@/shell/tabs/tabs"
+import { useLayout } from "@/shell/state/layout"
+import { DialogServer } from "@/servers/connect/dialog"
+import { pairingLink } from "@/servers/connect/pairing"
 import {
   INITIAL_DEEP_LINK_STATE,
   transitionDeepLinks,
@@ -23,6 +26,7 @@ export function useDeepLinks() {
   const servers = useServers()
   const global = useGlobal()
   const tabs = useTabs()
+  const layout = useLayout()
   const dialog = useDialog()
 
   const own = createMemo(() => servers.list.find(ServerConnection.builtin))
@@ -36,6 +40,7 @@ export function useDeepLinks() {
   })
 
   const machine = { state: INITIAL_DEEP_LINK_STATE }
+  const pendingSessions = new Set<string>()
 
   const dispatch = (event: DeepLinkEvent) => {
     const next = transitionDeepLinks(machine.state, event)
@@ -88,9 +93,47 @@ export function useDeepLinks() {
   createEffect(() => {
     const event: DeepLinkEvent = ready() ? { type: "server.ready" } : { type: "server.lost" }
     untrack(() => dispatch(event))
+    if (event.type === "server.ready") untrack(openPendingSessions)
   })
 
-  const stop = platform.onDeepLinks?.((urls) => dispatch({ type: "links.received", urls }))
+  function openPendingSessions() {
+    if (!ready()) return
+    const conn = own()
+    if (!conn) return
+    const server = ServerConnection.key(conn)
+    const ctx = global.serverCtx(server)
+    if (!ctx) return
+    for (const sessionID of pendingSessions) {
+      pendingSessions.delete(sessionID)
+      opening.last = opening.last.then(async () => {
+        const session = await ctx.sdk.api.session.get({ sessionID })
+        ctx.data.session.remember(session)
+        tabs.select(tabs.addSessionTab({ server, sessionId: session.id }))
+      }).catch(() => undefined)
+    }
+  }
+
+  const stop = platform.onDeepLinks?.((urls) => {
+    for (const value of urls) {
+      const url = URL.parse(value)
+      if (url?.protocol !== "concorde:") continue
+      if (url.hostname === "session") {
+        const sessionID = /^\/(ses_[A-Za-z0-9_-]+)$/.exec(url.pathname)?.[1]
+        if (sessionID) pendingSessions.add(sessionID)
+      }
+      if (url.hostname === "pair") {
+        const link = url.searchParams.get("url")
+        if (link && /^https?:\/\//.test(link) && pairingLink(link)) {
+          void dialog.push(() => (
+            <DialogServer mode="add" pairingLink={link}
+              onSave={(server) => layout.home.setSelection({ server: ServerConnection.key(server) })} />
+          ))
+        }
+      }
+    }
+    openPendingSessions()
+    dispatch({ type: "links.received", urls })
+  })
 
   if (stop) onCleanup(stop)
 }

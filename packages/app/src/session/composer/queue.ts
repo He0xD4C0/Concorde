@@ -445,19 +445,23 @@ export function createSessionQueue(input: {
     return editingID(state()) === id
   }
 
+  const canSend = () => !data.session.configuration(input.sessionID)
+
   return {
     count: () => view().rows.length,
     delivery: () => view().delivery,
-    alternate: () => view().alternate,
+    alternate: () => (canSend() ? view().alternate : undefined),
     editing: () => view().editing,
-    confirmEdit: (delivery: ComposerDelivery) =>
+    confirmEdit: (delivery: ComposerDelivery) => {
+      if (!canSend()) return
       dispatch({
         type: "edit.confirm",
         delivery,
         reverted: reverted(),
         prompt: clonePrompt(input.draft.current()),
         ids: queued().map(() => SessionMessage.ID.create()),
-      }),
+      })
+    },
     cancelEdit: () => dispatch({ type: "edit.cancel" }),
     editFirst: () => {
       const first = view().rows[0]
@@ -468,16 +472,24 @@ export function createSessionQueue(input: {
     },
     rows: () => view().rows,
     moved: () => view().moved,
-    busy: () => view().busy,
+    busy: () => view().busy || !canSend(),
     undoing: () => view().undoing,
     working: input.working,
-    steer: (id: string) => dispatch({ type: "steer.requested", id }),
-    steerFirst: () => dispatch({ type: "steer-first.requested" }),
+    steer: (id: string) => {
+      if (canSend()) dispatch({ type: "steer.requested", id })
+    },
+    steerFirst: () => {
+      if (canSend()) dispatch({ type: "steer-first.requested" })
+    },
     remove: (id: string) => dispatch({ type: "remove.requested", id }),
     undo: (id: string) => dispatch({ type: "undo.requested", id, mode: input.draft.mode.current() }),
     edit,
-    reorder: (inboxIDs: string[]) => dispatch({ type: "reorder.requested", inboxIDs, reverted: reverted() }),
-    first: (id: string) => dispatch({ type: "first.requested", id, reverted: reverted() }),
+    reorder: (inboxIDs: string[]) => {
+      if (canSend()) dispatch({ type: "reorder.requested", inboxIDs, reverted: reverted() })
+    },
+    first: (id: string) => {
+      if (canSend()) dispatch({ type: "first.requested", id, reverted: reverted() })
+    },
   }
 }
 

@@ -926,6 +926,17 @@ describe("Session.create", () => {
     }),
   )
 
+  it.effect("rejects forking an executor", () =>
+    Effect.gen(function* () {
+      const session = yield* Session.Service
+      const primary = yield* session.create({ location })
+      const executor = yield* session.create({ parentID: primary.id })
+      expect(yield* session.fork({ sessionID: executor.id }).pipe(Effect.flip)).toMatchObject({
+        _tag: "Session.ForkExecutorError",
+      })
+    }),
+  )
+
   it.effect("forks before the selected boundary message", () =>
     Effect.gen(function* () {
       const session = yield* Session.Service

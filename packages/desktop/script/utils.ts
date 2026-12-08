@@ -40,7 +40,7 @@ export const CLI_BINARIES: Array<{ target: string; package: string; os: string; 
   },
   {
     target: "windows-x64",
-    package: "@opencode/cli-windows-x64-baseline",
+    package: "@opencode/cli-windows-x64",
     os: "win32",
     cpu: "x64",
   },
@@ -96,12 +96,6 @@ export async function downloadCliToResources(version = CLI_VERSION, dest = windo
   }
 
   console.log(`Copied ${cli.package}@${version} to ${dest}`)
-}
-
-export async function copyBuiltCliToResources(root: string, dest = windowsify("resources/opencode-cli")) {
-  const cli = getCurrentCli()
-  const directory = cli.package.replace("@opencode/", "")
-  await copyCliToResources(join(root, directory), dest)
 }
 
 // The package directory is an npm package: its package.json version is the string the executable

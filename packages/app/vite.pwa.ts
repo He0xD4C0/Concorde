@@ -13,7 +13,8 @@ export function onDemandAsset(path: string) {
   return officeAsset.test(path)
 }
 
-export function serviceWorker(directory: string) {
+export function serviceWorker() {
+  let directory: string
   return VitePWA({
     strategies: "generateSW",
     registerType: "prompt",
@@ -22,10 +23,12 @@ export function serviceWorker(directory: string) {
     integration: {
       // The fallback and denylist follow Vite's resolved `base`, such as `/opencode/` for `vite build --base=/opencode/`.
       configureOptions(config, options) {
+        directory = resolve(config.root, config.build.outDir)
         const prefix = config.base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
         options.workbox = {
           ...options.workbox,
+          globDirectory: directory,
           navigateFallback: `${config.base}index.html`,
           // Pairing links must reach the server so it can set the session cookie.
           navigateFallbackDenylist: [
@@ -38,7 +41,6 @@ export function serviceWorker(directory: string) {
     workbox: {
       // Workbox runs after Sentry's upload and cleanup, so do not publish an unuploaded map.
       sourcemap: false,
-      globDirectory: directory,
       clientsClaim: false,
       // Keep each open tab on its complete build until all old clients close.
       skipWaiting: false,

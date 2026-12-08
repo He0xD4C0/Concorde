@@ -168,11 +168,10 @@ const layer = Layer.effect(
       if (!agent.info) return yield* new AgentNotFoundError({ sessionID: session.id, agent: session.agent ?? agent.id })
       // Session permissions narrow discovery the same way they narrow the tool snapshot.
       const policy = Permission.Policy.fromRules(agent.info.permissions, session.permissions ?? [])
-      const [selected, hasWebSearch, fullCodeMode, opencodeApi, codeModeAgents] = yield* Effect.all(
+      const [selected, hasWebSearch, opencodeApi, codeModeAgents] = yield* Effect.all(
         [
           models.select(session, model.available).pipe(Effect.orElseSucceed(() => undefined)),
           websearch.available(),
-          flags.enabled("full_codemode"),
           flags.enabled("opencode_api"),
           flags.enabled("codemode_agents"),
         ],
@@ -181,6 +180,7 @@ const layer = Layer.effect(
       const fallbackRef = session.model ?? agent.info.model
       const policyModel = selected?.info ?? (fallbackRef && Model.Info.default(fallbackRef.providerID, fallbackRef.id))
       const tools = yield* registry.snapshot(policy, {
+        role: session.parentID ? "executor" : "primary",
         services,
         api: Context.make(CodeModeApi.Service, opencodeApi ? api : CodeModeApi.disabled).pipe(
           Context.add(Location.Service, location),
@@ -189,10 +189,13 @@ const layer = Layer.effect(
         // An agent that can't run `execute` (such as explore) keeps every tool direct, so give it the flag-off policy.
         tools: modelTools({
           model: policyModel,
-          websearch: hasWebSearch,
-          fullCodeMode: fullCodeMode && Tool.codeModeAvailable(policy),
+          websearch: hasWebSearch && !session.parentID,
+          fullCodeMode: false,
         }),
       })
+      const searchEffects = Permission.Policy.reachableEffects(policy, "websearch")
+      const nativeSearch = !session.parentID && searchEffects.size === 1 && searchEffects.has("allow") && tools.definitions.some((tool) => tool.name === "websearch") &&
+        (yield* websearch.default().pipe(Effect.orElseSucceed(() => undefined)))?.id === "native"
       const cwd = yield* sessionCwd.current(session.id)
       const loaded = yield* Effect.all(
         {
@@ -227,7 +230,7 @@ const layer = Layer.effect(
           // Last: it changes whenever the user switches agents, so the sources above stay cached.
           AgentInstructions.make(agent.info),
         ]),
-        tools,
+        tools: nativeSearch ? { ...tools, nativeSearch: true } : tools,
       }
     })
 

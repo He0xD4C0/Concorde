@@ -2182,6 +2182,7 @@ describe("OpencodePlugin", () => {
           })
           editor.models.update(Provider.ID.opencode, Model.ID.make("chat"), (model) => {
             model.settings = {}
+            model.cost = cost(1)
           })
         })
         const remote = {
@@ -2232,13 +2233,15 @@ describe("OpencodePlugin", () => {
     }),
   )
 
-  it.effect("uses a public key and disables paid models without credentials", () =>
+  it.effect("uses the configured self-hosted endpoint without enabling paid models", () =>
     withEnv({ OPENCODE_API_KEY: undefined }, () =>
       Effect.gen(function* () {
         const catalog = yield* Provider.Service
         const models = yield* Model.Service
         yield* catalog.transform((catalog) => {
-          catalog.update(Provider.ID.opencode, () => {})
+          catalog.update(Provider.ID.opencode, (provider) => {
+            provider.settings = { baseURL: "http://127.0.0.1:4096" }
+          })
           catalog.models.update(Provider.ID.opencode, Model.ID.make("paid"), (draft) => {
             draft.cost = cost(1)
           })
@@ -2250,7 +2253,7 @@ describe("OpencodePlugin", () => {
     ),
   )
 
-  it.effect("keeps free models without credentials", () =>
+  it.effect("does not activate the hosted Console or offer free models when signed out", () =>
     withEnv({ OPENCODE_API_KEY: undefined }, () =>
       Effect.gen(function* () {
         const catalog = yield* Provider.Service
@@ -2262,21 +2265,22 @@ describe("OpencodePlugin", () => {
           })
         })
         yield* addPlugin()
-        expect(required(yield* catalog.get(Provider.ID.opencode)).settings?.apiKey).toBe("public")
-        expect(required(yield* catalog.get(Provider.ID.opencode)).activation).toBe("enabled")
-        expect((yield* catalog.available()).map((provider) => provider.id)).toContain(Provider.ID.opencode)
-        expect(required(yield* models.get(Provider.ID.opencode, Model.ID.make("free"))).enabled).toBe(true)
+        expect(required(yield* catalog.get(Provider.ID.opencode)).settings?.apiKey).toBeUndefined()
+        expect((yield* catalog.available()).map((provider) => provider.id)).not.toContain(Provider.ID.opencode)
+        expect(yield* models.get(Provider.ID.opencode, Model.ID.make("free"))).toBeUndefined()
       }),
     ),
   )
 
-  it.effect("treats output-only cost as free without credentials", () =>
+  it.effect("keeps output-only-cost models on a self-hosted endpoint", () =>
     withEnv({ OPENCODE_API_KEY: undefined }, () =>
       Effect.gen(function* () {
         const catalog = yield* Provider.Service
         const models = yield* Model.Service
         yield* catalog.transform((catalog) => {
-          catalog.update(Provider.ID.opencode, () => {})
+          catalog.update(Provider.ID.opencode, (provider) => {
+            provider.settings = { baseURL: "http://127.0.0.1:4096" }
+          })
           catalog.models.update(Provider.ID.opencode, Model.ID.make("output-only"), (draft) => {
             draft.cost = cost(0, 1)
           })

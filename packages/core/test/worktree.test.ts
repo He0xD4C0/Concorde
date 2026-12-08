@@ -152,7 +152,25 @@ describe("Worktree", () => {
       yield* Effect.promise(() => $`git worktree add ${linked} -b linked-${Date.now()}`.cwd(root.path).quiet())
       const project = yield* Project.Service
 
-      const resolved = yield* project.resolve(abs(linked))
+      const nested = path.join(linked, "src")
+      yield* Effect.promise(() => fs.mkdir(nested))
+      const legacy = yield* project.resolve(abs(nested), { persist: false })
+      const { db } = yield* Database.Service
+      yield* db.insert(ProjectTable).values({ id: legacy.id, worktree: legacy.directory, vcs: "git", sandboxes: [] })
+        .run()
+        .pipe(Effect.orDie)
+      yield* db.insert(WorktreeTable)
+        .values([
+          { project_id: legacy.id, directory: legacy.directory },
+          { project_id: legacy.id, directory: abs(yield* Effect.promise(() => fs.realpath(linked))) },
+        ])
+        .run()
+        .pipe(Effect.orDie)
+      const resolved = yield* project.resolve(abs(nested))
+      const direct = yield* project.resolve(abs(linked))
+      expect(resolved.id).toBe(legacy.id)
+      expect(resolved.id).not.toBe(direct.id)
+      expect(resolved.directory).toBe(abs(yield* Effect.promise(() => fs.realpath(nested))))
 
       expect(yield* stored(resolved.id)).toEqual(
         [
@@ -252,27 +270,26 @@ describe("Worktree", () => {
     }),
   )
 
-  projectIt.live("uses canonical configuration with an explicit source clone", () =>
+  projectIt.live("uses canonical configuration with an explicit linked source", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped()
       const main = abs(path.join(root.path, "repo"))
-      const clone = abs(path.join(root.path, "other-clone"))
+      const linked = abs(path.join(root.path, "linked"))
       yield* Effect.promise(async () => {
         await fs.mkdir(main)
         await initRepo(main)
         await $`git remote add origin git@github.com:owner/repo.git`.cwd(main).quiet()
-        await $`git clone --no-hardlinks ${main} ${clone}`.quiet()
-        await $`git remote set-url origin https://github.com/owner/repo.git`.cwd(clone).quiet()
-        await $`git -c user.name=Test -c user.email=test@opencode.test -c commit.gpgsign=false commit --allow-empty -m clone`
-          .cwd(clone)
+        await $`git worktree add ${linked} -b linked`.cwd(main).quiet()
+        await $`git -c user.name=Test -c user.email=test@opencode.test -c commit.gpgsign=false commit --allow-empty -m linked`
+          .cwd(linked)
           .quiet()
       })
       const projects = yield* Project.Service
       const initial = yield* projects.resolve(main)
-      const selected = yield* projects.resolve(clone)
+      const selected = yield* projects.resolve(linked)
       const database = yield* Database.Service
       const bus = yield* Bus.Service
-      const context = yield* Layer.build(worktreeLayer(main, selected.id, database, bus, root.path))
+      const context = yield* Layer.build(worktreeLayer(main, initial.id, database, bus, root.path))
       const worktrees = Context.get(context, Worktree.Service)
       const config = yield* Config.Test
       yield* config.setEntries([
@@ -283,6 +300,8 @@ describe("Worktree", () => {
         }),
       ])
       yield* ConfigWorktreePlugin.Plugin.effect(host()).pipe(Effect.provide(context))
+      const strategies = Context.get(context, WorktreeStrategies.Service)
+      yield* worktrees.refresh({ projectID: initial.id }, strategies)
       yield* projects.update({
         projectID: initial.id,
         commands: {
@@ -295,19 +314,19 @@ describe("Worktree", () => {
         {
           projectID: initial.id,
           from: selected.canonical,
-          name: "selected-clone",
+          name: "selected-linked",
         },
-        Context.get(context, WorktreeStrategies.Service),
+        strategies,
       )
 
-      expect(selected.id).toBe(initial.id)
-      expect(created.directory).toBe(abs(path.join(main, ".lane/trees/selected-clone")))
+      expect(selected.id).not.toBe(initial.id)
+      expect(created.directory).toBe(abs(path.join(main, ".lane/trees/selected-linked")))
       expect((yield* projects.list()).find((project) => project.id === initial.id)?.canonical).toBe(main)
       expect(yield* Effect.promise(() => $`git rev-parse HEAD`.cwd(created.directory).text())).toBe(
-        yield* Effect.promise(() => $`git rev-parse HEAD`.cwd(clone).text()),
+        yield* Effect.promise(() => $`git rev-parse HEAD`.cwd(linked).text()),
       )
       expect(yield* Effect.promise(() => Bun.file(path.join(created.directory, "setup.json")).json())).toEqual([
-        clone,
+        linked,
         created.directory,
         created.directory,
       ])
@@ -785,7 +804,7 @@ describe("Worktree", () => {
     }),
   )
 
-  it.live("only refresh scans and prunes; list reads saved inventory", () =>
+  it.live("list hides missing checkouts and only refresh discovers or prunes saved entries", () =>
     Effect.gen(function* () {
       const input = yield* setup()
       const worktrees = yield* fixtureWorktree()
@@ -811,9 +830,10 @@ describe("Worktree", () => {
       expect(sources).toEqual([input.sourceDirectory])
       expect(yield* stored(input.projectID)).toContainEqual({ directory, strategy: "discovered-copy" })
       yield* Effect.promise(() => fs.rmdir(directory))
-      expect(yield* worktrees.list()).toContainEqual({ directory, strategy: "discovered-copy" })
-      yield* worktrees.refresh()
       expect(yield* worktrees.list()).not.toContainEqual({ directory, strategy: "discovered-copy" })
+      expect(yield* stored(input.projectID)).toContainEqual({ directory, strategy: "discovered-copy" })
+      yield* worktrees.refresh()
+      expect(yield* stored(input.projectID)).not.toContainEqual({ directory, strategy: "discovered-copy" })
       expect(sources).toEqual([input.sourceDirectory, input.sourceDirectory])
     }),
   )
@@ -909,14 +929,15 @@ describe("Worktree", () => {
           }),
         ])
         yield* ConfigWorktreePlugin.Plugin.effect(host()).pipe(
-          Effect.provideService(Location.Service, { directory: nested, project }),
+          Effect.provideService(Location.Service, { directory: nested, project, vcs: project.vcs }),
           Effect.provideService(Global.Service, { ...global, home }),
         )
 
         const created = yield* worktrees.create({ name: "task" })
 
-        expect(project.directory).toBe(linked)
-        expect(project.canonical).toBe(input.sourceDirectory)
+        expect(project.directory).toBe(nested)
+        expect(project.canonical).toBe(nested)
+        expect(project.vcs?.git).toEqual({ checkout: linked, main: input.sourceDirectory })
         expect(created.directory).toBe(
           abs(
             mode === "relative"

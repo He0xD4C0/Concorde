@@ -108,17 +108,20 @@ test.describe("timeline adverse visual stability", () => {
       element.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -1_000 }))
       element.scrollTop = 0
     })
-    await page.waitForTimeout(300)
-
+    const group = page.locator('[data-timeline-part-ids="' + renderedPartID(targetID) + '"]')
+    const groupToggle = group.getByRole("button", { name: "Used 1 Shell", exact: true })
     const trigger = page.locator(
       `[data-timeline-part-id="${renderedPartID(targetID)}"] [data-slot="collapsible-trigger"]`,
     )
 
+    await expect(groupToggle).toBeVisible()
+    await groupToggle.click()
     await expect(trigger).toBeVisible()
     await trigger.click()
     await expect(trigger).toHaveAttribute("aria-expanded", "true")
 
     await scroller.evaluate((element) => (element.scrollTop = element.scrollHeight))
+    await expect(group).toHaveCount(0)
     await expect(page.locator(`[data-timeline-part-id="${renderedPartID(targetID)}"]`)).toHaveCount(0)
     await scroller.evaluate((element) => (element.scrollTop = 0))
     await expect(trigger).toBeVisible()

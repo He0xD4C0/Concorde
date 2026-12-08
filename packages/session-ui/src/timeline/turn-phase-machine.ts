@@ -1,10 +1,11 @@
 import type { PartRef } from "./timeline-row"
+import type { SessionMessageAssistant } from "@opencode/client/promise"
 
-export type TurnLimitKind = "free-limit" | "go-limit" | "budget-limit" | "model-budget-limit"
+export type TurnErrorKind = "free-limit" | "go-limit" | "budget-limit" | "model-budget-limit" | "upgrade-required"
 
 export type TurnErrorInfo = {
   readonly text: string
-  readonly kind?: TurnLimitKind
+  readonly kind?: TurnErrorKind
   readonly resetAt?: number
 }
 
@@ -105,6 +106,10 @@ export function isInterruptedError(error: { readonly type: string } | undefined)
   const type = error?.type.toLowerCase()
 
   return !!type && (type.includes("abort") || type.includes("interrupt"))
+}
+
+export function isProviderUpgradeRequired(error: SessionMessageAssistant["error"]) {
+  return error?.status === 426 && /"(?:type|code)"\s*:\s*"UpgradeRequired"/.test(error.response?.body ?? "")
 }
 
 export function sameRef(a: PartRef | undefined, b: PartRef | undefined) {

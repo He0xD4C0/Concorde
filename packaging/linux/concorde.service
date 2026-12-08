@@ -7,6 +7,8 @@ Type=exec
 User=concorde
 Group=concorde
 Environment=HOME=/var/lib/concorde
+# Bun 1.4.4 can abort during JavaScriptCore's DFG-to-FTL tier-up on x64 Linux.
+Environment=BUN_JSC_useFTLJIT=false
 EnvironmentFile=/etc/concorde/server.env
 WorkingDirectory=/var/lib/concorde/projects
 ExecStart=/usr/libexec/concorde/concorde serve --hostname 127.0.0.1 --port 4096

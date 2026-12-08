@@ -142,6 +142,7 @@ const stop = Effect.fn(function* (
   const session = yield* sessions.create({
     location: Location.Ref.make({ directory: location.directory, workspaceID: location.workspaceID }),
   })
+  const fixtureCaller = Session.ID.create()
   const attempt = yield* steps
     .attempt({
       isLocationClosed: () => false,
@@ -154,14 +155,21 @@ const stop = Effect.fn(function* (
         retry: () => Effect.void,
         request: ai.request({ model: model.model, prompt: "Run a tool" }),
         options: {},
-        executeTool: (input) => snapshot.execute(input),
+        // Persist events on the real session while exercising the generic tool adapter.
+        // Concorde's model-facing role policy does not advertise these fixture tools.
+        executeTool: (input) => snapshot.execute({ ...input, sessionID: fixtureCaller }),
       },
       retry: () => Effect.succeed({ retry: false }),
       recoverContinuation: true,
       recoverOverflow: Effect.succeed(false),
     })
     .pipe(Effect.forkChild({ startImmediately: true }))
-  const signal = yield* Deferred.await(started)
+  const signal = yield* Effect.raceFirst(
+    Deferred.await(started),
+    Fiber.await(attempt).pipe(
+      Effect.flatMap((exit) => Effect.die({ message: "The step ended before the tool started", exit, failures })),
+    ),
+  )
   const startedAt = Date.now()
   const interrupting = yield* Fiber.interrupt(attempt).pipe(Effect.forkChild({ startImmediately: true }))
   yield* afterInterrupt(interrupting)

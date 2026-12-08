@@ -32,7 +32,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y bubblewrap ripgrep
           if ! bwrap --unshare-user --ro-bind / / /usr/bin/true; then
-            sudo apparmor_parser -r /usr/share/apparmor/extra-profiles/bwrap-userns-restrict
+            sudo apparmor_parser -r <<'APPARMOR'
+          abi <abi/4.0>,
+          include <tunables/global>
+          profile bwrap /usr/bin/bwrap flags=(unconfined) {
+            userns,
+          }
+          APPARMOR
             bwrap --unshare-user --ro-bind / / /usr/bin/true
           fi
       - run: bun install --frozen-lockfile

@@ -56,7 +56,7 @@ import { location } from "./fixture/location"
 import { globalProjectNode } from "./lib/project"
 import { permissionLayer } from "./lib/permission"
 import { testEffect } from "./lib/effect"
-import { executeTool, registerToolPlugin, toolIdentity } from "./lib/tool"
+import { executeTool, registerToolPlugin, toolIdentity, toolSessionLookup } from "./lib/tool"
 import { withTempDir } from "./fixture/tmpdir"
 
 // Durable state: create, set, inherit and reload, with no filesystem or machine behind it.
@@ -149,6 +149,7 @@ describe("Session cwd", () => {
 })
 
 const sessionID = Session.ID.make("ses_session_cwd_test")
+const parentID = Session.ID.make("ses_session_cwd_test_parent")
 
 const toolPlugins = makeLocationNode({
   name: "test/session-cwd-tools",
@@ -250,7 +251,12 @@ const graph = (fixture: Fixture, realPermissions = false) =>
             ),
           ]),
       PersistentPty.node.replace(disabledPersistentPtyLayer),
-      Session.node.replace(Layer.mock(Session.Service, { revert })),
+      Session.node.replace(Layer.mock(Session.Service, {
+        revert,
+        get: (id) => Effect.fromNullishOr(toolSessionLookup(sessionID, fixture.directory, "executor", "full")(id)).pipe(
+          Effect.mapError(() => new Session.NotFoundError({ sessionID: id })),
+        ),
+      })),
       Config.node.replace(Config.testLayer()),
       Global.node.replace(tempGlobalLayer),
     ],
@@ -279,6 +285,7 @@ const external = (items: Permission.AssertInput[]) => items.filter((item) => ite
 const withSessionRow = (
   directory: string,
   cwd?: { readonly absolute: AbsolutePath; readonly environment: { id: Environment.ID } },
+  access: "full" | "workspace" = "full",
 ) =>
   Effect.gen(function* () {
     const database = yield* Database.Service
@@ -289,15 +296,17 @@ const withSessionRow = (
       .pipe(Effect.orDie)
     yield* database.db
       .insert(SessionTable)
-      .values({
-        id: sessionID,
+      .values([parentID, sessionID].map((id) => ({
+        id,
+        ...(id === sessionID ? { parent_id: parentID } : {}),
         project_id: Project.ID.global,
         directory,
         metadata: SessionCwd.writeStored(undefined, cwd),
         slug: "test",
         version: "test",
         agent: toolIdentity.agent,
-      })
+        concorde: { access },
+      })))
       .run()
       .pipe(Effect.orDie)
     const agents = yield* Agent.Service
@@ -384,11 +393,11 @@ on.live("runs a bare command on the machine cwd, and an explicit workdir overrid
   }),
 )
 
-on.live("asks for external_directory outside the machine cwd, not inside it", () =>
+on.live("workspace mode blocks both relative and explicit paired-machine paths", () =>
   withTempDir((tmp) => {
     const tools = fixture(tmp.path)
     return Effect.gen(function* () {
-      const session = yield* withSessionRow(tmp.path, gpuCwd)
+      const session = yield* withSessionRow(tmp.path, gpuCwd, "workspace")
       const machines = yield* Machines.Service
       const { id } = yield* connected(machines, "gpu")
       const machine = yield* machines.get(id)
@@ -402,19 +411,15 @@ on.live("asks for external_directory outside the machine cwd, not inside it", ()
         effect.pipe(Effect.provideService(Environment.CurrentWorkingDirectory, cwd))
 
       expect(yield* run(executeTool(registry, call("read", { path: "inside.txt" })))).toMatchObject({
-        status: "completed",
+        status: "error",
+        error: { message: expect.stringContaining("workspace mode") },
       })
-      expect(external(tools.assertions)).toEqual([])
 
       expect(yield* run(executeTool(registry, call("read", { path: "gpu:/work/other/outside.txt" })))).toMatchObject({
-        status: "completed",
+        status: "error",
+        error: { message: expect.stringContaining("workspace mode") },
       })
-      expect(external(tools.assertions)).toEqual([
-        expect.objectContaining({
-          action: "external_directory",
-          resources: ["gpu:/work/other/*"],
-        }),
-      ])
+      expect(external(tools.assertions)).toEqual([])
     }).pipe(Effect.provide(graph(tools)))
   }),
 )

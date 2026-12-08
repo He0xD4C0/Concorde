@@ -29,10 +29,9 @@ if systemctl is-active --quiet concorde.service; then
     exit 1
 fi
 systemctl enable --now concorde.service
-set -a
 source /etc/concorde/server.env
-set +a
 credential=$CONCORDE_PASSWORD
+unset CONCORDE_PASSWORD
 url=http://127.0.0.1:4096
 api() { curl --fail --silent --show-error --user "opencode:$credential" "$@"; }
 ready() {
@@ -81,7 +80,7 @@ ready
 if [[ $format == deb ]]; then
     "${install[@]}" xvfb xauth dbus-daemon at-spi2-core python3-pyatspi
 else
-    "${install[@]}" xorg-x11-server-Xvfb xauth dbus-daemon at-spi2-core python3-pyatspi
+    "${install[@]}" xorg-x11-server-Xvfb dbus-daemon at-spi2-core python3-pyatspi
 fi
 desktop_entry=$(find /usr/share/applications -maxdepth 1 -name 'app.concorde.desktop.desktop' -print -quit)
 test -f "$desktop_entry"
@@ -96,7 +95,8 @@ print(shlex.split(entry["Desktop Entry"]["Exec"])[0])
 PY
 )
 test -x "$launcher"
-pair_url=$(concorde pair --server "$url" --url "$url" | sed -n 's/^ *\(concorde:\/\/pair[^ ]*\).*$/\1/p' | head -n 1)
+pair_url=$(CONCORDE_PASSWORD="$credential" concorde pair --server "$url" --url "$url" |
+    sed -n 's/^ *\(concorde:\/\/pair[^ ]*\).*$/\1/p' | head -n 1)
 [[ -n $pair_url ]]
 runuser -u concorde-ci -- env LANG=C.UTF-8 dbus-run-session -- xvfb-run -a \
     python3 "$PWD/test-linux-desktop.py" "$launcher" "$pair_url" "$url" "$MAIN_PID"

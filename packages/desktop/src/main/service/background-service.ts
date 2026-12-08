@@ -33,6 +33,10 @@ export class Service extends Context.Service<Service, Interface>()("opencode/des
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
+    if (app.isPackaged && process.platform === "linux") {
+      const endpoint = Effect.succeed({ url: "http://127.0.0.1:4096", password: null })
+      return Service.of({ connection: endpoint, reconnect: endpoint })
+    }
     const context = yield* Effect.context<FileSystem.FileSystem | Path.Path | DesktopCli.Service>()
     const lifecycle = yield* ApplicationLifecycle.Service
     const shutdown = yield* Shutdown.Service

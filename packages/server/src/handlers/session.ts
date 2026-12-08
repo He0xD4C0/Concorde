@@ -1,4 +1,7 @@
 import { Instance } from "@opencode/core/instance/service"
+import { EnvironmentHost } from "@opencode/core/environment/host"
+import { Location } from "@opencode/core/location"
+import { FSUtil } from "@opencode/util/fs-util"
 import { Session } from "@opencode/core/session"
 import { SessionStats } from "@opencode/core/session/stats"
 import { SessionTitle } from "@opencode/core/session/title"
@@ -10,7 +13,6 @@ import { Bus } from "@opencode/core/bus"
 import { Job } from "@opencode/core/job"
 import { Form } from "@opencode/core/form"
 import { DateTime, Effect, Stream } from "effect"
-import { stat } from "node:fs/promises"
 import { HttpServerResponse } from "effect/http"
 import { HttpApiBuilder, HttpApiSchema } from "effect/http-api"
 import { SessionMediaMessageResponse } from "@opencode/protocol/groups/message"
@@ -48,10 +50,11 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
     const transfer = yield* SessionTransfer.Service
     const instructions = yield* InstructionEntry.Service
     const instances = yield* Instance.Service
-    const requireDirectory = Effect.fnUntraced(function* (directory: string) {
-      const info = yield* Effect.tryPromise(() => stat(directory)).pipe(Effect.orElseSucceed(() => undefined))
-      if (!info?.isDirectory())
-        return yield* new InvalidRequestError({ message: `Project directory is unavailable: ${directory}` })
+    const host = yield* EnvironmentHost.Service
+    const fs = yield* FSUtil.Service
+    const requireDirectory = Effect.fnUntraced(function* (location: Location.Ref) {
+      if (host.available && location.workspaceID === undefined && !(yield* fs.isDir(location.directory)))
+        return yield* new InvalidRequestError({ message: `Project directory is unavailable: ${location.directory}` })
     })
     const requireSession = (sessionID: Session.ID) =>
       session.get(sessionID).pipe(Effect.catchTag("Session.NotFoundError", missingSession))
@@ -122,7 +125,7 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
           const recorded = ctx.payload.id ? yield* store.get(ctx.payload.id) : undefined
           if (recorded) return { data: recorded }
           yield* requireDirectory(
-            ctx.payload.parentID ? (yield* requireSession(ctx.payload.parentID)).location.directory : location.directory,
+            ctx.payload.parentID ? (yield* requireSession(ctx.payload.parentID)).location : location,
           )
           return {
             data: yield* session
@@ -343,7 +346,7 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
       .handle(
         "session.prompt",
         Effect.fn(function* (ctx) {
-          yield* requireDirectory((yield* requireSession(ctx.params.sessionID)).location.directory)
+          yield* requireDirectory((yield* requireSession(ctx.params.sessionID)).location)
           const data = yield* session
             .prompt({
               sessionID: ctx.params.sessionID,

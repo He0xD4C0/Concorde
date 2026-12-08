@@ -60,6 +60,14 @@ $clientId = Read-Host '要撤销的设备 ID'
 
 ## Linux Core 与 Docker
 
+Linux x64 的 Actions 制品包含 `concorde-server` 和 `concorde-desktop` 的 DEB、RPM。Debian 使用 `sudo apt install ./concorde-server_*.deb ./concorde-desktop_*.deb`，Fedora 使用 `sudo dnf install ./concorde-server-*.rpm ./concorde-desktop-*.rpm`。只运行服务时，可单独安装服务包。升级桌面时，将同版本的两个包交给包管理器完成同一事务。
+
+管理员用 `sudo systemctl enable --now concorde` 启用服务。Core 默认监听 `127.0.0.1:4096`，以专用 `concorde` 账户运行。项目应位于该账户可访问的目录下。服务配置和管理员凭据位于 `/etc/concorde/`，状态和默认项目目录位于 `/var/lib/concorde/`。用以下命令签发一次性配对链接，再在桌面连接界面粘贴链接。
+
+```sh
+sudo sh -c 'set -a; . /etc/concorde/server.env; exec concorde pair --server http://127.0.0.1:4096'
+```
+
 在仓库根目录执行。示例使用独立容器卷，工作目录为 `/projects`。
 
 ```sh

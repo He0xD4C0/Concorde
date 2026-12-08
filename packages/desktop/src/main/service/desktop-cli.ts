@@ -69,6 +69,11 @@ export const layer = Layer.effect(
 )
 
 const make = Effect.fn("DesktopCli.resolve")(function* () {
+  if (app.isPackaged && process.platform === "linux") {
+    const binary = "/usr/bin/concorde"
+    const version = yield* bundledVersion(binary)
+    return { version, binary, command: [binary] } satisfies Resolved
+  }
   const development = !app.isPackaged && process.env.OPENCODE_DESKTOP_CLI_DEV
   const version = process.env.OPENCODE_VERSION ?? "local"
 

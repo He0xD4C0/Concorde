@@ -119,9 +119,11 @@ const getBase = (appId: string): Configuration => {
         to: "icons",
         filter: ["icon.png", "icon.ico", "dock.png"],
       },
-      { from: process.env.CONCORDE_CORE_EXECUTABLE ?? path.join(coreBin, `opencode${suffix}`), to: `opencode-cli${suffix}` },
-      { from: process.env.CONCORDE_CORE_VERSION_FILE ?? path.join(core, "opencode-cli.version"), to: "opencode-cli.version" },
-      ...(target.os === "darwin" ? [] : [{ from: path.join(coreBin, "sandbox"), to: "sandbox" }]),
+      ...(target.os === "linux" ? [] : [
+        { from: process.env.CONCORDE_CORE_EXECUTABLE ?? path.join(coreBin, `opencode${suffix}`), to: `opencode-cli${suffix}` },
+        { from: process.env.CONCORDE_CORE_VERSION_FILE ?? path.join(core, "opencode-cli.version"), to: "opencode-cli.version" },
+      ]),
+      ...(target.os === "win32" ? [{ from: path.join(coreBin, "sandbox"), to: "sandbox" }] : []),
     ],
     // Electron stores cookies in plain text by default. The browser pane keeps sign-ins, so encrypt them with the OS
     // key store (Keychain, DPAPI, libsecret or kwallet). This is one-way: turning it off again loses every cookie.
@@ -149,6 +151,7 @@ const getBase = (appId: string): Configuration => {
       if (arch !== target.cpu) throw new Error(`Packaging ${arch} Electron with the ${target.target} CLI`)
       const resources = context.packager.getResourcesDir(context.appOutDir)
       await verifyPreviewBinding(resources, context.electronPlatformName, arch)
+      if (context.electronPlatformName === "linux") return
       const cli = path.join(resources, context.electronPlatformName === "win32" ? "opencode-cli.exe" : "opencode-cli")
 
       const file = await stat(cli)
@@ -246,7 +249,7 @@ const getBase = (appId: string): Configuration => {
           StartupWMClass: appId,
         },
       },
-      target: ["AppImage", "deb", "rpm"],
+      target: ["deb", "rpm"],
     },
   }
 }
@@ -255,6 +258,9 @@ export function getConfig() {
   const channel = resolveChannel()
   const appId = APP_IDS[channel]
   const base = getBase(appId)
+  const revision = process.env.CONCORDE_PACKAGE_REVISION ?? "1"
+  const version = process.env.OPENCODE_VERSION
+  const dependency = version ? ["--depends", `concorde-server = ${version}-${revision}`] : ["--depends", "concorde-server"]
 
   switch (channel) {
     case "dev": {
@@ -263,10 +269,10 @@ export function getConfig() {
         appId,
         productName: "Concorde Dev",
         publish: null,
-        deb: { fpm: [...previewCompressionFpm("deb"), metainfoFpm(appId)] },
+        deb: { fpm: [...previewCompressionFpm("deb"), ...dependency, metainfoFpm(appId)] },
         rpm: {
           packageName: "concorde-dev",
-          fpm: [rpmNoBuildIdLinksFpm, ...previewCompressionFpm("rpm"), metainfoFpm(appId)],
+          fpm: [rpmNoBuildIdLinksFpm, ...previewCompressionFpm("rpm"), ...dependency, metainfoFpm(appId)],
         },
       }
     }
@@ -278,10 +284,10 @@ export function getConfig() {
         productName: "Concorde Beta",
         protocols: { name: "Concorde Beta", schemes: ["concorde"] },
         publish: null,
-        deb: { fpm: [...previewCompressionFpm("deb"), metainfoFpm(appId)] },
+        deb: { fpm: [...previewCompressionFpm("deb"), ...dependency, metainfoFpm(appId)] },
         rpm: {
           packageName: "concorde-beta",
-          fpm: [rpmNoBuildIdLinksFpm, ...previewCompressionFpm("rpm"), metainfoFpm(appId)],
+          fpm: [rpmNoBuildIdLinksFpm, ...previewCompressionFpm("rpm"), ...dependency, metainfoFpm(appId)],
         },
       }
     }
@@ -298,8 +304,8 @@ export function getConfig() {
         // The DMG volume icon would otherwise use the same actool-generated ICNS.
         dmg: { icon: `${icons}/icon.icns` },
         publish: null,
-        deb: { fpm: [metainfoFpm(appId)] },
-        rpm: { packageName: "concorde", fpm: [rpmNoBuildIdLinksFpm, metainfoFpm(appId)] },
+        deb: { packageName: "concorde-desktop", fpm: [...dependency, metainfoFpm(appId)] },
+        rpm: { packageName: "concorde-desktop", fpm: [rpmNoBuildIdLinksFpm, ...dependency, metainfoFpm(appId)] },
       }
     }
   }

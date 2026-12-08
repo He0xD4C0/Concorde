@@ -61,13 +61,10 @@ async function pack(stage: string) {
     args.push("--prepackaged", packaged)
   } else {
     await verifyBundles(built)
-    const core = path.join(coreOutput, cli.package.replace("@opencode/", ""))
-    const manifest = await Bun.file(path.join(core, "package.json")).json()
-    if (typeof manifest.version !== "string" || !manifest.version) throw new Error(`Missing Core version in ${core}`)
-    if (platform === "win") windowsVersion = manifest.version
-    env.CONCORDE_CORE_VERSION_FILE = path.join(stage, "opencode-cli.version")
-    await Bun.write(env.CONCORDE_CORE_VERSION_FILE, manifest.version)
     if (platform === "linux") {
+      const revision = process.env.CONCORDE_PACKAGE_REVISION ?? "1"
+      if (!/^[1-9]\d*$/.test(revision)) throw new Error(`Invalid Linux package revision: ${revision}`)
+      args.push(`-c.buildNumber=${revision}`)
       env.CONCORDE_DESKTOP_METAINFO = path.join(stage, "metainfo")
       await runBuild(
         stage,
@@ -75,10 +72,17 @@ async function pack(stage: string) {
         [process.execPath, "./script/copy-metainfo.ts", resolveChannel(), env.CONCORDE_DESKTOP_METAINFO],
         { cwd: dir },
       )
+    } else {
+      const core = path.join(coreOutput, cli.package.replace("@opencode/", ""))
+      const manifest = await Bun.file(path.join(core, "package.json")).json()
+      if (typeof manifest.version !== "string" || !manifest.version) throw new Error(`Missing Core version in ${core}`)
+      if (platform === "win") windowsVersion = manifest.version
+      env.CONCORDE_CORE_VERSION_FILE = path.join(stage, "opencode-cli.version")
+      await Bun.write(env.CONCORDE_CORE_VERSION_FILE, manifest.version)
     }
     if (platform === "mac") {
       env.CONCORDE_CORE_EXECUTABLE = path.join(stage, "opencode")
-      await copyFile(path.join(core, "bin/opencode"), env.CONCORDE_CORE_EXECUTABLE)
+      await copyFile(path.join(coreOutput, cli.package.replace("@opencode/", ""), "bin/opencode"), env.CONCORDE_CORE_EXECUTABLE)
       await $`codesign --force --sign - ${env.CONCORDE_CORE_EXECUTABLE}`
       args.push("--dir", "-c.mac.identity=null")
     }
@@ -98,9 +102,9 @@ async function pack(stage: string) {
       : (await readdir(output)).filter((file) =>
           platform === "win"
             ? file === `Concorde-win-${cli.cpu}-${windowsVersion}.exe`
-            : /\.(AppImage|deb|rpm)$/.test(file),
+            : /\.(deb|rpm)$/.test(file),
         )
-  if (files.length !== (platform === "linux" ? 3 : 1))
+  if (platform === "linux" ? ![".deb", ".rpm"].every((ext) => files.some((file) => file.endsWith(ext))) : files.length !== 1)
     throw new Error(`Missing desktop artifacts for ${cli.target} in ${output}: ${files.join(", ")}`)
   for (const file of files) {
     const info = await stat(path.join(output, file))

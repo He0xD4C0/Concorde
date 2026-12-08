@@ -1,0 +1,21 @@
+[Unit]
+Description=Concorde Core
+After=network.target
+
+[Service]
+Type=exec
+User=concorde
+Group=concorde
+Environment=HOME=/var/lib/concorde
+EnvironmentFile=/etc/concorde/server.env
+WorkingDirectory=/var/lib/concorde/projects
+ExecStart=/usr/lib/concorde/concorde serve --hostname 127.0.0.1 --port 4096
+Restart=on-failure
+SuccessExitStatus=143
+TimeoutStopSec=20s
+KillMode=mixed
+PrivateTmp=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,40 @@
+name: concorde-server
+arch: amd64
+platform: linux
+version: ${OPENCODE_VERSION}
+release: ${CONCORDE_PACKAGE_REVISION}
+maintainer: Concorde contributors <He0xD4C0@users.noreply.github.com>
+description: Concorde Core, CLI and embedded web interface
+homepage: https://github.com/He0xD4C0/Concorde
+license: MIT
+overrides:
+  deb:
+    depends: [bubblewrap, libssl3, git, ripgrep, ca-certificates, openssl, passwd, systemd]
+    recommends: [chromium]
+  rpm:
+    depends: [bubblewrap, openssl-libs, git, ripgrep, ca-certificates, openssl, shadow-utils, systemd]
+    recommends: [chromium]
+contents:
+  - src: packages/cli/dist/cli-linux-x64-baseline/bin/opencode
+    dst: /usr/lib/concorde/concorde
+    file_info:
+      mode: 0755
+  - src: packages/cli/dist/cli-linux-x64-baseline/bin/sandbox/lxc-exec
+    dst: /usr/lib/concorde/sandbox/lxc-exec
+    file_info:
+      mode: 0755
+  - src: packages/cli/dist/cli-linux-x64-baseline/bin/sandbox/libmxc_ffi.so
+    dst: /usr/lib/concorde/sandbox/libmxc_ffi.so
+  - src: packages/cli/dist/cli-linux-x64-baseline/bin/sandbox/LICENSE.md
+    dst: /usr/share/doc/concorde-server/sandbox-LICENSE.md
+  - src: /usr/lib/concorde/concorde
+    dst: /usr/bin/concorde
+    type: symlink
+  - src: packaging/linux/concorde.service
+    dst: /usr/lib/systemd/system/concorde.service
+  - src: LICENSE
+    dst: /usr/share/doc/concorde-server/copyright
+scripts:
+  postinstall: packaging/linux/server-postinstall.sh
+  preremove: packaging/linux/server-preremove.sh
+  postremove: packaging/linux/server-postremove.sh

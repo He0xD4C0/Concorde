@@ -5,13 +5,13 @@ import net from "node:net"
 import path from "node:path"
 import { Effect, Fiber } from "effect"
 import { makeDaemonTransport } from "../src/persistent-pty/daemon"
-import { frame, listen, pong, temporaryDirectory, terminal, writeRegistration } from "./fixture/persistent-pty-daemon"
+import { daemonSocket, frame, listen, pong, temporaryDirectory, terminal, writeRegistration } from "./fixture/persistent-pty-daemon"
 import { it } from "./lib/effect"
 
 it.live("rediscovers a same-protocol daemon after its registration rotates", () =>
   Effect.gen(function* () {
     const { root, directory } = yield* temporaryRuntime()
-    const socketPath = path.join(directory, "daemon.sock")
+    const socketPath = daemonSocket(directory)
     let token = "old-token"
     let instance = "old-instance"
     let creates = 0
@@ -43,7 +43,7 @@ it.live("rediscovers a same-protocol daemon after its registration rotates", () 
 it.live("rediscovers a rotated registration when acquiring a subscription", () =>
   Effect.gen(function* () {
     const { root, directory } = yield* temporaryRuntime()
-    const socketPath = path.join(directory, "daemon.sock")
+    const socketPath = daemonSocket(directory)
     let token = "old-token"
     let instance = "old-instance"
     let subscriptions = 0
@@ -88,7 +88,7 @@ it.live("rediscovers a rotated registration when acquiring a subscription", () =
 it.live("waits on its own connection until the process exits", () =>
   Effect.gen(function* () {
     const { root, directory } = yield* temporaryRuntime()
-    const socketPath = path.join(directory, "daemon.sock")
+    const socketPath = daemonSocket(directory)
     const waiting: net.Socket[] = []
     yield* listen(socketPath, (socket, request) => {
       if (request.op === "ping") return pong
@@ -123,7 +123,7 @@ it.live("waits on its own connection until the process exits", () =>
 it.live("closes the wait connection when the wait is interrupted", () =>
   Effect.gen(function* () {
     const { root, directory } = yield* temporaryRuntime()
-    const socketPath = path.join(directory, "daemon.sock")
+    const socketPath = daemonSocket(directory)
     const waiting: net.Socket[] = []
     yield* listen(socketPath, (socket, request) => {
       if (request.op === "ping") return pong
@@ -144,7 +144,7 @@ it.live("closes the wait connection when the wait is interrupted", () =>
 it.live("reports a daemon that goes away during a wait as unreachable", () =>
   Effect.gen(function* () {
     const { root, directory } = yield* temporaryRuntime()
-    const socketPath = path.join(directory, "daemon.sock")
+    const socketPath = daemonSocket(directory)
     yield* listen(socketPath, (socket, request) => {
       if (request.op === "ping") return pong
       socket.destroy()
@@ -186,7 +186,7 @@ it.live("retries a start-required request when connection fails before dispatch"
 it.live("does not replay a dispatched mutating request when its response is lost", () =>
   Effect.gen(function* () {
     const { root, directory } = yield* temporaryRuntime()
-    const socketPath = path.join(directory, "daemon.sock")
+    const socketPath = daemonSocket(directory)
     let creates = 0
     yield* listen(socketPath, (socket, request) => {
       if (request.op === "ping") return pong
@@ -207,7 +207,7 @@ it.live("rejects incompatible daemons without replacing or killing them", () =>
   Effect.gen(function* () {
     const { root, directory } = yield* temporaryRuntime()
     const existing = yield* Effect.acquireRelease(
-      Effect.sync(() => spawn("sleep", ["30"])),
+      Effect.sync(() => spawn(process.execPath, ["-e", "setTimeout(() => {}, 30_000)"])),
       (child) =>
         Effect.promise(async () => {
           if (child.exitCode !== null || child.signalCode !== null) return
@@ -268,7 +268,7 @@ it.live("starts fresh instead of failing when an inherited registration is gone 
 it.live("stops a discovered inherited daemon when adoption fails", () =>
   Effect.gen(function* () {
     const { root, directory } = yield* temporaryRuntime()
-    const socketPath = path.join(directory, "daemon.sock")
+    const socketPath = daemonSocket(directory)
     let shutdowns = 0
     yield* listen(socketPath, (_socket, request) => {
       if (request.op === "ping") return pong

@@ -2,7 +2,8 @@ import { NodeFileSystem } from "@effect/platform-node"
 import { Global } from "@opencode/util/global"
 import { Effect, Option } from "effect"
 import { expect, mock, test } from "bun:test"
-import { mkdir, rm } from "node:fs/promises"
+import { mkdir, mkdtemp, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
 import path from "node:path"
 import { Config } from "../src/config"
 import { Server } from "../src/commands/commands"
@@ -10,7 +11,7 @@ import type { MiniCommandInput } from "../src/mini"
 import { OPENCODE_VERSION } from "../src/version"
 
 test("mini handler passes resolved CLI keybinds to the runtime", async () => {
-  const root = await Bun.$`mktemp -d`.text().then((value) => value.trim())
+  const root = await mkdtemp(path.join(tmpdir(), "concorde-mini-"))
   const configDirectory = path.join(root, "config")
   const stateDirectory = path.join(root, "state")
   await mkdir(configDirectory, { recursive: true })

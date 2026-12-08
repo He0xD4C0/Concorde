@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+format=$1
+version=$2
+case "$format" in
+    deb) install=(apt-get install -y); remove=(apt-get remove -y) ;;
+    rpm) install=(dnf install -y --setopt=localpkg_gpgcheck=0); remove=(dnf remove -y) ;;
+    *) exit 2 ;;
+esac
+
+export DEBIAN_FRONTEND=noninteractive
+if [[ $format == deb ]]; then apt-get update; fi
+server=(./concorde-server*."$format")
+desktop=(./concorde-desktop*."$format")
+[[ ${#server[@]} == 1 && ${#desktop[@]} == 1 ]]
+previous=(./previous/concorde-server*."$format")
+if [[ -f ${previous[0]} ]]; then
+    "${install[@]}" "${previous[0]}"
+else
+    "${install[@]}" "${server[0]}"
+fi
+! systemctl is-active --quiet concorde.service
+systemctl enable --now concorde.service
+set -a
+source /etc/concorde/server.env
+set +a
+credential=$CONCORDE_PASSWORD
+url=http://127.0.0.1:4096
+api() { curl --fail --silent --show-error --user "opencode:$credential" "$@"; }
+ready() {
+    local info
+    for _ in {1..90}; do
+        if info=$(api "$url/api/info" 2>/dev/null); then
+            MAIN_PID=$(systemctl show --property MainPID --value concorde.service)
+            VERSION=$version INFO=$info MAIN_PID=$MAIN_PID python3 -c 'import json,os; data=json.loads(os.environ["INFO"]); assert data["version"] == os.environ["VERSION"]; assert int(data["pid"]) == int(os.environ["MAIN_PID"])'
+            return
+        fi
+        sleep 1
+    done
+    journalctl -u concorde.service --no-pager -n 60
+    return 1
+}
+ready
+[[ $(curl -s -o /dev/null -w '%{http_code}' "$url/api/info") == 401 ]]
+script=$(curl -fsS "$url/" | sed -n 's/.*src="\([^"]*\.js\)".*/\1/p' | head -n 1)
+[[ -n $script ]]
+curl -fsS "$url/${script#/}" >/dev/null
+session=$(api -H 'Content-Type: application/json' -d '{"title":"Installed package test","location":{"directory":"/var/lib/concorde/projects"}}' "$url/api/session" |
+    python3 -c 'import json,sys; print(json.load(sys.stdin)["data"]["id"])')
+if [[ -f ${previous[0]} ]]; then
+    "${install[@]}" "${server[0]}"
+    systemctl is-enabled --quiet concorde.service
+    systemctl is-active --quiet concorde.service
+    ready
+    api "$url/api/session/$session" >/dev/null
+fi
+systemctl restart concorde.service
+ready
+api "$url/api/session/$session" >/dev/null
+systemctl stop concorde.service
+! curl --silent --max-time 2 "$url/api/info"
+systemctl start concorde.service
+ready
+
+"${install[@]}" "${desktop[0]}"
+if [[ $format == deb ]]; then
+    apt-get install -y xvfb xauth xdotool
+else
+    dnf install -y xorg-x11-server-Xvfb xauth xdotool
+fi
+desktop_entry=$(find /usr/share/applications -maxdepth 1 -name 'app.concorde.desktop.desktop' -print -quit)
+test -f "$desktop_entry"
+launcher=$(sed -n 's/^Exec="\?\([^"%]*\)"\?.*/\1/p' "$desktop_entry" | head -n 1)
+test -x "$launcher"
+pair_url=$(concorde pair --server "$url" --url "$url" | sed -n 's/^ *\(concorde:\/\/pair[^ ]*\).*$/\1/p' | head -n 1)
+[[ -n $pair_url ]]
+runuser -u concorde-ci -- xvfb-run -a bash -euc '
+    "$1" "$2" &
+    pid=$!
+    trap "kill -TERM $pid 2>/dev/null || true" EXIT
+    timeout 60 xdotool search --sync --onlyvisible --class app.concorde
+' bash "$launcher" "$pair_url"
+test "$(systemctl show --property MainPID --value concorde.service)" = "$MAIN_PID"
+"${remove[@]}" concorde-desktop
+systemctl is-active --quiet concorde.service
+api "$url/api/session/$session" >/dev/null
+"${remove[@]}" concorde-server
+! curl --silent --max-time 2 "$url/api/info"
+test -s /etc/concorde/server.env
+test -d /var/lib/concorde/projects

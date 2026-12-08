@@ -12,7 +12,9 @@ export function windowBootstrap(id: string): WindowBootstrap {
 
   return {
     id,
-    firstLaunchPending: Predicate.isBoolean(complete) ? !complete : undefined,
+    firstLaunchPending: app.isPackaged && process.platform === "linux"
+      ? false
+      : Predicate.isBoolean(complete) ? !complete : undefined,
     packaged: app.isPackaged,
   }
 }

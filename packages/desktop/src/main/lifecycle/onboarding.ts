@@ -27,6 +27,10 @@ const dispatch = (event: MainOnboardingEvent) => {
 
 export const initializeFirstLaunchOnboarding = Effect.fn("Onboarding.initialize")(function* (userDataPath: string) {
   const store = getStore()
+  if (app.isPackaged && process.platform === "linux") {
+    dispatch({ type: "initialized", complete: true })
+    return true
+  }
   const current = store.get(FIRST_LAUNCH_ONBOARDING_COMPLETE_KEY)
 
   if (Predicate.isBoolean(current)) {

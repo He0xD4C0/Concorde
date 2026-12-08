@@ -48,6 +48,7 @@ import { PushSender } from "@opencode/core/push/sender"
 import { PushWatcher } from "@opencode/core/push/watcher"
 import { Workspace } from "@opencode/core/workspace"
 import { WorkspaceConnector } from "@opencode/core/environment/workspace-connector"
+import { EnvironmentHost } from "@opencode/core/environment/host"
 import { Watcher } from "@opencode/core/filesystem/watcher"
 import { FileWatch } from "@opencode/core/filesystem/file-watch"
 import { HttpEffect, HttpRouter } from "effect/http"
@@ -75,6 +76,7 @@ const applicationServiceNodes = [
   CodeModeApi.node,
   Global.node,
   FSUtil.node,
+  EnvironmentHost.node,
   Database.node,
   KV.node,
   Bus.node,

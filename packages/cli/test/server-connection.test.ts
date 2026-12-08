@@ -129,9 +129,9 @@ test("global --server and --standalone flags parse in any position for server-co
 
   const url = "http://127.0.0.1:43210"
   const serverCases: ReadonlyArray<readonly [ReadonlyArray<string>, string]> = [
-    [["--server", url, "session", "list"], "opencode session list"],
-    [["session", "--server", url, "list"], "opencode session list"],
-    [["session", "list", "--server", url], "opencode session list"],
+    [["--server", url, "session", "list"], "concorde session list"],
+    [["session", "--server", url, "list"], "concorde session list"],
+    [["session", "list", "--server", url], "concorde session list"],
     [["session", "--server", url, "delete", "ses_123"], "opencode session delete"],
     [["--server", url, "plugin", "list"], "opencode plugin list"],
     [["plugin", "--server", url, "list"], "opencode plugin list"],
@@ -149,8 +149,8 @@ test("global --server and --standalone flags parse in any position for server-co
     [["debug", "--server", url, "heap-dump"], "opencode debug heap-dump"],
     [["--server", url, "models"], "opencode models"],
     [["models", "--server", url], "opencode models"],
-    [["--server", url, "run", "hello"], "opencode run"],
-    [["run", "hello", "--server", url], "opencode run"],
+    [["--server", url, "run", "hello"], "concorde run"],
+    [["run", "hello", "--server", url], "concorde run"],
   ]
 
   for (const [args, expectedPath] of serverCases) {
@@ -161,7 +161,7 @@ test("global --server and --standalone flags parse in any position for server-co
 
   captured.length = 0
   await runArgs(["session", "--standalone", "list"])
-  expect(captured).toEqual([{ path: "opencode session list", server: undefined, standalone: true }])
+  expect(captured).toEqual([{ path: "concorde session list", server: undefined, standalone: true }])
 
   await expect(runArgs(["plugin", "add", "some-plugin", "--server", url])).rejects.toThrow()
   await expect(runArgs(["plugin", "remove", "some-plugin", "--server", url])).rejects.toThrow()

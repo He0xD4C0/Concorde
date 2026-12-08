@@ -1,4 +1,5 @@
 import { appendFileSync, rmSync, writeFileSync } from "node:fs"
+import { createHash } from "node:crypto"
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import net from "node:net"
 import os from "node:os"
@@ -6,6 +7,12 @@ import path from "node:path"
 import { Effect } from "effect"
 
 export const pong = { type: "pong", instance_id: "test", pid: process.pid, protocol: 9, features: [] }
+
+export function daemonSocket(directory: string) {
+  if (process.platform !== "win32") return path.join(directory, "daemon.sock")
+  const id = createHash("sha256").update(directory).digest("hex").slice(0, 24)
+  return `\\\\.\\pipe\\concorde-test-${id}`
+}
 
 export function temporaryDirectory() {
   return Effect.acquireRelease(
@@ -132,7 +139,7 @@ export const fakeDaemon = Effect.fn(function* () {
   const base = yield* temporaryDirectory()
   const root = path.join(base, "root")
   const directory = path.join(root, "inherited")
-  const socket = path.join(base, "daemon.sock")
+  const socket = daemonSocket(base)
   const processes: Process[] = []
   const waiters = new Map<number, net.Socket[]>()
   const failTerminate = new Set<string>()

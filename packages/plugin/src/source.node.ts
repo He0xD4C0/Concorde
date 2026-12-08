@@ -2,7 +2,7 @@ import { registerHooks } from "node:module"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { localSource } from "./source.js"
-import { missingPackageTarget } from "./source.package.js"
+import { missingPackageTargets } from "./source.package.js"
 import { Host } from "./host.js"
 
 let generation = Date.now()
@@ -26,8 +26,7 @@ export async function prepareSource(entrypoint: string, track: (file: string, di
         try {
           return nextResolve(specifier, context)
         } catch (error) {
-          const target = missingPackageTarget(specifier, fileURLToPath(context.parentURL))
-          if (target) track(target, true)
+          for (const target of missingPackageTargets(specifier, fileURLToPath(context.parentURL))) track(target, true)
           throw error
         }
       }

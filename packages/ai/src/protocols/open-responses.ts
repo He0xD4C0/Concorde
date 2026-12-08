@@ -1341,9 +1341,12 @@ const onOutputItemDone = Effect.fnUntraced(function* (state: ParserState, item: 
           links.add(url.href)
       }
     }
-    const citations = Array.from(links, (url) => "<" + url + ">").join("\n")
-    const text = [answer, citations].filter(Boolean).join("\n\n") || undefined
-    const metadata = providerMetadata(state, { itemId: item.id, ...(phase === undefined ? {} : { phase }) })
+    const text = content.length > 0 ? answer : undefined
+    const metadata = providerMetadata(state, {
+      itemId: item.id,
+      ...(phase === undefined ? {} : { phase }),
+      ...(links.size === 0 ? {} : { citations: [...links] }),
+    })
     const events: LLMEvent[] = []
     const lifecycle = text ? Lifecycle.textStart(state.lifecycle, events, item.id, metadata) : state.lifecycle
     return [

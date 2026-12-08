@@ -22,6 +22,7 @@
     nsExec::ExecToLog /TIMEOUT=20000 '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\resources\stop-desktop-core.ps1" -AppId "${APP_ID}"'
     Pop $0
     ${If} $0 != 0
+      SetErrorLevel 1
       Abort "Unable to stop the Concorde Core."
     ${EndIf}
     !insertmacro removeOwnedConcordeProtocol "concorde"

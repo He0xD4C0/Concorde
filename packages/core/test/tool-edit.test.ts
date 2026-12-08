@@ -23,7 +23,7 @@ import { tmpdir, withTempDir } from "./fixture/tmpdir"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
 import { testEffect } from "./lib/effect"
 import { permissionLayer } from "./lib/permission"
-import { toolIdentity, executeTool, registerToolPlugin, toolDefinitions } from "./lib/tool"
+import { toolIdentity, executeTool, fileToolSessions, registerToolPlugin, toolDefinitions } from "./lib/tool"
 
 const editToolNode = makeLocationNode({
   name: "test/edit-tool-plugin",
@@ -88,6 +88,7 @@ const withTool = <A, E, R>(
   directory: string,
   fixture: ReturnType<typeof makeEditFixture>,
   body: (registry: Tool.Interface) => Effect.Effect<A, E, R>,
+  access: "full" | "workspace" = "full",
 ) => {
   const activeLocation = Layer.succeed(
     Location.Service,
@@ -112,6 +113,7 @@ const withTool = <A, E, R>(
           })),
         ),
         Location.node.replace(activeLocation),
+        fileToolSessions(sessionID, directory, "executor", access),
         Formatter.node.replace(fixture.formatter),
         Permission.node.replace(fixture.permission),
         Config.node.replace(Config.testLayer()),
@@ -277,7 +279,7 @@ describe("EditTool", () => {
     ),
   )
 
-  it.live("approves an explicit external absolute path before edit", () =>
+  it.live("checks edit permission for an explicit external path with full access", () =>
     Effect.acquireUseRelease(
       Effect.promise(() => Promise.all([tmpdir(), tmpdir()])),
       ([active, outside]) => {
@@ -292,7 +294,7 @@ describe("EditTool", () => {
           Effect.andThen((result) =>
             Effect.gen(function* () {
               expect(result.status).toBe("completed")
-              expect(edit.assertions.map((input) => input.action)).toEqual(["external_directory", "edit"])
+              expect(edit.assertions.map((input) => input.action)).toEqual(["edit"])
               expect(yield* Effect.promise(() => fs.readFile(target, "utf8"))).toBe("after")
               expect(edit.writes).toHaveLength(1)
             }),
@@ -306,7 +308,7 @@ describe("EditTool", () => {
     ),
   )
 
-  it.live("does not write when external_directory or edit approval is denied", () =>
+  it.live("does not write outside the workspace or when edit permission is denied", () =>
     Effect.acquireUseRelease(
       Effect.promise(() => Promise.all([tmpdir(), tmpdir()])),
       ([active, outside]) =>
@@ -314,16 +316,15 @@ describe("EditTool", () => {
           const external = path.join(outside.path, "denied.txt")
           yield* Effect.promise(() => fs.writeFile(external, "before"))
           const edit = makeEditFixture()
-          edit.denyAction = "external_directory"
           expect(
             yield* withTool(active.path, edit, (registry) =>
-              executeTool(registry, call({ path: external, oldString: "before", newString: "after" })),
+              executeTool(registry, call({ path: external, oldString: "before", newString: "after" })), "workspace",
             ),
-          ).toEqual({
+          ).toMatchObject({
             status: "error",
-            error: { type: "permission.rejected", message: "Permission denied: external_directory" },
+            error: { type: "permission.rejected" },
           })
-          expect(edit.assertions.map((input) => input.action)).toEqual(["external_directory"])
+          expect(edit.assertions).toEqual([])
           expect(edit.reads).toBe(0)
           expect(edit.writes).toEqual([])
 
@@ -337,7 +338,7 @@ describe("EditTool", () => {
             status: "error",
             error: { type: "permission.rejected", message: "Permission denied: edit" },
           })
-          expect(deniedEdit.assertions.map((input) => input.action)).toEqual(["external_directory", "edit"])
+          expect(deniedEdit.assertions.map((input) => input.action)).toEqual(["edit"])
           expect(deniedEdit.reads).toBe(1)
           expect(deniedEdit.writes).toEqual([])
           expect(yield* Effect.promise(() => fs.readFile(external, "utf8"))).toBe("before")

@@ -22,7 +22,7 @@ import { location } from "./fixture/location"
 import { tmpdir, tmpdirScoped, withTempDir } from "./fixture/tmpdir"
 import { it } from "./lib/effect"
 import { permissionLayer } from "./lib/permission"
-import { executeTool, registerToolPlugin, toolIdentity } from "./lib/tool"
+import { executeTool, fileToolSessions, registerToolPlugin, toolIdentity } from "./lib/tool"
 
 const sessionID = Session.ID.make("ses_search_tool_test")
 const searchToolsNode = makeLocationNode({
@@ -44,6 +44,7 @@ const withTools = <A, E, R>(
   directory: string,
   body: (registry: Tool.Interface) => Effect.Effect<A, E, R>,
   assertions?: Permission.AssertInput[],
+  access: "full" | "workspace" = "full",
 ) =>
   Effect.gen(function* () {
     const registry = yield* Tool.Service
@@ -52,6 +53,7 @@ const withTools = <A, E, R>(
     Effect.provide(
       AppNodeBuilder.build(LayerNode.group([Tool.node, searchToolsNode]), [
         Config.node.replace(Config.testLayer()),
+        fileToolSessions(sessionID, directory, "primary", access),
         Location.node.replace(
           Layer.succeed(Location.Service, Location.Service.of(location({ directory: AbsolutePath.make(directory) }))),
         ),
@@ -261,7 +263,7 @@ describe("search tools", () => {
     ),
   )
 
-  it.live("requires external_directory approval for external grep files and directories", () =>
+  it.live("denies external grep files and directories in workspace mode", () =>
     Effect.acquireUseRelease(
       Effect.promise(() => Promise.all([tmpdir(), tmpdir()])),
       ([active, outside]) => {
@@ -280,22 +282,16 @@ describe("search tools", () => {
                     registry,
                     call("grep", { path: path.join(outside.path, "outside.txt"), pattern: "needle" }),
                   )
-                  expect(directory.status).toBe("completed")
-                  expect(file.status).toBe("completed")
+                  expect(directory).toMatchObject({ status: "error", error: { type: "permission.rejected" } })
+                  expect(file).toMatchObject({ status: "error", error: { type: "permission.rejected" } })
                 }),
               assertions,
+              "workspace",
             ),
           ),
           Effect.tap(() =>
             Effect.sync(() => {
-              expect(assertions.map((input) => input.action)).toEqual([
-                "external_directory",
-                "grep",
-                "external_directory",
-                "grep",
-              ])
-              expect(assertions[0]?.resources).toEqual([path.join(outside.path, "*").replaceAll("\\", "/")])
-              expect(assertions[2]?.resources).toEqual([path.join(outside.path, "*").replaceAll("\\", "/")])
+              expect(assertions).toEqual([])
             }),
           ),
         )
@@ -344,7 +340,7 @@ describe("search tools", () => {
     ),
   )
 
-  it.live("requires external_directory approval for an explicit external glob path", () =>
+  it.live("allows an explicit external glob path with full access and glob permission", () =>
     Effect.acquireUseRelease(
       Effect.promise(() => Promise.all([tmpdir(), tmpdir()])),
       ([active, outside]) => {
@@ -360,8 +356,7 @@ describe("search tools", () => {
           Effect.tap((result) =>
             Effect.sync(() => {
               expect(result.status).toBe("completed")
-              expect(assertions.map((input) => input.action)).toEqual(["external_directory", "glob"])
-              expect(assertions[0]?.resources).toEqual([path.join(outside.path, "*").replaceAll("\\", "/")])
+              expect(assertions.map((input) => input.action)).toEqual(["glob"])
             }),
           ),
         )

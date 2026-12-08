@@ -15,23 +15,26 @@ $env:XDG_CONFIG_HOME = Join-Path $state 'config'
 $env:XDG_CACHE_HOME = Join-Path $state 'cache'
 New-Item -ItemType Directory -Path $env:APPDATA | Out-Null
 
-function Start-Installer([string] $Path) {
-    $process = Start-Process -FilePath $Path -ArgumentList '/S' -Wait -PassThru -WindowStyle Hidden
-    if ($process.ExitCode -ne 0) { throw "Installer process exited $($process.ExitCode)" }
+function Invoke-Installer([string] $Path, [string] $Arguments = '/S') {
+    $process = Start-Process -FilePath $Path -ArgumentList $Arguments -Wait -PassThru -WindowStyle Hidden
+    if ($process.ExitCode -ne 0) { throw "$Path exited $($process.ExitCode)" }
 }
 
 $desktop = $null
-$core = $null
+$failure = $null
+$dir = $null
 try {
     if ($PreviousInstaller) {
-        Start-Installer (Resolve-Path -LiteralPath $PreviousInstaller).Path
+        Invoke-Installer (Resolve-Path -LiteralPath $PreviousInstaller).Path
         $previousCommand = (Get-Item -LiteralPath $protocol).GetValue('')
         if ($previousCommand -notmatch '^"([^"]+\.exe)"') { throw 'Previous installer did not register Concorde' }
-        $previousResources = Join-Path (Split-Path -Parent $Matches[1]) 'resources'
+        $exe = $Matches[1]
+        $dir = Split-Path -Parent $exe
+        $previousResources = Join-Path $dir 'resources'
         $previousVersion = (Get-Content -Raw -LiteralPath (Join-Path $previousResources 'opencode-cli.version')).Trim()
         if ($previousVersion -eq $Version) { throw 'Upgrade fixture must have another version' }
     }
-    Start-Installer $Installer
+    Invoke-Installer $Installer
     $command = (Get-Item -LiteralPath $protocol).GetValue('')
     if ($command -notmatch '^"([^"]+\.exe)"') { throw 'Missing Concorde protocol command' }
     $exe = $Matches[1]
@@ -52,32 +55,50 @@ try {
     } until ($desktop.MainWindowHandle -or [DateTime]::UtcNow -gt $deadline)
     if (!$desktop.MainWindowHandle) { throw 'Desktop window did not open' }
 
-    $env:CONCORDE_PASSWORD = [guid]::NewGuid().ToString('N')
-    $auth = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("opencode:$env:CONCORDE_PASSWORD"))
-    $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
-    $listener.Start()
-    $port = $listener.LocalEndpoint.Port
-    $listener.Stop()
-    $core = Start-Process -FilePath $binary -ArgumentList @('serve','--hostname','127.0.0.1','--port',"$port") -PassThru -WindowStyle Hidden
-    $url = "http://127.0.0.1:$port"
-    $headers = @{ Authorization = "Basic $auth" }
+    $registration = Join-Path $env:XDG_STATE_HOME 'concorde/service.json'
+    $service = $null
     $deadline = [DateTime]::UtcNow.AddSeconds(90)
     do {
-        try { $info = Invoke-RestMethod "$url/api/info" -Headers $headers -TimeoutSec 3 } catch { Start-Sleep -Milliseconds 500 }
-    } until ($info.version -or [DateTime]::UtcNow -gt $deadline)
+        try { $service = Get-Content -Raw -LiteralPath $registration | ConvertFrom-Json } catch { Start-Sleep -Milliseconds 500 }
+    } until ($service.pid -or [DateTime]::UtcNow -gt $deadline)
+    if (!$service.pid -or !$service.password) { throw 'Desktop did not start its managed Core' }
+    if ($service.binarySha256 -ne $expected) { throw 'Desktop started a different Core binary' }
+    $url = ([UriBuilder]::new($service.url)).Uri.GetLeftPart([UriPartial]::Authority)
+    $auth = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("opencode:$($service.password)"))
+    $headers = @{ Authorization = "Basic $auth" }
+    $unauthorized = Invoke-WebRequest "$url/api/info" -SkipHttpErrorCheck -TimeoutSec 10
+    if ($unauthorized.StatusCode -ne 401) { throw 'Installed Core accepted an unauthenticated request' }
+    $info = Invoke-RestMethod "$url/api/info" -Headers $headers -TimeoutSec 10
     if ($info.version -ne $Version) { throw 'Installed Core version differs from the build version' }
-    Invoke-RestMethod "$url/api/session" -Headers $headers -TimeoutSec 10 | Out-Null
+    $project = Join-Path $state 'project'
+    New-Item -ItemType Directory -Path $project | Out-Null
+    $body = @{ title = 'Installed package test'; location = @{ directory = $project } } | ConvertTo-Json
+    $session = Invoke-RestMethod "$url/api/session" -Method Post -Headers $headers -ContentType 'application/json' -Body $body -TimeoutSec 10
+    $body = @{ command = "Set-Content -LiteralPath 'sandbox-test.txt' -Value 'concorde-sandbox'" } | ConvertTo-Json
+    Invoke-RestMethod "$url/api/session/$($session.data.id)/shell" -Method Post -Headers $headers -ContentType 'application/json' -Body $body -TimeoutSec 60 | Out-Null
+    if ((Get-Content -LiteralPath (Join-Path $project 'sandbox-test.txt')) -ne 'concorde-sandbox') { throw 'Windows sandbox command did not complete' }
     $html = (Invoke-WebRequest "$url/" -UseBasicParsing -TimeoutSec 10).Content
     if ($html -notmatch 'src="([^"]+\.js)"') { throw 'Embedded Web entry script missing' }
     Invoke-WebRequest ([Uri]::new([Uri]$url, $Matches[1])) -UseBasicParsing -TimeoutSec 10 | Out-Null
+} catch {
+    $failure = $_
 } finally {
-    if ($core -and !$core.HasExited) { Stop-Process -Id $core.Id }
     if ($desktop -and !$desktop.HasExited) {
         $null = $desktop.CloseMainWindow()
         if (!$desktop.WaitForExit(15000)) { Stop-Process -Id $desktop.Id }
     }
-    if ($dir -and (Test-Path -LiteralPath (Join-Path $dir 'Uninstall Concorde.exe'))) {
-        Start-Installer (Join-Path $dir 'Uninstall Concorde.exe')
-        if ((Test-Path -LiteralPath $exe) -or (Test-Path -LiteralPath $protocol)) { throw 'Uninstall left the executable or protocol association' }
+    if ($dir) {
+        try {
+            # NSIS normally relaunches itself from TEMP. Wait for the actual uninstall and collect its exit code.
+            $uninstaller = Join-Path $state 'Uninstall Concorde.exe'
+            Copy-Item -LiteralPath (Join-Path $dir 'Uninstall Concorde.exe') -Destination $uninstaller
+            Invoke-Installer $uninstaller "/S _?=$dir"
+            $remaining = @($exe, $protocol) | Where-Object { Test-Path -LiteralPath $_ }
+            if ($remaining) { throw "Uninstall left $($remaining -join ', ')" }
+        } catch {
+            if (!$failure) { $failure = $_ } else { Write-Warning $_ }
+        }
     }
+    if (!$failure) { Remove-Item -LiteralPath $state -Recurse -Force }
 }
+if ($failure) { throw $failure }

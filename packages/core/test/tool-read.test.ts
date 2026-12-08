@@ -27,7 +27,7 @@ import { SessionInstructions } from "@opencode/core/session/instructions"
 import { Environment } from "@opencode/core/environment/index"
 import { testEffect } from "./lib/effect"
 import { permissionLayer } from "./lib/permission"
-import { toolIdentity, executeTool, registerToolPlugin, toolDefinitions } from "./lib/tool"
+import { fileToolSessions, toolIdentity, executeTool, registerToolPlugin, toolDefinitions } from "./lib/tool"
 
 const readToolNode = makeLocationNode({
   name: "test/read-tool-plugin",
@@ -128,7 +128,7 @@ const locationLayer = Layer.succeed(
 const unavailableImage = Layer.mock(Image.Service, {
   normalize: () => Effect.fail(new Image.ResizerUnavailableError()),
 })
-const readLayer = (imageLayer: Layer.Layer<Image.Service>) =>
+const readLayer = (imageLayer: Layer.Layer<Image.Service>, access: "full" | "workspace" = "full") =>
   Layer.mergeAll(
     AppNodeBuilder.build(LayerNode.group([Tool.node, readToolNode, Skill.node]), [
       Environment.node.replace(environment),
@@ -137,13 +137,16 @@ const readLayer = (imageLayer: Layer.Layer<Image.Service>) =>
       Image.node.replace(imageLayer),
       Location.node.replace(locationLayer),
       Global.node.replace(Global.layerWith({ data: Global.Path.data })),
+      fileToolSessions(sessionID, process.cwd(), "primary", access),
     ]),
     // Merge by reference so Config.Test and Image.Service resolve to the memoized instances.
     config,
     imageLayer,
   )
+const sessionID = Session.ID.make("ses_read_tool_test")
 const noFlagOverrides = Layer.succeed(Flag.Overrides, undefined)
 const it = testEffect(readLayer(imageLayer).pipe(Layer.provide(noFlagOverrides)))
+const workspaceIt = testEffect(readLayer(imageLayer, "workspace").pipe(Layer.provide(noFlagOverrides)))
 const codeModeIt = testEffect(readLayer(imageLayer).pipe(Layer.provide(Layer.succeed(Flag.Overrides, "full_codemode"))))
 // Real-file tests provide their own layer per temp folder.
 const live = testEffect(noFlagOverrides)
@@ -168,6 +171,7 @@ const readReal = (directory: string, file: string) =>
             Layer.succeed(Location.Service, Location.Service.of(location({ directory: AbsolutePath.make(directory) }))),
           ),
           Global.node.replace(Global.layerWith({ data: Global.Path.data })),
+          fileToolSessions(sessionID, directory, "primary", "full"),
         ]),
         config,
         imageLayer,
@@ -180,7 +184,6 @@ const readMissing = (directory: string, file: string) =>
 const write = (file: string) =>
   Effect.promise(() => fs.mkdir(path.dirname(file), { recursive: true }).then(() => fs.writeFile(file, "x\n")))
 const itWithoutResizer = testEffect(readLayer(unavailableImage).pipe(Layer.provide(noFlagOverrides)))
-const sessionID = Session.ID.make("ses_read_tool_test")
 
 describe("ReadTool", () => {
   beforeEach(async () => {
@@ -261,7 +264,7 @@ describe("ReadTool", () => {
     }),
   )
 
-  it.effect("asks for external_directory approval before reading an external absolute path", () =>
+  workspaceIt.effect("rejects an external absolute path in workspace mode before reading", () =>
     Effect.gen(function* () {
       const registry = yield* Tool.Service
       const external = path.join(path.parse(process.cwd()).root, "external-read", "notes.txt")
@@ -273,16 +276,9 @@ describe("ReadTool", () => {
           ...toolIdentity,
           call: { type: "tool-call", id: "call-external-read", name: "read", input: { path: external } },
         }),
-      ).toMatchObject({ status: "completed" })
-      expect(assertions).toMatchObject([
-        {
-          sessionID,
-          action: "external_directory",
-          resources: [path.join(path.dirname(external), "*").replaceAll("\\", "/")],
-        },
-        { sessionID, action: "read", resources: [external.replaceAll("\\", "/")], save: ["*"] },
-      ])
-      expect(readPaths()).toEqual([AbsolutePath.make(external)])
+      ).toMatchObject({ status: "error", error: { type: "permission.rejected" } })
+      expect(assertions).toEqual([])
+      expect(readPaths()).toEqual([])
     }),
   )
 
@@ -936,7 +932,7 @@ describe("ReadTool", () => {
     }),
   )
 
-  it.effect("recovers an external filename without repeating directory approval", () =>
+  it.effect("recovers an external filename with full access and checks both read permissions", () =>
     Effect.gen(function* () {
       const directory = path.join(path.parse(process.cwd()).root, "external-read")
       const requested = path.join(directory, "report final.txt")
@@ -952,7 +948,6 @@ describe("ReadTool", () => {
         }),
       ).toMatchObject({ status: "completed" })
       expect(assertions).toMatchObject([
-        { action: "external_directory", resources: [path.join(directory, "*").replaceAll("\\", "/")] },
         { action: "read", resources: [requested.replaceAll("\\", "/")] },
         { action: "read", resources: [recovered.replaceAll("\\", "/")] },
       ])

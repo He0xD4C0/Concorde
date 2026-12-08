@@ -5,12 +5,15 @@ import { Image } from "@opencode/core/image"
 import { Permission } from "@opencode/core/permission"
 import { PermissionPolicy } from "@opencode/core/permission/policy"
 import { SessionMessage } from "@opencode/core/session/message"
+import { SessionStore } from "@opencode/core/session/store"
 import { toSessionError } from "@opencode/core/session/to-session-error"
+import { AbsolutePath } from "@opencode/core/schema"
+import type { Session } from "@opencode/schema/session"
 import type { SessionError } from "@opencode/schema/session-error"
 import { Tool } from "@opencode/core/tool"
 import type { Context } from "@opencode/plugin/effect/plugin"
 import type { LayerNode } from "@opencode/util/effect/layer-node"
-import { Effect, type Layer, type Scope } from "effect"
+import { Effect, Layer, type Scope } from "effect"
 import { host } from "../plugin/host"
 import { imagePassthrough } from "./image"
 import { permissionLayer } from "./permission"
@@ -21,6 +24,22 @@ export const noToolCalls: Tool.Calls = { call: (name) => Effect.die(new Error(`u
 export const toolIdentity = {
   agent: Agent.ID.make("build"),
   messageID: SessionMessage.ID.make("msg_tool_test"),
+}
+
+export function fileToolSessions(id: Session.ID, directory: string, role: "primary" | "executor", access: "workspace" | "full") {
+  const parentID = `${id}_parent` as Session.ID
+  const session = {
+    id,
+    location: { directory: AbsolutePath.make(directory) },
+    concorde: { access },
+  }
+  return SessionStore.node.replace(Layer.mock(SessionStore.Service, {
+    get: (requested) => Effect.succeed(
+      requested === id ? { ...session, ...(role === "executor" ? { parentID } : {}) } as Session.Info
+        : requested === parentID && role === "executor" ? { ...session, id: parentID } as Session.Info
+        : undefined,
+    ),
+  }))
 }
 
 /** Replacements for tests that build `Tool.node` without a Location. */

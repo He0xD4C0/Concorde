@@ -291,7 +291,9 @@ describe("MCP startup", () => {
     Effect.gen(function* () {
       const server = yield* serve({ era: "modern" })
       const gate = yield* hold(server, handshake)
-      const place = yield* (yield* world).open({ servers: { fixture: remote(server.url, { codemode: false }) } })
+      const place = yield* (yield* world).open({
+        servers: { fixture: remote(server.url, { codemode: false, toolGrants: { echo: "primary-read" } }) },
+      })
       yield* gate.started
       const flush = yield* place.mcpTool.flush.pipe(Effect.forkChild({ startImmediately: true }))
       yield* Effect.promise(() => Bun.sleep(10))

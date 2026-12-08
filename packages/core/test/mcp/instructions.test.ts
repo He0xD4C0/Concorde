@@ -19,7 +19,7 @@ const instructions = (server: string, text: string) =>
 
 const schema = { type: "object" as const }
 const tool = (server: string, name = "search") =>
-  ({ server: Mcp.ServerName.make(server), name, inputSchema: schema }) satisfies Mcp.Tool
+  ({ server: Mcp.ServerName.make(server), name, inputSchema: schema, grant: "primary-read" }) satisfies Mcp.Tool
 
 const layer = (catalog: () => Mcp.ServerInstructions[], tools: () => Mcp.Tool[]) =>
   AppNodeBuilder.build(LayerNode.group([McpInstructions.node, McpTool.node, Tool.node]), [
@@ -40,7 +40,7 @@ const load = (permissions: Permission.Ruleset = []) =>
     const registry = yield* Tool.Service
     const service = yield* McpInstructions.Service
     yield* mcpTools.flush
-    return yield* service.load(yield* registry.snapshot(PermissionPolicy.fromRules(permissions)))
+    return yield* service.load(yield* registry.snapshot(PermissionPolicy.fromRules(permissions), { role: "primary" }))
   })
 
 describe("McpInstructions", () => {
@@ -53,7 +53,7 @@ describe("McpInstructions", () => {
 
       const generation = yield* load([
         { action: "*", resource: "*", effect: "deny" },
-        // Scoped allow keeps alpha_search in the snapshot (not whollyDisabled), while hidden_search stays denied.
+        // The scoped allow keeps alpha_search in the primary's tool list.
         { action: McpTool.name("alpha", "search"), resource: "https://example.com/*", effect: "allow" },
         { action: McpTool.name("beta", "search"), resource: "*", effect: "allow" },
         { action: McpTool.name("removed", "search"), resource: "*", effect: "allow" },
@@ -64,12 +64,10 @@ describe("McpInstructions", () => {
         [
           "<mcp_instructions>",
           '  <server name="alpha">',
-          '    Use tools from this server through `execute` under `tools["alpha"]`.',
           "    Alpha line one",
           "    Alpha line two",
           "  </server>",
           '  <server name="beta">',
-          '    Use tools from this server through `execute` under `tools["beta"]`.',
           "    Beta instructions",
           "  </server>",
           "</mcp_instructions>",
@@ -91,10 +89,9 @@ describe("McpInstructions", () => {
     ),
   )
 
-  // With execute denied there is no Code Mode catalog, so a server's tools are direct whether it uses Code Mode or not.
   for (const [name, codemode] of [
-    ["lists Code Mode servers as direct tools when the snapshot has no Code Mode catalog", undefined],
-    ["keeps MCP instructions when Code Mode is disabled for the server and execute is denied", false],
+    ["includes instructions for a direct tool with default server options", undefined],
+    ["includes instructions for a direct tool with Code Mode disabled in server options", false],
   ] as const)
     it.effect(name, () =>
       Effect.gen(function* () {
@@ -120,21 +117,14 @@ describe("McpInstructions", () => {
       ),
     )
 
-  it.effect("replaces a server entry when Code Mode is disabled for it", () => {
+  it.effect("removes a server entry when its last tool grant is transferred to the executor", () => {
     let tools: Mcp.Tool[] = [tool("alpha")]
     return Effect.gen(function* () {
       const initialized = yield* load().pipe(Effect.flatMap(readInitial))
 
-      tools = [{ ...tool("alpha"), codemode: false }]
+      tools = [{ ...tool("alpha"), grant: "executor-read" }]
       const changed = yield* readUpdate(yield* load(), initialized)
-      expect(changed.text).toBe(
-        [
-          "The following MCP server instructions have changed. Each entry replaces the previously listed server with the same name:",
-          '  <server name="alpha">',
-          "    Alpha instructions",
-          "  </server>",
-        ].join("\n"),
-      )
+      expect(changed.text).toBe("MCP server instructions are no longer available.")
     }).pipe(
       Effect.provide(
         layer(
@@ -157,7 +147,6 @@ describe("McpInstructions", () => {
         [
           "New MCP server instructions are available in addition to those previously listed:",
           '  <server name="beta">',
-          '    Use tools from this server through `execute` under `tools["beta"]`.',
           "    Beta instructions",
           "  </server>",
         ].join("\n"),
@@ -169,7 +158,6 @@ describe("McpInstructions", () => {
         [
           "The following MCP server instructions have changed. Each entry replaces the previously listed server with the same name:",
           '  <server name="alpha">',
-          '    Use tools from this server through `execute` under `tools["alpha"]`.',
           "    Updated alpha",
           "  </server>",
         ].join("\n"),

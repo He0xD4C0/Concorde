@@ -28,7 +28,7 @@ import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Effect, Layer, Schema } from "effect"
 import { testEffect } from "./lib/effect"
 import { readInitial } from "./lib/instructions"
-import { codeModeListings, registerToolPlugin } from "./lib/tool"
+import { registerToolPlugin } from "./lib/tool"
 import { PluginTestLayer } from "./plugin/fixture"
 
 const makeModel = (
@@ -112,7 +112,9 @@ const makeContextLayer = (overrides: string | undefined) =>
           awaitStartup: () => Effect.void,
           instructions: () => Effect.succeed([{ server: Mcp.ServerName.make("alpha"), instructions: "Alpha docs" }]),
           tools: () =>
-            Effect.succeed([{ server: Mcp.ServerName.make("alpha"), name: "search", inputSchema: { type: "object" } }]),
+            Effect.succeed([{
+              server: Mcp.ServerName.make("alpha"), name: "search", inputSchema: { type: "object" }, grant: "primary-search",
+            }]),
         }),
       ),
       InstructionBuiltIns.node.replace(Layer.mock(InstructionBuiltIns.Service, { load: emptyInstructions })),
@@ -197,93 +199,51 @@ const setupContext = Effect.gen(function* () {
     })
   })
 
-  const select = (providerID: string, id: string, permissions?: Session.Info["permissions"]) =>
-    sessions
-      .create({
+  const select = (providerID: string, id: string, role: "primary" | "executor" = "primary") =>
+    Effect.gen(function* () {
+      const parent = yield* sessions.create({
         location: Location.Ref.make({ directory: AbsolutePath.make("/project") }),
         model: Model.Ref.make({ providerID: Provider.ID.make(providerID), id: Model.ID.make(id) }),
-        ...(permissions ? { permissions } : {}),
       })
-      .pipe(Effect.flatMap((session) => context.select(session.id)))
+      const session = role === "primary" ? parent : yield* sessions.create({ parentID: parent.id })
+      return yield* context.select(session.id)
+    })
 
-  return { registry, websearch, context, select }
+  return { websearch, context, select }
 })
 
 const names = (selected: SessionContext.Selection) => selected.tools.definitions.map((tool) => tool.name)
-const paths = (selected: SessionContext.Selection) =>
-  codeModeListings(selected.tools.codeModeCatalog!).map((entry) => entry.path)
 const defaultIt = testEffect(makeContextLayer(undefined))
 const codeModeIt = testEffect(makeContextLayer("full_codemode"))
 
 describe("SessionContext.select model tool policy", () => {
-  defaultIt.effect("keeps built-in tools direct when full_codemode is off", () =>
+  defaultIt.effect("offers only the primary's tools and granted MCP tools", () =>
     Effect.gen(function* () {
       const { select } = yield* setupContext
-      expect(names(yield* select("openai", "gpt-5")).join(",")).toBe(
-        "glob,grep,patch,read,shell,webfetch,websearch,execute",
-      )
+      expect(names(yield* select("openai", "gpt-5"))).toEqual(["alpha_search", "glob", "grep", "read", "websearch"])
     }),
   )
 
-  codeModeIt.effect(
-    "places tools per model, propagates Code Mode to MCP instructions, and uses configured ref fallback",
-    () =>
-      Effect.gen(function* () {
-        const { registry, websearch, context, select } = yield* setupContext
+  codeModeIt.effect("keeps role boundaries with Code Mode flags and chooses each executor model's edit tools", () =>
+    Effect.gen(function* () {
+      const { websearch, context, select } = yield* setupContext
+      const primary = yield* select("openai", "gpt-5")
+      expect(names(primary)).toEqual(["alpha_search", "glob", "grep", "read", "websearch"])
+      expect(primary.tools.codeModeCatalog).toBeUndefined()
+      expect((yield* readInitial(primary.instructions)).text).toContain("Alpha docs")
 
-        const catalog = (yield* registry.snapshot()).codeModeCatalog!
-        for (const name of ["edit", "write", "patch"]) {
-          const entry = catalog.tools.find((item) => item.type === "tool" && item.name === name)
-          expect(entry).toMatchObject({ type: "tool", pinned: true })
-          if (entry?.type !== "tool") continue
-          expect(entry.description).not.toContain("\n")
-          expect(entry.description.length).toBeLessThan(500)
-        }
+      const gpt = yield* select("openai", "gpt-5", "executor")
+      expect(names(gpt)).toEqual(["glob", "grep", "patch", "read", "shell"])
+      expect(gpt.tools.codeModeCatalog).toBeUndefined()
+      const claude = yield* select("anthropic", "claude-sonnet-4-5", "executor")
+      expect(names(claude)).toEqual(["edit", "glob", "grep", "read", "shell", "write"])
 
-        const gpt = yield* select("openai", "gpt-5")
-        expect(names(gpt)).toEqual(["execute"])
-        const gptListings = codeModeListings(gpt.tools.codeModeCatalog!)
-        expect(gptListings.map((entry) => entry.path)).toEqual([
-          "alpha.search",
-          "opencode.session_move",
-          "patch",
-          "read",
-          "shell",
-          "websearch",
-        ])
-        expect(gptListings.find((entry) => entry.path === "patch")?.line).toContain("*** Begin Patch")
-        expect(gptListings.find((entry) => entry.path === "read")?.line).toContain("Code Mode read")
-        expect((yield* readInitial(gpt.instructions)).text).toContain(
-          'Use tools from this server through `execute` under `tools["alpha"]`.',
-        )
+      yield* websearch.select(false)
+      expect(names(yield* select("openai", "gpt-5"))).not.toContain("websearch")
 
-        const gptDirect = yield* select("openai", "gpt-5", [{ action: "execute", resource: "*", effect: "deny" }])
-        const directInstructions = (yield* readInitial(gptDirect.instructions)).text
-        expect(directInstructions).toContain("Alpha docs")
-        expect(directInstructions).not.toContain("through `execute`")
-        // Without `execute`, as for the explore agent, the search and fetch tools stay direct.
-        for (const name of ["glob", "grep", "webfetch"]) expect(names(gptDirect)).toContain(name)
-        const deepseekDirect = yield* select("deepseek", "deepseek-reasoner", [
-          { action: "execute", resource: "*", effect: "deny" },
-        ])
-        for (const name of ["glob", "grep", "webfetch"]) expect(names(deepseekDirect)).toContain(name)
-
-        const claude = yield* select("anthropic", "claude-sonnet-4-5")
-        expect(names(claude)).toEqual(["execute"])
-        expect(paths(claude).join(",")).toBe("alpha.search,edit,opencode.session_move,read,shell,websearch,write")
-
-        const deepseek = yield* select("deepseek", "deepseek-reasoner")
-        expect(names(deepseek)).toEqual(["execute"])
-        expect(paths(deepseek).join(",")).toBe("alpha.search,edit,opencode.session_move,read,shell,websearch,write")
-
-        yield* websearch.select(false)
-        expect(paths(yield* select("openai", "gpt-5"))).not.toContain("websearch")
-
-        const unavailable = yield* select("openai", "gpt-5-missing")
-        expect(paths(unavailable)).toContain("patch")
-        expect(yield* context.load(unavailable).pipe(Effect.flip)).toBeInstanceOf(
-          SessionRunnerModel.ModelUnavailableError,
-        )
-      }),
+      const unavailable = yield* select("openai", "gpt-5-missing", "executor")
+      expect(names(unavailable)).toContain("patch")
+      expect(yield* context.load(unavailable).pipe(Effect.flip)).toBeInstanceOf(SessionRunnerModel.ModelUnavailableError)
+    }),
   )
 })

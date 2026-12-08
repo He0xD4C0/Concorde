@@ -109,7 +109,7 @@ test.each(channels)("macOS bundle for $channel", ({ channel }) => {
 })
 
 test("shared packaging defaults", async () => {
-  const config = load("dev")
+  const config = load("dev", "windows-x64")
   // Packaging runs in secretless build jobs; the release workflow signs and notarizes afterwards.
   expect(config.mac?.sign).toBeUndefined()
   expect(config.mac?.notarize).toBeUndefined()

@@ -4,6 +4,9 @@ import path from "node:path"
 
 const root = path.resolve(import.meta.dir, "..")
 const manifest = await Bun.file(path.join(root, "package.json")).json()
+const tempRoot = process.platform === "win32" && process.env.GITHUB_ACTIONS === "true" && process.env.LOCALAPPDATA
+  ? path.join(process.env.LOCALAPPDATA, "Temp")
+  : tmpdir()
 const failures: string[] = []
 const manifests = new Set<string>()
 
@@ -14,7 +17,7 @@ for (const pattern of manifest.workspaces.packages) {
 for (const file of [...manifests].sort()) {
   const pkg = await Bun.file(path.join(root, file)).json()
   if (!pkg.scripts?.test) continue
-  const temporary = await mkdtemp(path.join(tmpdir(), "cc-"))
+  const temporary = await mkdtemp(path.join(tempRoot, "cc-"))
   console.log(`::group::${pkg.name}`)
   try {
     const test = Bun.spawn([process.execPath, "run", "test"], {

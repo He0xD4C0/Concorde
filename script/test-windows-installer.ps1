@@ -6,8 +6,10 @@ param(
 $ErrorActionPreference = 'Stop'
 $Installer = (Resolve-Path -LiteralPath $Installer).Path
 $protocol = 'HKCU:\Software\Classes\concorde\shell\open\command'
-$state = Join-Path $env:RUNNER_TEMP ('concorde-smoke-' + [guid]::NewGuid().ToString('N'))
+$state = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) ('Temp\concorde-smoke-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $state | Out-Null
+$env:TEMP = $env:TMP = Join-Path $state 'tmp'
+New-Item -ItemType Directory -Path $env:TEMP | Out-Null
 $env:APPDATA = Join-Path $state 'appdata'
 $env:XDG_DATA_HOME = Join-Path $state 'data'
 $env:XDG_STATE_HOME = Join-Path $state 'state'
@@ -75,8 +77,14 @@ try {
     $body = @{ title = 'Installed package test'; location = @{ directory = $project } } | ConvertTo-Json
     $session = Invoke-RestMethod "$url/api/session" -Method Post -Headers $headers -ContentType 'application/json' -Body $body -TimeoutSec 10
     $body = @{ command = "Set-Content -LiteralPath 'sandbox-test.txt' -Value 'concorde-sandbox'" } | ConvertTo-Json
-    Invoke-RestMethod "$url/api/session/$($session.data.id)/shell" -Method Post -Headers $headers -ContentType 'application/json' -Body $body -TimeoutSec 60 | Out-Null
-    if ((Get-Content -LiteralPath (Join-Path $project 'sandbox-test.txt')) -ne 'concorde-sandbox') { throw 'Windows sandbox command did not complete' }
+    $sessionUrl = "$url/api/session/$($session.data.id)"
+    Invoke-RestMethod "$sessionUrl/shell" -Method Post -Headers $headers -ContentType 'application/json' -Body $body -TimeoutSec 60 | Out-Null
+    $marker = Join-Path $project 'sandbox-test.txt'
+    if (!(Test-Path -LiteralPath $marker) -or (Get-Content -LiteralPath $marker) -ne 'concorde-sandbox') {
+        $messages = Invoke-RestMethod "$sessionUrl/message" -Headers $headers -TimeoutSec 10
+        $summary = $messages.data | Where-Object type -EQ shell | Select-Object status,exit,output | ConvertTo-Json -Depth 4 -Compress
+        throw "Windows sandbox command did not write the marker. Shell records $summary"
+    }
     $html = (Invoke-WebRequest "$url/" -UseBasicParsing -TimeoutSec 10).Content
     if ($html -notmatch 'src="([^"]+\.js)"') { throw 'Embedded Web entry script missing' }
     Invoke-WebRequest ([Uri]::new([Uri]$url, $Matches[1])) -UseBasicParsing -TimeoutSec 10 | Out-Null
@@ -95,6 +103,7 @@ try {
             Invoke-Installer $uninstaller "/S _?=$dir"
             $remaining = @($exe, $protocol) | Where-Object { Test-Path -LiteralPath $_ }
             if ($remaining) { throw "Uninstall left $($remaining -join ', ')" }
+            if ($service.pid -and (Get-Process -Id $service.pid -ErrorAction SilentlyContinue)) { throw 'Uninstall left the managed Core running' }
         } catch {
             if (!$failure) { $failure = $_ } else { Write-Warning $_ }
         }

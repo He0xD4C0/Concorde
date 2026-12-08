@@ -73,9 +73,9 @@ ready
 
 "${install[@]}" "${desktop[0]}"
 if [[ $format == deb ]]; then
-    "${install[@]}" xvfb xauth xdotool
+    "${install[@]}" xvfb xauth dbus-daemon at-spi2-core python3-pyatspi
 else
-    "${install[@]}" xorg-x11-server-Xvfb xauth xdotool
+    "${install[@]}" xorg-x11-server-Xvfb xauth dbus-daemon at-spi2-core python3-pyatspi
 fi
 desktop_entry=$(find /usr/share/applications -maxdepth 1 -name 'app.concorde.desktop.desktop' -print -quit)
 test -f "$desktop_entry"
@@ -92,18 +92,8 @@ PY
 test -x "$launcher"
 pair_url=$(concorde pair --server "$url" --url "$url" | sed -n 's/^ *\(concorde:\/\/pair[^ ]*\).*$/\1/p' | head -n 1)
 [[ -n $pair_url ]]
-runuser -u concorde-ci -- xvfb-run -a bash -euc '
-    "$1" "$2" &
-    pid=$!
-    trap "kill -TERM $pid 2>/dev/null || true" EXIT
-    window=$(timeout 60 xdotool search --sync --onlyvisible --limit 1 --class app.concorde)
-    xdotool windowfocus --sync "$window"
-    for _ in {1..15}; do
-        kill -0 "$pid"
-        xdotool key Return
-        sleep 1
-    done
-' bash "$launcher" "$pair_url"
+runuser -u concorde-ci -- env LANG=C.UTF-8 dbus-run-session -- xvfb-run -a \
+    python3 "$PWD/test-linux-desktop.py" "$launcher" "$pair_url" "$url" "$MAIN_PID"
 api "$url/api/pair/clients" | python3 -c 'import json,sys; assert len(json.load(sys.stdin)) == 1, "Desktop did not complete pairing"'
 test "$(systemctl show --property MainPID --value concorde.service)" = "$MAIN_PID"
 "${remove[@]}" concorde-desktop

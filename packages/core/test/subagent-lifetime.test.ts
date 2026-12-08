@@ -60,7 +60,7 @@ describe("subagent observer lifetime", () => {
     [true, "cancelled"],
   ] as const) {
     it.live(
-      `notifies an idle parent exactly once after its moved child ${outcome} (evict=${evict})`,
+      `rejects cross-project dispatch and notifies the parent once its executor is back (${outcome}, evict=${evict})`,
       () =>
         Effect.gen(function* () {
           const parentDir = yield* tmpdirScoped()
@@ -94,8 +94,7 @@ describe("subagent observer lifetime", () => {
             Effect.provide(locations.get(parent.location)),
           )
           const registry = yield* Tool.Service.pipe(Effect.provide(locations.get(parent.location)))
-          const gate = yield* llm.gate()
-          const result = yield* executeTool(registry, {
+          const call = () => executeTool(registry, {
             sessionID: parent.id,
             ...toolIdentity,
             call: {
@@ -110,6 +109,14 @@ describe("subagent observer lifetime", () => {
               },
             },
           })
+          expect(yield* call()).toMatchObject({
+            status: "error",
+            error: { message: expect.stringContaining("is not a child of the current session") },
+          })
+          yield* sessions.move({ sessionID: child.id, directory: parent.location.directory })
+          yield* sessions.wait(child.id)
+          const gate = yield* llm.gate()
+          const result = yield* call()
           expect(result.status).toBe("completed")
           expect(result.output).toMatchObject({ status: "running" })
           yield* gate.started

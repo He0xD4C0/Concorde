@@ -35,7 +35,7 @@ for _ in {1..100}; do
     sleep 3
 done
 ssh "${ssh_options[@]}" -p 22022 "$client" 'cloud-init status --wait'
-scp "${ssh_options[@]}" -P 22022 script/test-linux-packages.sh dist/installers/linux/*."$format" "$client":
+scp "${ssh_options[@]}" -P 22022 script/test-linux-packages.sh script/test-linux-desktop.py dist/installers/linux/*."$format" "$client":
 if [[ -n ${CONCORDE_UPGRADE_FIXTURE_DIR:-} ]]; then
     ssh "${ssh_options[@]}" -p 22022 "$client" mkdir -p previous
     scp "${ssh_options[@]}" -P 22022 "$CONCORDE_UPGRADE_FIXTURE_DIR"/*."$format" "$client":previous/

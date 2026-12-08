@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-trap 'printf "Linux installer check failed on line %s\n" "$LINENO" >&2' ERR
+trap 'printf "Linux installer check failed on line %s (callers: %s)\n" "$LINENO" "${BASH_LINENO[*]}" >&2
+    journalctl -u concorde.service --no-pager -n 40 >&2 || true' ERR
 
 format=$1
 version=$2
@@ -33,7 +34,7 @@ source /etc/concorde/server.env
 credential=$CONCORDE_PASSWORD
 unset CONCORDE_PASSWORD
 url=http://127.0.0.1:4096
-api() { curl --fail --silent --show-error --user "opencode:$credential" "$@"; }
+api() { curl --fail --silent --show-error --max-time 120 --user "opencode:$credential" "$@"; }
 ready() {
     local info
     for _ in {1..90}; do
@@ -54,10 +55,16 @@ ready
 script=$(curl -fsS "$url/" | sed -n 's/.*src="\([^"]*\.js\)".*/\1/p' | head -n 1)
 [[ -n $script ]]
 curl -fsS "$url/${script#/}" >/dev/null
+echo 'Creating a session and executing the packaged sandbox'
 session=$(api -H 'Content-Type: application/json' -d '{"title":"Installed package test","location":{"directory":"/var/lib/concorde/projects"}}' "$url/api/session" |
     python3 -c 'import json,sys; print(json.load(sys.stdin)["data"]["id"])')
 api -H 'Content-Type: application/json' -d '{"command":"printf sandbox-ok > installer-sandbox-test"}' "$url/api/session/$session/shell" >/dev/null
-[[ $(cat /var/lib/concorde/projects/installer-sandbox-test) == sandbox-ok ]]
+marker=/var/lib/concorde/projects/installer-sandbox-test
+if [[ ! -f $marker || $(cat "$marker") != sandbox-ok ]]; then
+    api "$url/api/session/$session/message" | python3 -c 'import json,sys; print(json.dumps([{key: item.get(key) for key in ("status", "exit", "output")} for item in json.load(sys.stdin)["data"] if item["type"] == "shell"]))'
+    echo 'The packaged workspace sandbox did not write the marker' >&2
+    false
+fi
 if [[ -f ${previous[0]} ]]; then
     "${install[@]}" "${server[0]}"
     systemctl is-enabled --quiet concorde.service

@@ -12,7 +12,7 @@ overrides:
     depends: [bubblewrap, libssl3, git, ripgrep, ca-certificates, openssl, passwd, systemd]
     recommends: [chromium]
   rpm:
-    depends: [bubblewrap, openssl-libs, git, ripgrep, ca-certificates, openssl, shadow-utils, systemd]
+    depends: [bubblewrap, 'libssl.so.3()(64bit)', 'libcrypto.so.3()(64bit)', git, ripgrep, ca-certificates, openssl, shadow-utils, systemd]
     recommends: [chromium]
 contents:
   - src: packages/cli/dist/cli-linux-x64-baseline/bin/opencode

@@ -29,6 +29,7 @@ type WatcherEvent = { file: string; event: "add" | "change" | "unlink" }
 const describeNative = process.env.CI ? describe.skip : describe
 
 const it = testEffect(AppNodeBuilder.build(LayerNode.group([FSUtil.node, Bus.node])))
+const windows = process.platform === "win32" ? it.live : it.live.skip
 
 const configLayer = Config.testLayer()
 
@@ -178,6 +179,45 @@ describe("Watcher lifecycle", () => {
             Effect.retry(Schedule.spaced("10 millis")),
             Effect.timeout("1 second"),
           )
+        }).pipe(Effect.provide(Watcher.nativeLayer)),
+      ),
+    ),
+  )
+
+  windows("watches nested creates, edits and removals without reporting ignored paths", () =>
+    Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
+      Effect.flatMap((tmp) =>
+        Effect.gen(function* () {
+          const nested = path.join(tmp.path, "nested")
+          const included = path.join(nested, "included.txt")
+          const ignored = path.join(nested, "ignored", "ignored.txt")
+          yield* Effect.promise(() => fs.mkdir(path.dirname(ignored), { recursive: true }))
+          const native = yield* Watcher.Native
+          const events: Watcher.Update[] = []
+          const subscription = yield* Effect.acquireRelease(
+            native.subscribe({
+              type: "directory",
+              target: tmp.path,
+              ignore: ["**/ignored"],
+              publish: (update) => events.push(update),
+            }),
+            (current) => Effect.promise(() => current?.unsubscribe() ?? Promise.resolve()),
+          )
+          expect(subscription).toBeDefined()
+          const waitFor = (type: Watcher.Update["type"]) =>
+            Effect.sync(() => events.some((update) => update.path === included && update.type === type)).pipe(
+              Effect.filterOrFail(Boolean),
+              Effect.retry(Schedule.spaced("10 millis")),
+              Effect.timeout("5 seconds"),
+            )
+          yield* Effect.promise(() => fs.writeFile(ignored, "ignored"))
+          yield* Effect.promise(() => fs.writeFile(included, "first"))
+          yield* waitFor("create")
+          yield* Effect.promise(() => fs.appendFile(included, " second"))
+          yield* waitFor("update")
+          yield* Effect.promise(() => fs.unlink(included))
+          yield* waitFor("delete")
+          expect(events.some((update) => update.path === ignored)).toBe(false)
         }).pipe(Effect.provide(Watcher.nativeLayer)),
       ),
     ),

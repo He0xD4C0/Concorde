@@ -8,7 +8,7 @@ import { FSUtil } from "@opencode/util/fs-util"
 import { isRecord } from "@opencode/util/record"
 import { Cause, Context, Effect, FiberSet, Layer, PubSub, RcMap, Stream } from "effect"
 import { lazy } from "../util/lazy.js"
-import { watch } from "node:fs"
+import { existsSync, watch } from "node:fs"
 import path from "path"
 import loadBinding from "./watcher-binding.js"
 
@@ -23,12 +23,11 @@ const watcher = lazy((): typeof ParcelWatcher | undefined => {
 })
 
 function getBackend() {
-  if (process.platform === "win32") return "windows"
   if (process.platform === "darwin") return "fs-events"
   if (process.platform === "linux") return "inotify"
 }
 
-export const hasNativeBinding = () => !!watcher()
+export const hasNativeBinding = () => process.platform === "win32" || !!watcher()
 export type Update = ParcelWatcher.Event
 
 export type WatchInput =
@@ -56,7 +55,7 @@ export interface NativeInterface {
   ) => Effect.Effect<Subscription | undefined>
 }
 
-/** Uses fs.watch for immediate entries and Parcel for recursive directories. */
+/** Uses fs.watch on Windows and for immediate entries, and Parcel for other recursive directories. */
 export class Native extends Context.Service<Native, NativeInterface>()("@opencode/Watcher/Native") {}
 
 export interface Interface {
@@ -206,12 +205,27 @@ export const nativeLayer = Layer.effect(
     const runFork = yield* FiberSet.makeRuntime()
     return Native.of({
       subscribe: (input) => {
-        if (input.type === "file" || input.type === "entries") {
+        // Parcel can crash on Windows when canceling a recursive watch with pending I/O.
+        if (input.type !== "directory" || process.platform === "win32") {
+          const recursive = input.type === "directory"
           const directory = input.type === "file" ? path.dirname(input.target) : input.target
           const names = new Set(input.type === "file" ? [path.basename(input.target)] : input.names)
+          const ignored = recursive
+            ? input.ignore.map((pattern) => ({
+                path: path.resolve(directory, pattern),
+                glob: new Bun.Glob(pattern.replaceAll("\\", "/")),
+              }))
+            : []
           return Effect.try({
             try: () =>
-              watch(directory, { recursive: false }, (_event, file) => {
+              watch(directory, { recursive }, (event, file) => {
+                if (recursive) {
+                  const target = file ? path.resolve(directory, file) : directory
+                  if (!FSUtil.contains(directory, target) || isIgnored(directory, target, ignored)) return
+                  const type = file && event === "rename" ? (existsSync(target) ? "create" : "delete") : "update"
+                  input.publish({ path: target, type })
+                  return
+                }
                 if (file && !names.has(file)) return
                 for (const name of file ? [file] : names) {
                   input.publish({ path: path.join(directory, name), type: "update" })
@@ -240,6 +254,18 @@ export const nativeLayer = Layer.effect(
 )
 
 const nativeNode = makeGlobalNode({ service: Native, layer: nativeLayer, deps: [] })
+
+function isIgnored(root: string, target: string, patterns: readonly { path: string; glob: Bun.Glob }[]) {
+  return patterns.some((pattern) => {
+    if (FSUtil.contains(pattern.path, target)) return true
+    for (let entry = path.relative(root, target); entry && entry !== "."; entry = path.dirname(entry)) {
+      const relative = entry.replaceAll("\\", "/")
+      const absolute = path.join(root, entry).replaceAll("\\", "/")
+      if (pattern.glob.match(relative) || pattern.glob.match(absolute)) return true
+    }
+    return false
+  })
+}
 
 export function configured(options?: Options) {
   return makeGlobalNode({ service: Service, layer: layer(options), deps: [nativeNode] })

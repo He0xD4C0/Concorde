@@ -169,8 +169,9 @@ describe("Agent", () => {
         "summary",
         "title",
       ])
-      expect((yield* agent.get(Agent.defaultID))?.system).toBeUndefined()
-      const permissions = (yield* agent.get(Agent.defaultID))?.permissions ?? []
+      const primary = yield* agent.get(Agent.defaultID)
+      expect(primary?.system).toContain("Delegate edits, commands and browser interactions to general executors")
+      const permissions = primary?.permissions ?? []
       const compaction = yield* agent.get(Agent.ID.make("compaction"))
       expect(compaction?.mode).toBe("primary")
       expect(compaction?.hidden).toBe(true)

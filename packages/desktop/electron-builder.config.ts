@@ -305,7 +305,11 @@ export function getConfig() {
         dmg: { icon: `${icons}/icon.icns` },
         publish: null,
         deb: { packageName: "concorde-desktop", fpm: [...dependency, metainfoFpm(appId)] },
-        rpm: { packageName: "concorde-desktop", fpm: [rpmNoBuildIdLinksFpm, ...dependency, metainfoFpm(appId)] },
+        rpm: {
+          packageName: "concorde-desktop",
+          compression: "gzip",
+          fpm: [rpmNoBuildIdLinksFpm, ...dependency, metainfoFpm(appId)],
+        },
       }
     }
   }

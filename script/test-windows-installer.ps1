@@ -71,10 +71,9 @@ try {
         if ($previous.Version -ne $previousVersion) { throw 'Upgrade fixture loaded another Core version' }
         $body = @{ title = 'Before upgrade'; location = @{ directory = $project } } | ConvertTo-Json
         $previousSession = Invoke-RestMethod "$($previous.Url)/api/session" -Method Post -Headers $previous.Headers -ContentType 'application/json' -Body $body -TimeoutSec 10
-        $null = $desktop.CloseMainWindow()
-        if (!$desktop.WaitForExit(15000)) { throw 'Previous version did not close before upgrade' }
     }
     Invoke-Installer $Installer
+    if ($PreviousInstaller -and !$desktop.WaitForExit(15000)) { throw 'Installer did not close the previous desktop during upgrade' }
     $command = (Get-Item -LiteralPath $protocol).GetValue('')
     if ($command -notmatch '^"([^"]+\.exe)"') { throw 'Missing Concorde protocol command' }
     $exe = $Matches[1]

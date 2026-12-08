@@ -261,6 +261,8 @@ export function getConfig() {
   const revision = process.env.CONCORDE_PACKAGE_REVISION ?? "1"
   const version = process.env.OPENCODE_VERSION
   const dependency = version ? ["--depends", `concorde-server = ${version}-${revision}`] : ["--depends", "concorde-server"]
+  const debDependencies = [...dependency, "--depends", "libgbm1", "--depends", "libasound2 | libasound2t64"]
+  const rpmDependencies = [...dependency, "--depends", "mesa-libgbm", "--depends", "alsa-lib"]
 
   switch (channel) {
     case "dev": {
@@ -269,10 +271,10 @@ export function getConfig() {
         appId,
         productName: "Concorde Dev",
         publish: null,
-        deb: { fpm: [...previewCompressionFpm("deb"), ...dependency, metainfoFpm(appId)] },
+        deb: { fpm: [...previewCompressionFpm("deb"), ...debDependencies, metainfoFpm(appId)] },
         rpm: {
           packageName: "concorde-dev",
-          fpm: [rpmNoBuildIdLinksFpm, ...previewCompressionFpm("rpm"), ...dependency, metainfoFpm(appId)],
+          fpm: [rpmNoBuildIdLinksFpm, ...previewCompressionFpm("rpm"), ...rpmDependencies, metainfoFpm(appId)],
         },
       }
     }
@@ -284,10 +286,10 @@ export function getConfig() {
         productName: "Concorde Beta",
         protocols: { name: "Concorde Beta", schemes: ["concorde"] },
         publish: null,
-        deb: { fpm: [...previewCompressionFpm("deb"), ...dependency, metainfoFpm(appId)] },
+        deb: { fpm: [...previewCompressionFpm("deb"), ...debDependencies, metainfoFpm(appId)] },
         rpm: {
           packageName: "concorde-beta",
-          fpm: [rpmNoBuildIdLinksFpm, ...previewCompressionFpm("rpm"), ...dependency, metainfoFpm(appId)],
+          fpm: [rpmNoBuildIdLinksFpm, ...previewCompressionFpm("rpm"), ...rpmDependencies, metainfoFpm(appId)],
         },
       }
     }
@@ -304,11 +306,11 @@ export function getConfig() {
         // The DMG volume icon would otherwise use the same actool-generated ICNS.
         dmg: { icon: `${icons}/icon.icns` },
         publish: null,
-        deb: { packageName: "concorde-desktop", fpm: [...dependency, metainfoFpm(appId)] },
+        deb: { packageName: "concorde-desktop", fpm: [...debDependencies, metainfoFpm(appId)] },
         rpm: {
           packageName: "concorde-desktop",
           compression: "gzip",
-          fpm: [rpmNoBuildIdLinksFpm, ...dependency, metainfoFpm(appId)],
+          fpm: [rpmNoBuildIdLinksFpm, ...rpmDependencies, metainfoFpm(appId)],
         },
       }
     }

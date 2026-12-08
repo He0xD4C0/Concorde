@@ -66,6 +66,8 @@ test.each(channels)("channel identity for $channel", ({ channel, appId }) => {
   for (const fpm of [config.deb?.fpm, config.rpm?.fpm]) {
     expect(fpm).toContainEqual(expect.stringContaining(`/usr/share/metainfo/${appId}.metainfo.xml`))
   }
+  expect(config.deb?.fpm).toEqual(expect.arrayContaining(["libgbm1", "libasound2 | libasound2t64"]))
+  expect(config.rpm?.fpm).toEqual(expect.arrayContaining(["mesa-libgbm", "alsa-lib"]))
 
   // Shared Electron binaries must not ship /usr/lib/.build-id links that collide with other Electron RPMs.
   // fpm rejects flags after the first src=dest mapping, so the flag must come first.

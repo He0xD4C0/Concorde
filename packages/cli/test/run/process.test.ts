@@ -1,12 +1,8 @@
 import { expect, test } from "bun:test"
 import { symlink } from "node:fs/promises"
 import path from "node:path"
-import { isolatedEnv } from "../fixture/environment"
+import { cliCommand, isolatedEnv } from "../fixture/environment"
 import { tmpdir } from "../fixture/tmpdir"
-
-// The CLI runs in each test's temporary directory, so pass the package's Bun config explicitly.
-const cli = path.join(import.meta.dir, "../..")
-const opencode = [process.execPath, `--config=${path.join(cli, "bunfig.toml")}`, "run", path.join(cli, "src/index.ts")]
 
 // A server that admits the prompt and then keeps the Session running until interrupted.
 async function serve(directory: string) {
@@ -67,7 +63,7 @@ async function serve(directory: string) {
 }
 
 function spawnRun(url: string, directory: string, message: string[], stdin: "pipe" | "ignore") {
-  return Bun.spawn([...opencode, "run", "--server", url, ...message], {
+  return Bun.spawn([...cliCommand, "run", "--server", url, ...message], {
     cwd: directory,
     env: isolatedEnv(directory),
     signal: AbortSignal.timeout(25_000),
@@ -93,7 +89,12 @@ test("run sends the message as typed with regular file attachments", async () =>
     "ignore",
   )
   try {
-    await fake.prompted
+    await Promise.race([
+      fake.prompted,
+      child.exited.then(async (code) => {
+        throw new Error(`CLI exited before sending its prompt (${code}): ${await new Response(child.stderr).text()}`)
+      }),
+    ])
     expect(fake.requests.find((item) => item.path.endsWith("/prompt"))?.body).toMatchObject({
       text:
         `say hello world it's "quoted"\n\n<file name="context.txt">\nattached context\n</file>` +
@@ -170,7 +171,7 @@ posix(
   async () => {
     await using directory = await tmpdir()
     const fake = await serve(directory.path)
-    const command = `(sleep 4; echo slow context) | ${opencode.map((part) => `"${part}"`).join(" ")} run --server ${fake.server.url} review`
+    const command = `(sleep 4; echo slow context) | ${cliCommand.map((part) => `"${part}"`).join(" ")} run --server ${fake.server.url} review`
     const child = Bun.spawn(["sh", "-c", command], {
       cwd: directory.path,
       env: isolatedEnv(directory.path),

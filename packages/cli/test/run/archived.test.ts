@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test"
-import path from "node:path"
-import { isolatedEnv } from "../fixture/environment"
+import { cliCommand, isolatedEnv } from "../fixture/environment"
 import { tmpdir } from "../fixture/tmpdir"
 
 test("run --archived archives the new session before subscribing to its prompt", async () => {
@@ -39,10 +38,7 @@ test("run --archived archives the new session before subscribing to its prompt",
   })
   const child = Bun.spawn(
     [
-      process.execPath,
-      `--config=${path.join(import.meta.dir, "../../bunfig.toml")}`,
-      "run",
-      path.join(import.meta.dir, "../../src/index.ts"),
+      ...cliCommand,
       "run",
       "--server",
       server.url.toString(),

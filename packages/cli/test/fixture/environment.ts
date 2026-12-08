@@ -1,9 +1,19 @@
 import os from "node:os"
 import path from "node:path"
+import { fileURLToPath } from "node:url"
 
 // Each isolated home gets its own XDG_CACHE_HOME, where Bun would otherwise keep its transpiler cache,
 // so every spawned CLI process would transpile the source from scratch. Share one cache instead.
 export const transpilerCache = path.join(os.tmpdir(), "opencode-test-transpiler-cache")
+
+// Run from a temporary project while loading the workspace's installed Solid preload.
+export const cliCommand = [
+  process.execPath,
+  "--no-install",
+  "--preload",
+  fileURLToPath(import.meta.resolve("@opentui/solid/preload")),
+  path.join(import.meta.dir, "../../src/index.ts"),
+]
 
 export function isolatedEnv(root: string, overrides: Record<string, string | undefined> = {}) {
   return {

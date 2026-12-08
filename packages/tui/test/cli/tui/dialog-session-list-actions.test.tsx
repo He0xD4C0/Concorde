@@ -2,6 +2,7 @@
 import { expect, test } from "bun:test"
 import { TextareaRenderable } from "@opentui/core"
 import { testRender } from "@opentui/solid"
+import path from "node:path"
 import { onMount } from "solid-js"
 import { DialogSessionList } from "../../../src/component/dialog-session-list"
 import { ConfigProvider } from "../../../src/config"
@@ -120,6 +121,16 @@ async function renderSessionList(
 
   return {
     app,
+    async waitForSavedPins(pinned: string[]) {
+      const file = Bun.file(path.join(temporary.path, "session.json"))
+      const deadline = Date.now() + 5_000
+      do {
+        const saved = await file.json().catch(() => undefined)
+        if (JSON.stringify(saved?.pinned) === JSON.stringify(pinned)) return
+        await Bun.sleep(10)
+      } while (Date.now() < deadline)
+      throw new Error(`Session pins did not persist: ${JSON.stringify(pinned)}`)
+    },
     get local() {
       return local
     },
@@ -145,10 +156,12 @@ test("pin toggle keeps the cursor on the toggled session", async () => {
   setup.app.mockInput.pressKey("f", { ctrl: true })
   await setup.app.waitForFrame((frame) => frame.includes("Pinned"))
   expect(setup.local.session.pinned()).toEqual(["ses_B"])
+  await setup.waitForSavedPins(["ses_B"])
 
   setup.app.mockInput.pressKey("f", { ctrl: true })
   await setup.app.waitForFrame((frame) => !frame.includes("Pinned"))
   expect(setup.local.session.pinned()).toEqual([])
+  await setup.waitForSavedPins([])
 })
 
 test("rename after arming delete prefills the session title", async () => {

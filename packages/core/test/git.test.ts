@@ -420,15 +420,19 @@ describe("Git objects", () => {
         expect(yield* loose()).toEqual([])
         expect(yield* everything()).toEqual(before)
 
-        for (let batch = 0; batch < 16; batch++) {
-          yield* Effect.promise(() => Bun.write(path.join(project, `batch-${batch}.txt`), `${batch}\n`))
-          trees.push(yield* capture())
-          yield* Effect.promise(async () => {
-            const list = await looseObjectIDs(objects)
-            await $`git --git-dir ${repository.gitDirectory} pack-objects -q ${path.join(objects, "pack", "pack")} < ${Buffer.from(list.join("\n") + "\n")}`.quiet()
-            await $`git --git-dir ${repository.gitDirectory} prune-packed`.quiet()
-          })
-        }
+        // Seed independent packs directly. Capturing the whole 2,100-file tree for each pack repeats unrelated work.
+        yield* Effect.promise(async () => {
+          const pack = path.join(objects, "pack", "pack")
+          for (let batch = 0; batch < 16; batch++) {
+            const content = `batch ${batch}\n`
+            await Bun.write(path.join(project, `batch-${batch}.txt`), content)
+            const oid =
+              await $`git --git-dir ${repository.gitDirectory} hash-object -w --stdin < ${Buffer.from(content)}`.text()
+            await $`git --git-dir ${repository.gitDirectory} pack-objects -q ${pack} < ${Buffer.from(oid)}`.quiet()
+          }
+          await $`git --git-dir ${repository.gitDirectory} prune-packed`.quiet()
+        })
+        trees.push(yield* capture())
         const packs = () =>
           Effect.promise(async () =>
             (await fs.readdir(path.join(objects, "pack"))).filter((file) => file.endsWith(".pack")),

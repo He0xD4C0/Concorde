@@ -20,7 +20,7 @@ import { elsewhere } from "./fixture/target-environment"
 import { withTempDir } from "./fixture/tmpdir"
 import { it } from "./lib/effect"
 import { executeTool, toolIdentity } from "./lib/tool"
-import { makePluginTestLayer } from "./plugin/fixture"
+import { makePluginTestLayer, pluginOperationTools } from "./plugin/fixture"
 
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
 const MP4 = Uint8Array.from([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 0, 0, 0, 0])
@@ -95,6 +95,7 @@ const setup = () =>
     yield* VideoGenerateTool.Plugin.effect(host)
     const session = yield* sessions.create({
       location: Location.Ref.make({ directory: location.directory }),
+      concorde: { access: "full" },
       model: Model.Ref.make({ providerID: Provider.ID.make("test"), id: Model.ID.make("chat") }),
     })
     const registry = yield* Tool.Service
@@ -152,7 +153,7 @@ describe("generate_image", () => {
         expect(Buffer.from((yield* other.environment.files.read(output)).bytes).toString("base64")).toBe(PNG)
         expect(yield* Effect.promise(() => fs.readFile(output, "utf8"))).toBe("session\n")
         expect(yield* Effect.promise(() => fs.readdir(tmp.path))).toEqual(["out.png"])
-      }).pipe(Effect.provide(makePluginTestLayer(undefined, imageProvider(requests), other.replacements)))
+      }).pipe(Effect.provide(makePluginTestLayer(undefined, imageProvider(requests), [...other.replacements, pluginOperationTools])))
     }),
   )
 
@@ -179,7 +180,7 @@ describe("generate_image", () => {
         expect(other.checked).toMatchObject([{ action: "edit", resources: ["out.png"] }])
         expect(yield* Effect.promise(() => fs.readFile(output, "utf8"))).toBe("session\n")
         expect(yield* Effect.promise(() => fs.readdir(tmp.path))).toEqual(["out.png"])
-      }).pipe(Effect.provide(makePluginTestLayer(undefined, imageProvider(requests), other.replacements)))
+      }).pipe(Effect.provide(makePluginTestLayer(undefined, imageProvider(requests), [...other.replacements, pluginOperationTools])))
     }),
   )
 })
@@ -207,7 +208,7 @@ describe("generate_video", () => {
         expect(new Uint8Array((yield* other.environment.files.read(output)).bytes)).toEqual(Uint8Array.of(...MP4, 0))
         expect(yield* Effect.promise(() => fs.readFile(output, "utf8"))).toBe("session\n")
         expect(yield* Effect.promise(() => fs.readdir(tmp.path))).toEqual(["kite.mp4"])
-      }).pipe(Effect.provide(makePluginTestLayer(undefined, videoProvider(starts), other.replacements)))
+      }).pipe(Effect.provide(makePluginTestLayer(undefined, videoProvider(starts), [...other.replacements, pluginOperationTools])))
     }),
   )
 })

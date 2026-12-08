@@ -41,6 +41,18 @@ jobs:
           APPARMOR
             bwrap --unshare-user --ro-bind / / /usr/bin/true
           fi
+      - name: Install Windows test dependencies
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $asset = 'ripgrep-15.1.0-x86_64-pc-windows-msvc'
+          $archive = Join-Path $env:RUNNER_TEMP "$asset.zip"
+          Invoke-WebRequest "https://github.com/BurntSushi/ripgrep/releases/download/15.1.0/$asset.zip" -OutFile $archive
+          if ((Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash -ne '124510b94b6baa3380d051fdf4650eaa80a302c876d611e9dba0b2e18d87493a') {
+            throw 'ripgrep archive checksum mismatch'
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath $env:RUNNER_TEMP
+          (Join-Path $env:RUNNER_TEMP $asset) >> $env:GITHUB_PATH
       - run: bun install --frozen-lockfile
       - name: Typecheck
         run: bun run typecheck:tsc

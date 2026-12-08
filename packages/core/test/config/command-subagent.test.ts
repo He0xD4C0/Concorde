@@ -51,6 +51,7 @@ const it = testEffect(
 )
 
 const parentModel = Model.Ref.make({ id: Model.ID.make("parent"), providerID: Provider.ID.make("test") })
+const workerModel = Model.Ref.make({ id: Model.ID.make("worker"), providerID: Provider.ID.make("test") })
 
 describe("command subagents", () => {
   for (const fixture of [
@@ -59,21 +60,18 @@ describe("command subagents", () => {
       format: "json",
       command: { subagent: true, agent: "build", model: "test/override" },
       agent: "build",
-      model: "override",
     },
     {
       name: "legacy Markdown",
       format: "markdown",
       command: { subtask: true, agent: "build" },
       agent: "build",
-      model: "parent",
     },
     {
       name: "subagent mode by default",
       format: "json",
       command: { agent: "reviewer" },
       agent: "reviewer",
-      model: "child",
     },
   ] as const) {
     it.live(`runs ${fixture.name} in the background without switching the parent`, () =>
@@ -90,7 +88,7 @@ describe("command subagents", () => {
         expect(children).toHaveLength(1)
         const child = children[0]
         if (!child) return yield* Effect.die("Expected a child session")
-        expect(child).toMatchObject({ agent: fixture.agent, model: { id: fixture.model }, title: "Review code" })
+        expect(child).toMatchObject({ agent: fixture.agent, model: workerModel, title: "Review code" })
         expect(yield* sessions.get(parent.id)).toMatchObject({ agent: "build", model: parentModel })
         expect(yield* sessions.context(parent.id)).toEqual([])
         expect(yield* llm.requests()).toHaveLength(1)
@@ -131,7 +129,8 @@ function project(
 ) {
   return Effect.gen(function* () {
     const tmp = yield* tmpdirScoped()
-    const definition = { description: "Review code", template: "Review $ARGUMENTS: !`printf ready`", ...command }
+    const ready = process.platform === "win32" ? "[Console]::Write('ready')" : "printf ready"
+    const definition = { description: "Review code", template: `Review $ARGUMENTS: !\`${ready}\``, ...command }
     yield* Effect.promise(() =>
       Bun.write(
         path.join(tmp.path, "opencode.json"),
@@ -160,6 +159,7 @@ function project(
       title: "Parent session",
       agent: Agent.ID.make("build"),
       model: parentModel,
+      concorde: { access: "full", workerModel },
     })
   })
 }

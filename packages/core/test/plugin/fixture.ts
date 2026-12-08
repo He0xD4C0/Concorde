@@ -20,6 +20,7 @@ import { FSUtil } from "@opencode/util/fs-util"
 import { Global } from "@opencode/util/global"
 import { Form } from "@opencode/core/form"
 import { Generate } from "@opencode/core/generate"
+import { Image } from "@opencode/core/image"
 import { InstructionDiscovery } from "@opencode/core/instruction-discovery"
 import { Integration } from "@opencode/core/integration"
 import { Job } from "@opencode/core/job"
@@ -53,6 +54,7 @@ import { VideoGeneration } from "@opencode/core/video-generation"
 import { WebSearch } from "@opencode/core/websearch"
 import { Worktree } from "@opencode/core/worktree"
 import { WorktreeStrategies } from "@opencode/core/worktree/strategies"
+import { makeLocationNode } from "@opencode/util/effect/app-node"
 import { Effect, Layer } from "effect"
 import { tempLocationLayer } from "../fixture/location"
 import { emptyMcpLayer } from "../fixture/mcp"
@@ -87,6 +89,24 @@ const generateLayer = Layer.succeed(
 )
 
 const configLayer = Config.testLayer()
+
+// These plugin unit tests exercise registered operations independently of the
+// model-facing role allowlists. The operations still see real session state.
+export const pluginOperationTools = Tool.node.replace(makeLocationNode({
+  service: Tool.Service,
+  layer: Layer.unwrap(Effect.gen(function* () {
+    return LayerNode.compile(Tool.node, {
+      replacements: [
+        PluginHooks.node.replace(Layer.succeed(PluginHooks.Service, yield* PluginHooks.Service)),
+        Image.node.replace(Layer.succeed(Image.Service, yield* Image.Service)),
+        Permission.node.replace(Layer.succeed(Permission.Service, yield* Permission.Service)),
+        Flag.node.replace(Layer.succeed(Flag.Service, yield* Flag.Service)),
+        SessionStore.node.mock({ get: () => Effect.undefined }),
+      ],
+    })
+  })),
+  deps: [PluginHooks.node, Image.node, Permission.node, Flag.node],
+}))
 
 const permissionLayer = Layer.succeed(
   Permission.Service,

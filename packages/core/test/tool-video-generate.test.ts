@@ -23,7 +23,7 @@ import { advance } from "./lib/clock"
 import { testEffect } from "./lib/effect"
 import { permissionLayer } from "./lib/permission"
 import { executeTool, toolIdentity } from "./lib/tool"
-import { makePluginTestLayer } from "./plugin/fixture"
+import { makePluginTestLayer, pluginOperationTools } from "./plugin/fixture"
 
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
 const MP4 = Uint8Array.from([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 0, 0, 0, 0])
@@ -70,6 +70,7 @@ const it = testEffect(
         },
       }),
     ),
+    [pluginOperationTools],
   ),
 )
 
@@ -97,6 +98,7 @@ const setup = (providerID = "test") =>
     yield* OpenCodeTools.Plugin.effect(host)
     const session = yield* sessions.create({
       location: Location.Ref.make({ directory: location.directory }),
+      concorde: { access: "full" },
       model: Model.Ref.make({ providerID: Provider.ID.make(providerID), id: Model.ID.make("chat") }),
     })
     const registry = yield* Tool.Service

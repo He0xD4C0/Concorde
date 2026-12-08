@@ -24,7 +24,7 @@ import { Effect, Layer, Schedule, Stream } from "effect"
 import { testEffect } from "./lib/effect"
 import { permissionLayer } from "./lib/permission"
 import { executeTool, toolIdentity } from "./lib/tool"
-import { makePluginTestLayer } from "./plugin/fixture"
+import { makePluginTestLayer, pluginOperationTools } from "./plugin/fixture"
 
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
 const JPEG =
@@ -76,6 +76,7 @@ const it = testEffect(
         },
       }),
     ),
+    [pluginOperationTools],
   ),
 )
 
@@ -107,6 +108,7 @@ const setup = (providerID = "test") =>
     yield* OpenCodeTools.Plugin.effect(host)
     const session = yield* sessions.create({
       location: Location.Ref.make({ directory: location.directory }),
+      concorde: { access: "full" },
       model: Model.Ref.make({ providerID: Provider.ID.make(providerID), id: Model.ID.make("chat") }),
     })
     const registry = yield* Tool.Service

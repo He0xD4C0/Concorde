@@ -102,7 +102,7 @@ ready
 if [[ $format == deb ]]; then
     "${install[@]}" xvfb xauth dbus-daemon at-spi2-core python3-pyatspi
 else
-    "${install[@]}" xorg-x11-server-Xvfb dbus-daemon at-spi2-core python3-pyatspi
+    "${install[@]}" xorg-x11-server-Xvfb dbus-daemon at-spi2-core gobject-introspection python3-pyatspi
 fi
 desktop_entry=$(find /usr/share/applications -maxdepth 1 -name 'app.concorde.desktop.desktop' -print -quit)
 test -f "$desktop_entry"

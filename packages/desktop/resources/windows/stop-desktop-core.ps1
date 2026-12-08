@@ -1,6 +1,8 @@
 param([Parameter(Mandatory)][ValidateSet('app.concorde.desktop', 'app.concorde.desktop.beta', 'app.concorde.desktop.dev')][string] $AppId)
 
 $ErrorActionPreference = 'Stop'
+# The caller may be PowerShell 7. Use the modules that ship with this Windows PowerShell executable.
+$env:PSModulePath = Join-Path $PSHOME 'Modules'
 $state = $env:XDG_STATE_HOME
 if (-not $state) { $state = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.local\state' }
 $registration = Join-Path $state 'concorde\service.json'

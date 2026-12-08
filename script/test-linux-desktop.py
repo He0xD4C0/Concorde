@@ -86,15 +86,10 @@ def test_offline():
             raise RuntimeError(f"Concorde desktop exited with the service stopped ({app.returncode})")
         for node in visible_nodes(desktop):
             label = node.name
-            if not label and node.getRole() in {pyatspi.ROLE_STATIC, pyatspi.ROLE_LABEL, pyatspi.ROLE_HEADING}:
-                try:
-                    label = node.queryText().getText(0, -1)
-                except (GLib.Error, NotImplementedError):
-                    continue
             if label and "://" not in label:
                 observed.add(label)
-            if label in {"Can't reach this server", "Unreachable"}:
-                print("Desktop reports that the stopped service is unreachable")
+            if label == "Reconnect" and node.getRole() == pyatspi.ROLE_PUSH_BUTTON:
+                print("Desktop offers to reconnect to the stopped service")
                 return
         time.sleep(0.5)
     raise RuntimeError(f"Desktop did not report the stopped service as unreachable. Visible labels: {sorted(observed)}")

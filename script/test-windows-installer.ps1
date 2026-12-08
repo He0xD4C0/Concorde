@@ -22,9 +22,38 @@ function Invoke-Installer([string] $Path, [string] $Arguments = '/S') {
     if ($process.ExitCode -ne 0) { throw "$Path exited $($process.ExitCode)" }
 }
 
+$registration = Join-Path $env:XDG_STATE_HOME 'concorde/service.json'
+function Wait-ManagedCore([Diagnostics.Process] $Process, [string] $Digest) {
+    $deadline = [DateTime]::UtcNow.AddSeconds(90)
+    do {
+        Start-Sleep -Milliseconds 500
+        $Process.Refresh()
+        if ($Process.HasExited) { throw 'Desktop exited before it opened its window and started Core' }
+        if (!$Process.MainWindowHandle) { continue }
+        try {
+            $record = Get-Content -Raw -LiteralPath $registration | ConvertFrom-Json
+            if (!$record.pid -or !$record.password -or $record.binarySha256 -ne $Digest) { continue }
+            $url = ([UriBuilder]::new($record.url)).Uri.GetLeftPart([UriPartial]::Authority)
+            $auth = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("opencode:$($record.password)"))
+            $headers = @{ Authorization = "Basic $auth" }
+            $info = Invoke-RestMethod "$url/api/info" -Headers $headers -TimeoutSec 5
+            if ($info.pid -eq $record.pid) {
+                return @{ Record = $record; Url = $url; Headers = $headers; Version = $info.version }
+            }
+        } catch {
+            # The registration can change while the installer replaces the earlier Core.
+        }
+    } while ([DateTime]::UtcNow -lt $deadline)
+    throw 'Desktop window or matching managed Core did not become ready'
+}
+
 $desktop = $null
 $failure = $null
 $dir = $null
+$previousSession = $null
+$service = $null
+$project = Join-Path $state 'project'
+New-Item -ItemType Directory -Path $project | Out-Null
 try {
     if ($PreviousInstaller) {
         Invoke-Installer (Resolve-Path -LiteralPath $PreviousInstaller).Path
@@ -35,6 +64,15 @@ try {
         $previousResources = Join-Path $dir 'resources'
         $previousVersion = (Get-Content -Raw -LiteralPath (Join-Path $previousResources 'opencode-cli.version')).Trim()
         if ($previousVersion -eq $Version) { throw 'Upgrade fixture must have another version' }
+        $previousDigest = (Get-Content -Raw -LiteralPath (Join-Path $previousResources 'opencode-cli.sha256')).Trim()
+        $desktop = Start-Process -FilePath $exe -PassThru
+        $previous = Wait-ManagedCore $desktop $previousDigest
+        $service = $previous.Record
+        if ($previous.Version -ne $previousVersion) { throw 'Upgrade fixture loaded another Core version' }
+        $body = @{ title = 'Before upgrade'; location = @{ directory = $project } } | ConvertTo-Json
+        $previousSession = Invoke-RestMethod "$($previous.Url)/api/session" -Method Post -Headers $previous.Headers -ContentType 'application/json' -Body $body -TimeoutSec 10
+        $null = $desktop.CloseMainWindow()
+        if (!$desktop.WaitForExit(15000)) { throw 'Previous version did not close before upgrade' }
     }
     Invoke-Installer $Installer
     $command = (Get-Item -LiteralPath $protocol).GetValue('')
@@ -49,34 +87,22 @@ try {
     $binary = Join-Path $resources 'opencode-cli.exe'
     if ((Get-FileHash -LiteralPath $binary).Hash -ne $expected) { throw 'Core checksum mismatch' }
     $desktop = Start-Process -FilePath $exe -PassThru
-    $deadline = [DateTime]::UtcNow.AddSeconds(90)
-    do {
-        Start-Sleep -Milliseconds 500
-        $desktop.Refresh()
-        if ($desktop.HasExited) { throw 'Desktop exited before its window opened' }
-    } until ($desktop.MainWindowHandle -or [DateTime]::UtcNow -gt $deadline)
-    if (!$desktop.MainWindowHandle) { throw 'Desktop window did not open' }
-
-    $registration = Join-Path $env:XDG_STATE_HOME 'concorde/service.json'
-    $service = $null
-    $deadline = [DateTime]::UtcNow.AddSeconds(90)
-    do {
-        try { $service = Get-Content -Raw -LiteralPath $registration | ConvertFrom-Json } catch { Start-Sleep -Milliseconds 500 }
-    } until ($service.pid -or [DateTime]::UtcNow -gt $deadline)
-    if (!$service.pid -or !$service.password) { throw 'Desktop did not start its managed Core' }
-    if ($service.binarySha256 -ne $expected) { throw 'Desktop started a different Core binary' }
-    $url = ([UriBuilder]::new($service.url)).Uri.GetLeftPart([UriPartial]::Authority)
-    $auth = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("opencode:$($service.password)"))
-    $headers = @{ Authorization = "Basic $auth" }
+    $installed = Wait-ManagedCore $desktop $expected
+    $service = $installed.Record
+    $url = $installed.Url
+    $headers = $installed.Headers
     $unauthorized = Invoke-WebRequest "$url/api/info" -SkipHttpErrorCheck -TimeoutSec 10
     if ($unauthorized.StatusCode -ne 401) { throw 'Installed Core accepted an unauthenticated request' }
-    $info = Invoke-RestMethod "$url/api/info" -Headers $headers -TimeoutSec 10
-    if ($info.version -ne $Version) { throw 'Installed Core version differs from the build version' }
+    if ($installed.Version -ne $Version) { throw 'Installed Core version differs from the build version' }
+    if ($previousSession) {
+        $retained = Invoke-RestMethod "$url/api/session/$($previousSession.data.id)" -Headers $headers -TimeoutSec 10
+        if ($retained.data.id -ne $previousSession.data.id -or $retained.data.title -ne 'Before upgrade') {
+            throw 'Upgrade did not retain the previous session'
+        }
+    }
     $html = (Invoke-WebRequest "$url/" -UseBasicParsing -TimeoutSec 10).Content
     if ($html -notmatch 'src="([^"]+\.js)"') { throw 'Embedded Web entry script missing' }
     Invoke-WebRequest ([Uri]::new([Uri]$url, $Matches[1])) -UseBasicParsing -TimeoutSec 10 | Out-Null
-    $project = Join-Path $state 'project'
-    New-Item -ItemType Directory -Path $project | Out-Null
     $body = @{ title = 'Installed package test'; location = @{ directory = $project } } | ConvertTo-Json
     $session = Invoke-RestMethod "$url/api/session" -Method Post -Headers $headers -ContentType 'application/json' -Body $body -TimeoutSec 10
     $body = @{ command = "Set-Content -LiteralPath 'sandbox-test.txt' -Value 'concorde-sandbox'" } | ConvertTo-Json

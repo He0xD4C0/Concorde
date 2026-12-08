@@ -4,8 +4,15 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 import { buildKey, fileInfo, root, withBuild } from "../../../script/build-workspace"
 
+async function publicationDirectory(prefix: string) {
+  // These fixtures reconstruct part of the publication journal on the checkout volume.
+  const parent = path.join(root, ".cache")
+  await mkdir(parent, { recursive: true })
+  return mkdtemp(path.join(parent, prefix))
+}
+
 test("a failed build keeps the existing artifacts and a successful retry clears its work", async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), "concorde-build-test-"))
+  const directory = await publicationDirectory("concorde-build-test-")
   const key = buildKey("test", directory)
   const job = path.join(root, ".cache", "build", key)
   const destination = path.join(directory, "artifact")
@@ -40,7 +47,7 @@ test("a failed build keeps the existing artifacts and a successful retry clears 
 })
 
 test("interrupted publication recovers before either queued build can read its output", async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), "concorde-interrupted-"))
+  const directory = await publicationDirectory("concorde-interrupted-")
   const key = buildKey("test", directory)
   const job = path.join(root, ".cache", "build", key)
   const stage = path.join(job, "active")

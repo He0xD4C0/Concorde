@@ -525,7 +525,7 @@ describe("Session.move", () => {
             yield* Effect.promise(() => Promise.all([mkdir(source), mkdir(other)]))
             const parent = yield* session.create({ location: Location.Ref.make({ directory: source }) })
             const child = yield* session.create({ parentID: parent.id })
-            const grandchild = yield* session.create({ parentID: child.id })
+            expect(yield* session.create({ parentID: child.id }).pipe(Effect.flip)).toBeInstanceOf(Session.NotFoundError)
             const elsewhere = yield* session.create({ parentID: parent.id })
             yield* bus.publish(SessionEvent.Moved, {
               sessionID: elsewhere.id,
@@ -536,7 +536,7 @@ describe("Session.move", () => {
 
             yield* session.move({ sessionID: parent.id, directory: destination })
 
-            for (const id of [parent.id, child.id, grandchild.id]) {
+            for (const id of [parent.id, child.id]) {
               if (removed) expect((yield* session.get(id)).location.directory).toBe(destination)
               else
                 expect(yield* session.inbox(id)).toMatchObject([

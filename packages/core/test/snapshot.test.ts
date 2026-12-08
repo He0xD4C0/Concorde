@@ -4,6 +4,7 @@ import fs from "fs/promises"
 import path from "path"
 import { Deferred, Effect, Fiber, Layer, Logger } from "effect"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
+import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Environment } from "@opencode/core/environment/index"
 import { Git } from "@opencode/core/git"
 import { Global } from "@opencode/util/global"
@@ -429,24 +430,15 @@ describe("Snapshot", () => {
           const capture = (directory: string) =>
             Effect.gen(function* () {
               const snapshot = yield* Snapshot.Service
-              return yield* snapshot.capture()
+              const location = yield* Location.Service
+              expect(yield* snapshot.capture()).toBeDefined()
+              return path.join(tmp.path, "snapshot", location.project.id, Hash.fast(location.directory))
             }).pipe(Effect.provide(snapshotLayer(tmp.path, directory)))
-          expect(yield* capture(project)).toBeDefined()
-          expect(yield* capture(linked)).toBeDefined()
-
-          const projectID = yield* Effect.gen(function* () {
-            return (yield* Location.Service).project.id
-          }).pipe(
-            Effect.provide(
-              AppNodeBuilder.build(Location.boundNode(Location.Ref.make({ directory: AbsolutePath.make(project) }))),
-            ),
-          )
-          expect(
-            yield* Effect.promise(() => fs.stat(path.join(tmp.path, "snapshot", projectID, Hash.fast(project)))),
-          ).toBeDefined()
-          expect(
-            yield* Effect.promise(() => fs.stat(path.join(tmp.path, "snapshot", projectID, Hash.fast(linked)))),
-          ).toBeDefined()
+          const mainIndex = yield* capture(project)
+          const linkedIndex = yield* capture(linked)
+          expect(linkedIndex).not.toBe(mainIndex)
+          expect(yield* exists(mainIndex)).toBe(true)
+          expect(yield* exists(linkedIndex)).toBe(true)
         }),
       ),
     { timeout: 15_000 },
@@ -489,7 +481,7 @@ describe("Snapshot", () => {
 })
 
 function snapshotLayer(data: string, directory: string) {
-  return AppNodeBuilder.build(Snapshot.node, [
+  return AppNodeBuilder.build(LayerNode.group([Snapshot.node, Location.node]), [
     Location.node.replace(Location.boundNode(Location.Ref.make({ directory: AbsolutePath.make(directory) }))),
     Global.node.replace(Global.layerWith({ data, config: path.join(data, "config") })),
   ])

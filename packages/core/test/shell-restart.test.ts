@@ -136,11 +136,13 @@ describe("shell commands across a graceful restart", () => {
           const first = yield* Scope.make()
           const one = yield* server(first)
           const sessions = Context.get(one, Session.Service)
-          const session = yield* sessions.create({
+          const parent = yield* sessions.create({
             location: { directory: AbsolutePath.make(project) },
             agent: Agent.ID.make("build"),
             model: Model.Ref.make({ id: Model.ID.make("restart"), providerID: Provider.ID.make("test") }),
+            concorde: { access: "full" },
           })
+          const session = yield* sessions.create({ parentID: parent.id, agent: Agent.ID.make("build") })
           yield* Plugin.Service.use((plugins) => plugins.awaitActivation).pipe(
             Effect.provide(Context.get(one, LocationServiceMap.Service).get(session.location)),
           )
@@ -220,11 +222,13 @@ describe("shell commands across a graceful restart", () => {
           const first = yield* Scope.make()
           const one = yield* server(first)
           const sessions = Context.get(one, Session.Service)
-          const session = yield* sessions.create({
+          const parent = yield* sessions.create({
             location: { directory: AbsolutePath.make(project) },
             agent: Agent.ID.make("build"),
             model: Model.Ref.make({ id: Model.ID.make("restart"), providerID: Provider.ID.make("test") }),
+            concorde: { access: "full" },
           })
+          const session = yield* sessions.create({ parentID: parent.id, agent: Agent.ID.make("build") })
           yield* Plugin.Service.use((plugins) => plugins.awaitActivation).pipe(
             Effect.provide(Context.get(one, LocationServiceMap.Service).get(session.location)),
           )

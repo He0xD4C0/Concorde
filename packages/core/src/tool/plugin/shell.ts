@@ -338,7 +338,11 @@ export const Plugin = {
       if (requested.workspaceRoot !== undefined) {
         const root = requested.workspaceRoot
         if (!target.environment.local) return yield* Effect.fail(new Error("Workspace commands must run on the Core host"))
-        invocation.cwd = yield* Effect.tryPromise(() => workspaceCwd(root, target.absolute))
+        const validateDirectory = Effect.tryPromise({
+          try: () => workspaceCwd(root, target.absolute),
+          catch: (cause) => new ToolFailure({ message: cause instanceof Error ? cause.message : String(cause) }),
+        })
+        invocation.cwd = yield* validateDirectory
         invocation.shell = workspaceShell()
         yield* permission.assert({
           ...Permission.invocation(context),
@@ -346,7 +350,7 @@ export const Plugin = {
           resources: [invocation.command],
           metadata: { concordeApproval: "command", input: { cwd: invocation.cwd, shell: invocation.shell, command: invocation.command } },
         })
-        invocation.cwd = yield* Effect.tryPromise(() => workspaceCwd(root, target.absolute))
+        invocation.cwd = yield* validateDirectory
       }
       // Approval can outlive the directory, so validate immediately before spawning.
       const workdir = yield* Environment.typeFollowing(target.environment.files, target.absolute).pipe(

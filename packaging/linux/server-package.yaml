@@ -16,18 +16,18 @@ overrides:
     recommends: [chromium]
 contents:
   - src: packages/cli/dist/cli-linux-x64-baseline/bin/opencode
-    dst: /usr/lib/concorde/concorde
+    dst: /usr/libexec/concorde/concorde
     file_info:
       mode: 0755
   - src: packages/cli/dist/cli-linux-x64-baseline/bin/sandbox/lxc-exec
-    dst: /usr/lib/concorde/sandbox/lxc-exec
+    dst: /usr/libexec/concorde/sandbox/lxc-exec
     file_info:
       mode: 0755
   - src: packages/cli/dist/cli-linux-x64-baseline/bin/sandbox/libmxc_ffi.so
-    dst: /usr/lib/concorde/sandbox/libmxc_ffi.so
+    dst: /usr/libexec/concorde/sandbox/libmxc_ffi.so
   - src: packages/cli/dist/cli-linux-x64-baseline/bin/sandbox/LICENSE.md
     dst: /usr/share/doc/concorde-server/sandbox-LICENSE.md
-  - src: /usr/lib/concorde/concorde
+  - src: /usr/libexec/concorde/concorde
     dst: /usr/bin/concorde
     type: symlink
   - src: packaging/linux/concorde.service

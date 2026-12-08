@@ -8,7 +8,10 @@ diagnose() {
     journalctl -k --since '5 minutes ago' --no-pager | grep -Ei 'avc:|segfault|general protection|trap|concorde' >&2 || true
     systemctl show concorde.service -p Result -p ExecMainCode -p ExecMainStatus -p NRestarts >&2 || true
     if [[ $format == rpm ]] && command -v bwrap >/dev/null; then
-        ls -lZ /usr/bin/bwrap /usr/lib/concorde/sandbox/lxc-exec >&2 || true
+        ls -lZ /usr/bin/bwrap /usr/libexec/concorde/sandbox/lxc-exec >&2 || true
+        if [[ -r /var/log/audit/audit.log ]]; then
+            grep -E 'type=(AVC|USER_AVC).*comm="(bwrap|bwrap-probe|lxc-exec|concorde)"' /var/log/audit/audit.log | tail -20 >&2 || true
+        fi
         runuser -u concorde -- /usr/bin/bwrap --version >&2 || true
         systemd-run --quiet --wait --collect --pipe -p User=concorde -p PrivateTmp=yes /usr/bin/bwrap --version >&2 || true
     fi

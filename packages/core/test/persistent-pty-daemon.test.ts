@@ -160,8 +160,8 @@ it.live("reports a daemon that goes away during a wait as unreachable", () =>
 it.live("retries a start-required request when connection fails before dispatch", () =>
   Effect.gen(function* () {
     const { root, directory } = yield* temporaryRuntime()
-    const firstSocket = path.join(directory, "first.sock")
-    const secondSocket = path.join(directory, "second.sock")
+    const firstSocket = daemonSocket(directory, "first")
+    const secondSocket = daemonSocket(directory, "second")
     const first = yield* listen(firstSocket, (_socket, request) => {
       if (request.op === "ping") return pong
       return { type: "processes", processes: [] }

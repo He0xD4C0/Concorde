@@ -8,9 +8,10 @@ import { Effect } from "effect"
 
 export const pong = { type: "pong", instance_id: "test", pid: process.pid, protocol: 9, features: [] }
 
-export function daemonSocket(directory: string) {
-  if (process.platform !== "win32") return path.join(directory, "daemon.sock")
-  const id = createHash("sha256").update(directory).digest("hex").slice(0, 24)
+export function daemonSocket(directory: string, name = "daemon") {
+  const socket = path.join(directory, `${name}.sock`)
+  if (process.platform !== "win32") return socket
+  const id = createHash("sha256").update(socket).digest("hex").slice(0, 24)
   return `\\\\.\\pipe\\concorde-test-${id}`
 }
 

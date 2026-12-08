@@ -1,7 +1,7 @@
 import { describe, expect } from "bun:test"
 import fs from "fs/promises"
 import path from "path"
-import { Effect } from "effect"
+import { Effect, Layer } from "effect"
 import { FileAccess } from "@opencode/core/file-access"
 import { Location } from "@opencode/core/location"
 import { Permission } from "@opencode/core/permission"
@@ -10,11 +10,11 @@ import { Tool } from "@opencode/core/tool"
 import { AbsolutePath } from "@opencode/core/schema"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { LayerNode } from "@opencode/util/effect/layer-node"
-import { tempLocationLayer } from "./fixture/location"
+import { location } from "./fixture/location"
 import { tmpdirScoped } from "./fixture/tmpdir"
 import { it } from "./lib/effect"
 import { permissionLayer } from "./lib/permission"
-import { toolIdentity } from "./lib/tool"
+import { fileToolSessions, toolIdentity } from "./lib/tool"
 
 const invocation = {
   ...toolIdentity,
@@ -23,26 +23,22 @@ const invocation = {
 }
 const slash = (file: string) => file.replaceAll("\\", "/")
 
-function provide(requests: Permission.AssertInput[], denied?: string) {
-  return Effect.provide(
-    AppNodeBuilder.build(LayerNode.group([FileAccess.node, Location.node]), [
-      Location.node.replace(tempLocationLayer),
-      Permission.node.replace(
-        permissionLayer({
-          assert: (input) =>
-            Effect.gen(function* () {
-              requests.push(input)
-              if (input.action === denied)
-                yield* new Permission.BlockedError({
-                  rules: [],
-                  permission: input.action,
-                  resources: input.resources,
-                })
-            }),
-        }),
-      ),
-    ]),
-  )
+function provide(requests: Permission.AssertInput[], access: "full" | "workspace", denyRead = false) {
+  const authorize = permissionLayer({
+    assert: (input) => Effect.gen(function* () {
+      requests.push(input)
+      if (denyRead && input.action === "read")
+        yield* new Permission.BlockedError({ rules: [], permission: input.action, resources: input.resources })
+    }),
+  })
+  return Effect.provide(Layer.unwrap(Effect.map(tmpdirScoped(), (tmp) => {
+    const active = location({ directory: AbsolutePath.make(tmp.path) })
+    return AppNodeBuilder.build(LayerNode.group([FileAccess.node, Location.node]), [
+      Location.node.replace(Layer.succeed(Location.Service, active)),
+      fileToolSessions(invocation.sessionID, tmp.path, "primary", access),
+      Permission.node.replace(authorize),
+    ])
+  })))
 }
 
 describe("FileAccess.authorizeRead", () => {
@@ -66,17 +62,16 @@ describe("FileAccess.authorizeRead", () => {
           source: { type: "tool", messageID: invocation.messageID, id: invocation.id },
         },
       ])
-    }).pipe(provide(requests))
+    }).pipe(provide(requests, "workspace"))
   })
 
-  it.live("authorizes an external directory before the file's read rules", () => {
+  it.live("checks read permission on external files with full access", () => {
     const requests: Permission.AssertInput[] = []
     return Effect.gen(function* () {
       const access = yield* FileAccess.Service
       const target = yield* access.authorizeRead("../notes.txt", invocation)
 
       expect(requests).toMatchObject([
-        { action: "external_directory", resources: [slash(path.join(path.dirname(target.absolute), "*"))] },
         { action: "read", resources: [slash(target.absolute)] },
       ])
       for (const request of requests) {
@@ -86,25 +81,23 @@ describe("FileAccess.authorizeRead", () => {
           source: { type: "tool", messageID: invocation.messageID, id: invocation.id },
         })
       }
-    }).pipe(provide(requests))
+    }).pipe(provide(requests, "full"))
   })
 
-  for (const action of ["external_directory", "read"]) {
-    it.live(`propagates ${action} denial without continuing authorization`, () => {
+  for (const mode of ["workspace", "full"] as const) {
+    it.live(`propagates a denied external read in ${mode} mode`, () => {
       const requests: Permission.AssertInput[] = []
       return Effect.gen(function* () {
         const access = yield* FileAccess.Service
         const error = yield* access.authorizeRead("../notes.txt", invocation).pipe(Effect.flip)
 
         expect(error).toBeInstanceOf(Permission.BlockedError)
-        expect(requests.map((request) => request.action)).toEqual(
-          action === "external_directory" ? ["external_directory"] : ["external_directory", "read"],
-        )
-      }).pipe(provide(requests, action))
+        expect(requests.map((request) => request.action)).toEqual(mode === "workspace" ? [] : ["read"])
+      }).pipe(provide(requests, mode, true))
     })
   }
 
-  it.live("reuses a sibling's directory approval only for the supplied recovery call", () => {
+  it.live("checks each recovered sibling's read permission with full access", () => {
     const requests: Permission.AssertInput[] = []
     return Effect.gen(function* () {
       const access = yield* FileAccess.Service
@@ -112,29 +105,24 @@ describe("FileAccess.authorizeRead", () => {
       const recovered = yield* access.authorizeRead("../report\u202ffinal.txt", invocation, { siblingOf: requested })
       yield* access.authorizeRead("../notes.txt", invocation)
 
-      expect(requests.map((request) => request.action)).toEqual([
-        "external_directory",
-        "read",
-        "read",
-        "external_directory",
-        "read",
-      ])
-      expect(requests[2].resources).toEqual([slash(recovered.absolute)])
-    }).pipe(provide(requests))
+      expect(requests.map((request) => request.action)).toEqual(["read", "read", "read"])
+      expect(requests[1].resources).toEqual([slash(recovered.absolute)])
+    }).pipe(provide(requests, "full"))
   })
 
-  it.live("checks the external directory for a target that is not a sibling", () => {
+  it.live("rejects an external path supplied as a recovery candidate in workspace mode", () => {
     const requests: Permission.AssertInput[] = []
     return Effect.gen(function* () {
       const access = yield* FileAccess.Service
       const requested = yield* access.authorizeRead("README.md", invocation)
-      yield* access.authorizeRead("../notes.txt", invocation, { siblingOf: requested })
+      const denied = yield* access.authorizeRead("../notes.txt", invocation, { siblingOf: requested }).pipe(Effect.flip)
 
-      expect(requests.map((request) => request.action)).toEqual(["read", "external_directory", "read"])
-    }).pipe(provide(requests))
+      expect(denied).toBeInstanceOf(Permission.BlockedError)
+      expect(requests.map((request) => request.action)).toEqual(["read"])
+    }).pipe(provide(requests, "workspace"))
   })
 
-  it.live("batches external resources in first-seen order and preserves broader repository saves", () => {
+  it.live("keeps repository boundaries when resolving external files and rejects a mixed workspace batch", () => {
     const requests: Permission.AssertInput[] = []
     return Effect.gen(function* () {
       const external = yield* tmpdirScoped()
@@ -151,28 +139,12 @@ describe("FileAccess.authorizeRead", () => {
       const second = yield* access.resolve({ path: path.join(git, "nested", "b.txt"), kind: "file" })
       const third = yield* access.resolve({ path: path.join(hg, "nested", "c.txt"), kind: "file" })
       const internal = yield* access.resolve({ path: "README.md" })
-      const metadata = { filepath: first.absolute, parentDir: path.dirname(first.absolute) }
-
-      yield* access.authorizeExternal([first, internal, second, third, first], invocation, metadata)
-
-      expect(requests).toEqual([
-        {
-          action: "external_directory",
-          resources: [slash(path.join(git, "nested", "*")), slash(path.join(hg, "nested", "*"))],
-          save: [slash(path.join(git, "*")), slash(path.join(hg, "*"))],
-          metadata,
-          sessionID: invocation.sessionID,
-          agent: invocation.agent,
-          source: { type: "tool", messageID: invocation.messageID, id: invocation.id },
-        },
-      ])
-
+      expect(first.externalDirectory?.save).toBe(slash(path.join(git, "*")))
+      expect(third.externalDirectory?.save).toBe(slash(path.join(hg, "*")))
       yield* access.authorizeExternal([internal], invocation)
-      expect(requests).toHaveLength(1)
-      yield* access.authorizeExternal([second], invocation)
-      expect(requests).toHaveLength(2)
-      expect(requests[1].resources).toEqual([slash(path.join(git, "nested", "*"))])
-      expect(Object.hasOwn(requests[1], "metadata")).toBe(false)
-    }).pipe(provide(requests))
+      const denied = yield* access.authorizeExternal([internal, first, second, third], invocation).pipe(Effect.flip)
+      expect(denied).toBeInstanceOf(Permission.BlockedError)
+      expect(requests).toEqual([])
+    }).pipe(provide(requests, "workspace"))
   })
 })

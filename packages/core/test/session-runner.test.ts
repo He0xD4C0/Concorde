@@ -453,6 +453,13 @@ const layer = Layer.unwrap(
       default: () => Effect.undefined,
       small: () => Effect.undefined,
     })
+    const toolSessions = Layer.effect(
+      SessionStore.Service,
+      Effect.map(SessionStore.Service, (store) => ({
+        ...store,
+        get: (id) => state.productToolRoles ? store.get(id) : Effect.undefined,
+      })),
+    )
     const replacements: LayerNode.Replacements = [
       Snapshot.node.replace(Snapshot.noopLayer),
       LayerNodePlatform.llmClient.replace(testLLM),
@@ -468,7 +475,7 @@ const layer = Layer.unwrap(
       Plugin.node.replace(Layer.mock(Plugin.Service, { awaitActivation: Effect.suspend(() => state.activationHook) })),
       // Runner mechanics use synthetic tool names and exercise Code Mode directly.
       Tool.node.replace(
-        Tool.node.mapLayer((base) =>
+        Tool.node.mapLayer(<R>(base: Layer.Layer<Tool.Service, never, R>) =>
           Layer.effect(
             Tool.Service,
             Effect.map(Tool.Service, (registry) => ({
@@ -476,7 +483,10 @@ const layer = Layer.unwrap(
               snapshot: (policy, options) =>
                 registry.snapshot(policy, state.productToolRoles ? options : { ...options, role: undefined }),
             })),
-          ).pipe(Layer.provide(base)),
+          ).pipe(Layer.provide(
+            // SessionStore is already a declared dependency of the Tool node.
+            base.pipe(Layer.provide(toolSessions)) as Layer.Layer<Tool.Service, never, R>,
+          )),
         ),
       ),
       SessionModelTransport.node.replace(modelTransport),

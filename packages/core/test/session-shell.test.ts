@@ -68,7 +68,10 @@ const it = testEffect(
 const setup = Effect.gen(function* () {
   const tmp = yield* tmpdirScoped()
   const session = yield* Session.Service
-  const created = yield* session.create({ location: Location.Ref.make({ directory: AbsolutePath.make(tmp.path) }) })
+  const created = yield* session.create({
+    location: Location.Ref.make({ directory: AbsolutePath.make(tmp.path) }),
+    concorde: { access: "full" },
+  })
   const locations = yield* LocationServiceMap.Service
   // Session.shell waits for plugin activation before spawning. Settle the cold activation here, under the test
   // timeout, so the 5-second waits below cover only the shell itself.

@@ -46,7 +46,7 @@ describe("shell", () => {
         new Response(child.stdout).text(),
         new Response(child.stderr).arrayBuffer(),
       ])
-      expect(exit).toBe(3)
+      expect(exit, new TextDecoder().decode(stderr)).toBe(3)
       expect(stdout.trim()).toBe("中文 & %TEMP% !")
       const diagnostic = new TextDecoder("utf-8", { fatal: true }).decode(stderr)
       expect(diagnostic).toContain("错误")

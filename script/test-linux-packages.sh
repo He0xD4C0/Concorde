@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
+trap 'printf "Linux installer check failed on line %s\n" "$LINENO" >&2' ERR
 
 format=$1
 version=$2
@@ -74,7 +75,16 @@ else
 fi
 desktop_entry=$(find /usr/share/applications -maxdepth 1 -name 'app.concorde.desktop.desktop' -print -quit)
 test -f "$desktop_entry"
-launcher=$(sed -n 's/^Exec="\?\([^"%]*\)"\?.*/\1/p' "$desktop_entry" | head -n 1)
+launcher=$(python3 - "$desktop_entry" <<'PY'
+import configparser
+import shlex
+import sys
+
+entry = configparser.ConfigParser(interpolation=None)
+entry.read(sys.argv[1], encoding="utf-8")
+print(shlex.split(entry["Desktop Entry"]["Exec"])[0])
+PY
+)
 test -x "$launcher"
 pair_url=$(concorde pair --server "$url" --url "$url" | sed -n 's/^ *\(concorde:\/\/pair[^ ]*\).*$/\1/p' | head -n 1)
 [[ -n $pair_url ]]
@@ -82,7 +92,7 @@ runuser -u concorde-ci -- xvfb-run -a bash -euc '
     "$1" "$2" &
     pid=$!
     trap "kill -TERM $pid 2>/dev/null || true" EXIT
-    window=$(timeout 60 xdotool search --sync --onlyvisible --class app.concorde | head -n 1)
+    window=$(timeout 60 xdotool search --sync --onlyvisible --limit 1 --class app.concorde)
     xdotool windowfocus --sync "$window"
     for _ in {1..15}; do
         kill -0 "$pid"

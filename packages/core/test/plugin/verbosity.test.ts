@@ -61,17 +61,17 @@ it.effect("sets known OpenAI Responses defaults without overriding configured or
       })
       editor.add({
         info: {
-          ...Provider.Info.empty(Provider.ID.make("opencode")),
+          ...Provider.Info.empty(Provider.ID.make("responses-alias")),
           package: "@opencode/ai/providers/openai-compatible",
         },
         models: [
           {
-            ...Model.Info.default(Provider.ID.make("opencode"), Model.ID.make("astra-alias")),
+            ...Model.Info.default(Provider.ID.make("responses-alias"), Model.ID.make("astra-alias")),
             modelID: Model.ID.make("gpt-6-astra"),
             package: "@opencode/ai/providers/openai/responses",
           },
           {
-            ...Model.Info.default(Provider.ID.make("opencode"), Model.ID.make("no-default")),
+            ...Model.Info.default(Provider.ID.make("responses-alias"), Model.ID.make("no-default")),
             modelID: Model.ID.make("gpt-6-astra"),
             package: "@opencode/ai/providers/openai/responses",
             settings: { textVerbosity: null },
@@ -146,7 +146,7 @@ it.effect("sets known OpenAI Responses defaults without overriding configured or
       expect(event.options.textVerbosity).toBeUndefined()
     }
 
-    const alias = request(ref("opencode", "astra-alias"))
+    const alias = request(ref("responses-alias", "astra-alias"))
     yield* hooks.trigger("session", "context", alias)
     expect(alias.options.textVerbosity).toBe("low")
 

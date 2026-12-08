@@ -502,8 +502,13 @@ describe("LocationServiceMap", () => {
           const blockedTools = blockedState.tools.map((tool) => tool.name)
           expect(blockedTools.filter(builtIn).sort()).toEqual([
             "edit",
+            "executor_browser",
             "glob",
             "grep",
+            "opencode_session_attachment",
+            "opencode_session_children",
+            "opencode_session_interrupt",
+            "opencode_session_read",
             "patch",
             "question",
             "read",
@@ -520,20 +525,7 @@ describe("LocationServiceMap", () => {
           const allowedTools = allowedState.tools.map((tool) => tool.name)
           expect(blockedTools.includes("execute")).toBe(allowedTools.includes("execute"))
           media.forEach((name) => expect(allowedTools.includes(name)).toBe(blockedTools.includes(name)))
-          expect(allowedTools.filter(builtIn).sort()).toEqual([
-            "edit",
-            "glob",
-            "grep",
-            "patch",
-            "question",
-            "read",
-            "shell",
-            "skill",
-            "subagent",
-            "webfetch",
-            "websearch",
-            "write",
-          ])
+          expect(allowedTools.filter(builtIn).sort()).toEqual(blockedTools.filter(builtIn).sort())
         }),
       ),
     ),

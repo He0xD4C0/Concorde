@@ -20,7 +20,10 @@ import { location } from "./fixture/location"
 import { permissionLayer } from "./lib/permission"
 import { makePeers, makeWorker, type Peers } from "./fixture/machine-worker"
 import { testEffect } from "./lib/effect"
-import { codeModeListings, executeTool, registerToolPlugin, toolIdentity, toolNodeReplacements } from "./lib/tool"
+import { codeModeListings, executeTool, fileToolSessions, registerToolPlugin, toolIdentity, toolNodeReplacements } from "./lib/tool"
+import { pluginOperationTools } from "./plugin/fixture"
+
+const sessionID = Session.ID.make("ses_machine_tool_test")
 
 /** Every approval the tools asked for, in order. */
 const assertions: Permission.AssertInput[] = []
@@ -28,6 +31,8 @@ const graph = AppNodeBuilder.build(
   LayerNode.group([Tool.node, Machines.node, FileAccess.node, FileWrite.node, Permission.node]),
   [
     ...toolNodeReplacements(permissionLayer({ assert: (input) => Effect.sync(() => void assertions.push(input)) })),
+    fileToolSessions(sessionID, tmpdir(), "primary", "full"),
+    pluginOperationTools,
     Location.node.replace(
       Layer.succeed(Location.Service, Location.Service.of(location({ directory: AbsolutePath.make(tmpdir()) }))),
     ),
@@ -57,7 +62,7 @@ const paths = (registry: Tool.Interface) =>
 /** Runs `code` in Code Mode, the way the model reaches the machine tools, and returns its text. */
 const run = (registry: Tool.Interface, code: string) =>
   executeTool(registry, {
-    sessionID: Session.ID.make("ses_machine_tool_test"),
+    sessionID,
     ...toolIdentity,
     call: { type: "tool-call", id: "call-machine", name: "execute", input: { code } },
   }).pipe(Effect.map((result) => (result.content?.[0]?.type === "text" ? result.content[0].text : "")))
@@ -138,8 +143,6 @@ describe("MachineTools", () => {
         yield* run(registry, `return await tools.machine.copy({ from: "gpu:/data/a.bin", to: "pro:/srv/a.bin" })`),
       ).toContain("pro:/srv/a.bin")
       expect(assertions.flatMap((input) => input.resources.map((resource) => `${input.action} ${resource}`))).toEqual([
-        "external_directory gpu:/data/*",
-        "external_directory pro:/srv/*",
         "read gpu:/data/a.bin",
         "edit pro:/srv/a.bin",
       ])

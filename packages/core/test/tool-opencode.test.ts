@@ -22,9 +22,9 @@ import { tmpdirScoped } from "./fixture/tmpdir"
 import { testEffect } from "./lib/effect"
 import { permissionLayer } from "./lib/permission"
 import { executeTool, toolIdentity } from "./lib/tool"
-import { makePluginTestLayer, PluginTestLayer } from "./plugin/fixture"
+import { makePluginTestLayer, pluginOperationTools } from "./plugin/fixture"
 
-const it = testEffect(PluginTestLayer)
+const it = testEffect(makePluginTestLayer(undefined, undefined, [pluginOperationTools]))
 
 const alpha = { id: "test/alpha", name: "Alpha", released: 300, variants: ["fast"], cost: [], status: "beta" }
 const beta = { id: "other/beta", name: "Beta", released: 200, variants: [], cost: [], status: "active" }
@@ -168,6 +168,8 @@ const worktreeIt = testEffect(
           ),
         ),
     }),
+    undefined,
+    [pluginOperationTools],
   ),
 )
 

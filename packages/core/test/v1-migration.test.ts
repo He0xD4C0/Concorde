@@ -1240,16 +1240,18 @@ describe("V1Migration database workflow", () => {
         const owners = {
           plain: yield* projects.resolve(AbsolutePath.make(plain)),
           nested: yield* projects.resolve(AbsolutePath.make(nested)),
-          repo: yield* projects.resolve(AbsolutePath.make(repo)),
+          repoRoot: yield* projects.resolve(AbsolutePath.make(repo)),
+          repoDirectory: yield* projects.resolve(AbsolutePath.make(path.join(repo, "pkg", "a"))),
         }
-        expect(owners.repo.vcs?.type).toBe("git")
+        expect(owners.repoDirectory.vcs?.type).toBe("git")
+        expect(owners.repoDirectory.id).not.toBe(owners.repoRoot.id)
         expect(yield* db.all(sql`SELECT id, project_id, path, title FROM session_v2 ORDER BY id`)).toEqual([
           { id: "ses_imported", project_id: "global", path: null, title: "Kept" },
           { id: "ses_missing", project_id: "global", path: null, title: "Test" },
           { id: "ses_nested", project_id: owners.nested.id, path: "", title: "Test" },
           { id: "ses_orphan", project_id: owners.plain.id, path: "", title: "Test" },
           { id: "ses_plain", project_id: owners.plain.id, path: "", title: "Test" },
-          { id: "ses_repo", project_id: owners.repo.id, path: "pkg/a", title: "Test" },
+          { id: "ses_repo", project_id: owners.repoDirectory.id, path: "", title: "Test" },
         ])
       }),
     )

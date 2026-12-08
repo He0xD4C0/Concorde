@@ -22,7 +22,6 @@ import { Session } from "@opencode/core/session"
 import { SessionCwd } from "@opencode/core/session/cwd"
 import { SessionSchema } from "@opencode/core/session/schema"
 import { SessionTable } from "@opencode/core/session/sql"
-import { toSessionError } from "@opencode/core/session/to-session-error"
 import { Tool } from "@opencode/core/tool"
 import { CdTool } from "@opencode/core/tool/plugin/cd"
 import { execute } from "@opencode/core/tool/runtime"
@@ -70,7 +69,6 @@ const buildLayer = (options: {
   readonly driver: WorkspaceDriver.Interface
   readonly machinesFlag?: boolean
   readonly assertions?: Permission.AssertInput[]
-  readonly permissionBehavior?: "allow" | "block" | "correct"
   readonly worktrees?: readonly AbsolutePath[]
 }) =>
   AppNodeBuilder.build(
@@ -107,16 +105,6 @@ const buildLayer = (options: {
         Layer.mock(Permission.Service, {
           assert: (input) => {
             options.assertions?.push(input)
-            if (options.permissionBehavior === "block" && input.action === "external_directory")
-              return Effect.fail(
-                new Permission.BlockedError({
-                  permission: input.action,
-                  resources: [...input.resources],
-                  rules: [],
-                }),
-              )
-            if (options.permissionBehavior === "correct" && input.action === "external_directory")
-              return Effect.fail(new Permission.CorrectedError({ feedback: "Stay inside this repo." }))
             return Effect.void
           },
         }),
@@ -152,7 +140,11 @@ const buildLayer = (options: {
     ],
   )
 
-const seedSession = (directory: AbsolutePath, sessionID: SessionSchema.ID) =>
+const seedSession = (
+  directory: AbsolutePath,
+  sessionID: SessionSchema.ID,
+  access: "workspace" | "full" = "workspace",
+) =>
   Effect.gen(function* () {
     const db = (yield* Database.Service).db
     yield* db
@@ -163,7 +155,7 @@ const seedSession = (directory: AbsolutePath, sessionID: SessionSchema.ID) =>
       .pipe(Effect.orDie)
     yield* db
       .insert(SessionTable)
-      .values({ id: sessionID, project_id: Project.ID.global, directory, slug: "cd-test", version: "test" })
+      .values({ id: sessionID, project_id: Project.ID.global, directory, slug: "cd-test", version: "test", concorde: { access } })
       .run()
       .pipe(Effect.orDie)
   })
@@ -207,7 +199,7 @@ describe("CdTool", () => {
       const layer = buildLayer({ directory: dir, driver: makeSandboxDriver(calls, memory) })
 
       yield* Effect.gen(function* () {
-        yield* seedSession(dir, sessionID)
+        yield* seedSession(dir, sessionID, "full")
         const cd = yield* registerCd
         if (!cd) throw new Error("expected cd tool")
 
@@ -266,7 +258,7 @@ describe("CdTool", () => {
     }),
   )
 
-  it.live("enforces external_directory before probing or cold-waking a lazy sandbox and propagates feedback", () =>
+  it.live("blocks external directories in workspace mode before probing or waking a sandbox", () =>
     Effect.gen(function* () {
       const tmp = yield* tmpdirScoped()
       const outside = yield* tmpdirScoped()
@@ -278,7 +270,6 @@ describe("CdTool", () => {
         directory: dir,
         driver: makeSandboxDriver(calls),
         assertions,
-        permissionBehavior: "block",
       })
 
       yield* Effect.gen(function* () {
@@ -292,7 +283,7 @@ describe("CdTool", () => {
         const localDenied = yield* execute(cd, { path: outside.path }, makeContext(sessionID)).pipe(Effect.flip)
         expect(localDenied._tag).toBe("Tool.Error")
         expect(yield* sessions.cwd(sessionID)).toBeUndefined()
-        expect(assertions.some((item) => item.action === "external_directory")).toBe(true)
+        expect(assertions).toEqual([])
 
         // Denying a cold sandbox prevents cwd change AND never provisions/wakes the sandbox.
         const wrkID = yield* workspaces.create({ provider: "fake" })
@@ -302,27 +293,10 @@ describe("CdTool", () => {
         expect(calls).toEqual([])
       }).pipe(Effect.provide(blockedLayer))
 
-      // CorrectedError surfaces the user's feedback cleanly while keeping cwd unchanged.
-      const correctedLayer = buildLayer({
-        directory: dir,
-        driver: makeSandboxDriver([]),
-        permissionBehavior: "correct",
-      })
-      yield* Effect.gen(function* () {
-        yield* seedSession(dir, sessionID)
-        const cd = yield* registerCd
-        if (!cd) throw new Error("expected cd tool")
-        const corrected = yield* execute(cd, { path: outside.path }, makeContext(sessionID)).pipe(Effect.flip)
-        expect(toSessionError(corrected)).toEqual({
-          type: "permission.rejected",
-          message: "Stay inside this repo.",
-        })
-        expect(yield* (yield* Session.Service).cwd(sessionID)).toBeUndefined()
-      }).pipe(Effect.provide(correctedLayer))
     }),
   )
 
-  it.live("exempts host-local project worktrees from external_directory, but not sandbox paths", () =>
+  it.live("allows a host worktree and denies a sandbox path with the same worktree metadata", () =>
     Effect.gen(function* () {
       const tmp = yield* tmpdirScoped()
       const worktreeDir = yield* tmpdirScoped()
@@ -345,7 +319,7 @@ describe("CdTool", () => {
         expect(assertions).toEqual([])
       }).pipe(Effect.provide(localLayer))
 
-      // On a sandboxed workspace Location, a sandbox path matching a host worktree path must still prompt.
+      // A sandbox path does not inherit host worktree access.
       const sandboxAssertions: Permission.AssertInput[] = []
       const memory = makeMemoryDriver()
       // A sandboxed Location resolves plain paths with the host's path rules (`D:\outside-wt` on Windows), so create
@@ -368,8 +342,10 @@ describe("CdTool", () => {
         if (!cd) throw new Error("expected cd tool")
         const workspaces = yield* Workspace.Service
         yield* workspaces.create({ id: wrkID, provider: "fake" })
-        yield* execute(cd, { path: sandboxWorktreePath }, makeContext(sessionID))
-        expect(sandboxAssertions.some((item) => item.action === "external_directory")).toBe(true)
+        const blocked = yield* execute(cd, { path: sandboxWorktreePath }, makeContext(sessionID)).pipe(Effect.flip)
+        expect(blocked._tag).toBe("Tool.Error")
+        expect(yield* (yield* Session.Service).cwd(sessionID)).toBeUndefined()
+        expect(sandboxAssertions).toEqual([])
       }).pipe(Effect.provide(sandboxLayer))
     }),
   )

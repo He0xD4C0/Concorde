@@ -21,6 +21,7 @@ import { testEffect } from "./lib/effect"
 import { imagePassthrough } from "./lib/image"
 import { permissionLayer } from "./lib/permission"
 import { codeModeListings, executeTool, registerToolPlugin, toolIdentity } from "./lib/tool"
+import { pluginOperationTools } from "./plugin/fixture"
 
 const toolPaths = [
   "opencode.artifact_create",
@@ -58,6 +59,7 @@ const buildLayer = (artifactsEnabled: boolean, dir: string) => {
       Image.node.replace(imagePassthrough),
       Location.node.replace(Location.boundNode(ref)),
       Permission.node.replace(permissionLayer({ assert: () => Effect.void })),
+      pluginOperationTools,
     ],
   )
 }

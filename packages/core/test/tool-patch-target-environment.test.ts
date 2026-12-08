@@ -20,7 +20,9 @@ import { PatchTool } from "@opencode/core/tool/plugin/patch"
 import { elsewhere } from "./fixture/target-environment"
 import { withTempDir } from "./fixture/tmpdir"
 import { testEffect } from "./lib/effect"
-import { executeTool, registerToolPlugin, toolIdentity } from "./lib/tool"
+import { executeTool, fileToolSessions, registerToolPlugin, toolIdentity } from "./lib/tool"
+
+const sessionID = Session.ID.make("ses_patch_target_environment_test")
 
 const patchToolNode = makeLocationNode({
   name: "test/patch-target-environment-plugin",
@@ -43,7 +45,7 @@ const patchToolNode = makeLocationNode({
  * environment, and every other path stays in the session's own.
  */
 const twoEnvironments = (directory: string) => {
-  const other = elsewhere(directory)
+  const other = elsewhere(directory, undefined, [fileToolSessions(sessionID, directory, "executor", "full")])
   const access = Layer.effect(
     FileAccess.Service,
     Effect.gen(function* () {
@@ -77,7 +79,7 @@ const twoEnvironments = (directory: string) => {
 
 const patch = (registry: Tool.Interface, lines: ReadonlyArray<string>) =>
   executeTool(registry, {
-    sessionID: Session.ID.make("ses_patch_target_environment_test"),
+    sessionID,
     ...toolIdentity,
     call: {
       type: "tool-call",

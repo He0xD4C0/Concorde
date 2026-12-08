@@ -25,6 +25,7 @@ import { SessionCwd } from "@opencode/core/session/cwd"
 import { SessionCwdInstructions } from "@opencode/core/session/cwd-instructions"
 import { InstructionState } from "@opencode/core/session/instruction-state"
 import { SessionSchema } from "@opencode/core/session/schema"
+import { fileToolSessions } from "./lib/tool"
 import { SessionTable } from "@opencode/core/session/sql"
 import { Shell } from "@opencode/core/shell"
 import { toSessionError } from "@opencode/core/session/to-session-error"
@@ -93,7 +94,7 @@ const buildLayer = (options: {
   readonly driver: WorkspaceDriver.Interface
   readonly drivers?: Readonly<Record<string, WorkspaceDriver.Interface>>
   readonly machinesFlag?: boolean
-  readonly denyExternal?: boolean
+  readonly workspaceSession?: SessionSchema.ID
   readonly environment?: Environment.Interface
   readonly keepWarm?: number
 }) =>
@@ -134,21 +135,8 @@ const buildLayer = (options: {
       InstructionDiscovery.node.replace(
         Layer.mock(InstructionDiscovery.Service, { project: true, global: true, claude: true }),
       ),
-      ...(options.denyExternal
-        ? [
-            Permission.node.replace(
-              Layer.mock(Permission.Service, {
-                assert: (input) =>
-                  Effect.fail(
-                    new Permission.BlockedError({
-                      permission: input.action,
-                      resources: [...input.resources],
-                      rules: [],
-                    }),
-                  ),
-              }),
-            ),
-          ]
+      ...(options.workspaceSession
+        ? [fileToolSessions(options.workspaceSession, options.directory, "primary", "workspace")]
         : []),
       WorkspaceConnector.node.replace(Workspace.connectorNode),
       WorkspaceDriver.node.replace(WorkspaceDriver.registryNode({ fake: options.driver, ...options.drivers })),
@@ -295,10 +283,11 @@ describe("Environments", () => {
     Effect.gen(function* () {
       const tmp = yield* tmpdirScoped()
       const calls: string[] = []
+      const sessionID = SessionSchema.ID.make("ses_deny")
       const layer = buildLayer({
         directory: AbsolutePath.make(tmp.path),
         driver: makeSandboxDriver(calls),
-        denyExternal: true,
+        workspaceSession: sessionID,
       })
 
       yield* Effect.gen(function* () {
@@ -308,7 +297,7 @@ describe("Environments", () => {
 
         const denied = yield* access
           .authorizeRead(`${wrkID}:/workspace/secret.txt`, {
-            sessionID: SessionSchema.ID.make("ses_deny"),
+            sessionID,
             agent: Agent.ID.make("build"),
             messageID: SessionMessage.ID.make("msg_1"),
             id: Tool.CallID.make("call_1"),

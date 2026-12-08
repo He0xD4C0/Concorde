@@ -24,7 +24,7 @@ import { hostEnvironmentLayer } from "./fixture/environment"
 import { elsewhere } from "./fixture/target-environment"
 import { withTempDir } from "./fixture/tmpdir"
 import { testEffect } from "./lib/effect"
-import { executeTool, registerToolPlugin, toolIdentity } from "./lib/tool"
+import { executeTool, fileToolSessions, registerToolPlugin, toolIdentity } from "./lib/tool"
 
 const fileToolsNode = makeLocationNode({
   name: "test/formatter-target-environment-plugins",
@@ -112,7 +112,7 @@ describe("formatter", () => {
       Effect.gen(function* () {
         const file = path.join(tmp.path, "notes.md")
         yield* Effect.promise(() => fs.writeFile(file, "session\n"))
-        const other = elsewhere(tmp.path)
+        const other = elsewhere(tmp.path, undefined, [fileToolSessions(sessionID, tmp.path, "executor", "full")])
 
         expect(yield* run(other)).toEqual([])
         expect(new TextDecoder().decode((yield* other.environment.files.read(file)).bytes)).toBe("two\n")
@@ -127,7 +127,7 @@ describe("formatter", () => {
         const file = path.join(tmp.path, "notes.md")
         const host = Context.get(yield* Layer.build(hostEnvironmentLayer), Environment.Service)
 
-        expect(yield* run(elsewhere(tmp.path, host))).toMatchObject([
+        expect(yield* run(elsewhere(tmp.path, host, [fileToolSessions(sessionID, tmp.path, "executor", "full")]))).toMatchObject([
           { args: expect.arrayContaining([file]) },
           { args: expect.arrayContaining([file]) },
         ])

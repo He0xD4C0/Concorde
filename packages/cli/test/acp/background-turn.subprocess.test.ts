@@ -8,30 +8,16 @@ const modelRequest = Schema.decodeUnknownSync(Schema.Struct({ messages: Schema.A
 const sessionUpdate = Schema.decodeUnknownSync(Schema.Struct({ update: Schema.Record(Schema.String, Schema.Unknown) }))
 
 const windows = process.platform === "win32"
-// Runs until the test creates `release` in the session directory, so the command ends after end_turn.
-const releasedCommand = windows
-  ? "while (!(Test-Path release)) { Start-Sleep -Milliseconds 50 }; 'slow shell done'"
-  : "while [ ! -f release ]; do sleep 0.05; done; echo slow shell done"
-// Exits at once, so its notice can arrive before the call's result or within the turn that started it.
-const fastCommand = windows ? "'fast shell done'" : "echo fast shell done"
+const shellCommand = windows ? "Set-Content acp-shell-marker ran" : "echo ran > acp-shell-marker"
 
-test("streams turns woken by background shells and keeps the session usable", async () => {
-  const woken = Promise.withResolvers<void>()
+test("rejects a background shell requested directly by the primary and keeps the ACP session usable", async () => {
   await using fixture = await createAcpFixture({
     respond(request) {
       const last = JSON.stringify(modelRequest(request).messages.at(-1))
-      if (last.includes(String.raw`<background-result kind=\"shell\" `) && last.includes("slow shell done")) {
-        woken.resolve()
-        return "slow shell reaction"
-      }
-      if (last.includes(String.raw`<background-result kind=\"shell\" `) && last.includes("fast shell done"))
-        return "fast shell reaction"
-      if (last.includes("run the slow shell"))
-        return toolCallStream("call_slow", "shell", { command: releasedCommand, description: "Slow", background: true })
-      if (last.includes("run the fast shell"))
-        return toolCallStream("call_fast", "shell", { command: fastCommand, description: "Fast", background: true })
+      if (last.includes("run a background shell"))
+        return toolCallStream("call_shell", "shell", { command: shellCommand, description: "Write marker", background: true })
       if (last.includes("follow up")) return "follow-up reply"
-      return "launched"
+      return "shell unavailable"
     },
   })
   const acp = fixture.spawn()
@@ -52,21 +38,13 @@ test("streams turns woken by background shells and keeps the session usable", as
       (item) => item.sessionUpdate === "agent_message_chunk" && JSON.stringify(item).includes(text),
     )
 
-  // The prompt ends while its shell still runs; the shell's notice later wakes a turn the client is shown.
-  expect((await prompt("run the slow shell")).stopReason).toBe("end_turn")
-  const launched = await chunk("launched")
+  expect((await prompt("run a background shell")).stopReason).toBe("end_turn")
+  await chunk("shell unavailable")
   await update(
-    "the slow shell's completed call",
-    (item) => item.toolCallId === "call_slow" && item.status === "completed",
+    "the failed primary shell call",
+    (item) => item.toolCallId === "call_shell" && item.status === "failed",
   )
-  await Bun.write(path.join(fixture.home, "release"), "")
-  await woken.promise
-  const reaction = await chunk("slow shell reaction")
-  expect(reaction.messageId).not.toBe(launched.messageId)
-
-  // A shell that is done before its turn is: its reaction streams whether it lands in that turn or wakes another.
-  expect((await prompt("run the fast shell")).stopReason).toBe("end_turn")
-  await chunk("fast shell reaction")
+  expect(await Bun.file(path.join(fixture.home, "acp-shell-marker")).exists()).toBe(false)
 
   expect((await prompt("follow up")).stopReason).toBe("end_turn")
   await chunk("follow-up reply")

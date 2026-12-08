@@ -13,7 +13,7 @@ function readingModel(file: () => string) {
 }
 
 describe("acp additional directories subprocess", () => {
-  test("tools read files in an additional directory without an external directory ask", async () => {
+  test("workspace mode denies reads outside the project even when ACP lists an additional directory", async () => {
     const target = { file: "" }
     await using fixture = await createAcpFixture({ respond: readingModel(() => target.file) })
     // Keep the unresolved tmpdir spelling, which differs from the real path on macOS.
@@ -39,6 +39,8 @@ describe("acp additional directories subprocess", () => {
     )
 
     expect(result.stopReason).toBe("end_turn")
-    expect(JSON.stringify(fixture.llm.requests.at(-1))).toContain("shared root content")
+    const transcript = JSON.stringify(fixture.llm.requests.at(-1))
+    expect(transcript).toContain("Path outside the project")
+    expect(transcript).not.toContain("shared root content")
   }, 60_000)
 })

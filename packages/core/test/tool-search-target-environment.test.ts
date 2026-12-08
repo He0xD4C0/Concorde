@@ -21,7 +21,7 @@ import { recordingEnvironmentLayer } from "./fixture/environment"
 import { elsewhere, machineOptions } from "./fixture/target-environment"
 import { withTempDir } from "./fixture/tmpdir"
 import { it } from "./lib/effect"
-import { executeTool, registerToolPlugin, toolIdentity } from "./lib/tool"
+import { executeTool, fileToolSessions, registerToolPlugin, toolIdentity } from "./lib/tool"
 
 const searchToolsNode = makeLocationNode({
   name: "test/search-target-environment-plugins",
@@ -56,7 +56,7 @@ describe("search tools", () => {
           files: recorded.files,
           spawner: recorded.spawner,
           ...machineOptions,
-        })
+        }, [fileToolSessions(sessionID, tmp.path, "primary", "full")])
         const execute = (registry: Tool.Interface, name: string, input: unknown) =>
           executeTool(registry, {
             sessionID,

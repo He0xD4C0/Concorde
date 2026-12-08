@@ -5,8 +5,8 @@ trap 'printf "Linux installer check failed on line %s\n" "$LINENO" >&2' ERR
 format=$1
 version=$2
 case "$format" in
-    deb) install=(apt-get install -y); remove=(apt-get remove -y) ;;
-    rpm) install=(dnf install -y --setopt=localpkg_gpgcheck=0); remove=(dnf remove -y) ;;
+    deb) install=(apt-get install -y --no-install-recommends); remove=(apt-get remove -y) ;;
+    rpm) install=(dnf install -y --setopt=localpkg_gpgcheck=0 --setopt=install_weak_deps=False); remove=(dnf remove -y) ;;
     *) exit 2 ;;
 esac
 
@@ -47,11 +47,15 @@ ready() {
 }
 ready
 [[ $(curl -s -o /dev/null -w '%{http_code}' "$url/api/info") == 401 ]]
+[[ $(stat -c '%U:%a' /etc/concorde/server.env) == root:600 ]]
+[[ $(stat -c %U "/proc/$MAIN_PID") == concorde ]]
 script=$(curl -fsS "$url/" | sed -n 's/.*src="\([^"]*\.js\)".*/\1/p' | head -n 1)
 [[ -n $script ]]
 curl -fsS "$url/${script#/}" >/dev/null
 session=$(api -H 'Content-Type: application/json' -d '{"title":"Installed package test","location":{"directory":"/var/lib/concorde/projects"}}' "$url/api/session" |
     python3 -c 'import json,sys; print(json.load(sys.stdin)["data"]["id"])')
+api -H 'Content-Type: application/json' -d '{"command":"printf sandbox-ok > installer-sandbox-test"}' "$url/api/session/$session/shell" >/dev/null
+[[ $(cat /var/lib/concorde/projects/installer-sandbox-test) == sandbox-ok ]]
 if [[ -f ${previous[0]} ]]; then
     "${install[@]}" "${server[0]}"
     systemctl is-enabled --quiet concorde.service
@@ -69,9 +73,9 @@ ready
 
 "${install[@]}" "${desktop[0]}"
 if [[ $format == deb ]]; then
-    apt-get install -y xvfb xauth xdotool
+    "${install[@]}" xvfb xauth xdotool
 else
-    dnf install -y xorg-x11-server-Xvfb xauth xdotool
+    "${install[@]}" xorg-x11-server-Xvfb xauth xdotool
 fi
 desktop_entry=$(find /usr/share/applications -maxdepth 1 -name 'app.concorde.desktop.desktop' -print -quit)
 test -f "$desktop_entry"

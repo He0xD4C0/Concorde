@@ -12,7 +12,6 @@ import { and, asc, eq } from "drizzle-orm"
 import { Database } from "@opencode/core/database/database"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { LayerNode } from "@opencode/util/effect/layer-node"
-import { Hash } from "@opencode/util/hash"
 import { Bus } from "@opencode/core/bus"
 import { EventTable } from "@opencode/core/event/sql"
 import { Instructions } from "@opencode/core/instructions/index"
@@ -37,7 +36,6 @@ import { Expected } from "./lib/session-message"
 import { testEffect } from "./lib/effect"
 import { LocationServiceMap } from "@opencode/core/location-service-map"
 import { initGit } from "./fixture/git"
-import { countingSpawner } from "./fixture/spawn"
 import { offlineModels } from "./fixture/models"
 import { promptLocationNode } from "./fixture/prompt-location"
 import { globalProjectNode } from "./lib/project"
@@ -120,7 +118,7 @@ const projectIt = testEffect(
     ]),
     [
       Bus.node.replace(Bus.configured({ persist: true })),
-      // Project adoption needs plain-prompt admission, not live plugin/provider startup.
+      // Project history needs plain-prompt admission without live plugins and providers.
       LocationServiceMap.node.replace(promptLocationNode),
       SessionExecution.node.replace(SessionExecution.noopLayer),
     ],
@@ -168,7 +166,7 @@ function withTmp<A, E, R>(f: (directory: string) => Effect.Effect<A, E, R>) {
 }
 
 describe("Session.create", () => {
-  liveIt.live("preserves the project canonical directory when creating a session in another clone", () =>
+  liveIt.live("keeps each clone's project rooted at its selected directory", () =>
     withTmp((directory) =>
       Effect.gen(function* () {
         const main = AbsolutePath.make(path.join(directory, "repo"))
@@ -187,19 +185,20 @@ describe("Session.create", () => {
         const first = yield* sessions.create({ location: Location.Ref.make({ directory: main }) })
         const second = yield* sessions.create({ location: Location.Ref.make({ directory: clone }) })
 
-        expect(second.projectID).toBe(first.projectID)
-        expect((yield* projects.list()).find((project) => project.id === first.projectID)?.canonical).toBe(main)
+        expect(second.projectID).not.toBe(first.projectID)
+        const registered = yield* projects.list()
+        expect(registered.find((project) => project.id === first.projectID)?.canonical).toBe(main)
+        expect(registered.find((project) => project.id === second.projectID)?.canonical).toBe(clone)
         expect((yield* sessions.get(first.id)).location.directory).toBe(main)
         expect((yield* sessions.get(second.id)).location.directory).toBe(clone)
       }),
     ),
   )
 
-  testEffect(Layer.empty).live("repeat Session.create on the same location spawns no git", () =>
+  testEffect(Layer.empty).live("repeat Session.create on the same location reuses the directory project", () =>
     withTmp((directory) =>
       Effect.gen(function* () {
         yield* Effect.promise(() => initGit(directory))
-        const counter = countingSpawner()
         const layer = AppNodeBuilder.build(
           LayerNode.group([
             Database.node,
@@ -214,22 +213,21 @@ describe("Session.create", () => {
             Bus.node.replace(Bus.configured({ persist: true })),
             SessionExecution.node.replace(SessionExecution.noopLayer),
             offlineModels,
-            counter.node,
           ],
         )
         yield* Effect.gen(function* () {
           const sessions = yield* Session.Service
           const ref = Location.Ref.make({ directory: AbsolutePath.make(directory) })
-          yield* sessions.create({ location: ref })
-          const before = counter.spawns()
-          yield* sessions.create({ location: ref })
-          expect(counter.spawns()).toBe(before)
+          const first = yield* sessions.create({ location: ref })
+          const second = yield* sessions.create({ location: ref })
+          expect(second.projectID).toBe(first.projectID)
+          expect(second.id).not.toBe(first.id)
         }).pipe(Effect.provide(layer))
       }),
     ),
   )
 
-  projectIt.live("follows the directory's project identity established after creation", () =>
+  projectIt.live("preserves directory projects and their session history when Git metadata appears", () =>
     withTmp((directory) =>
       Effect.gen(function* () {
         const session = yield* Session.Service
@@ -286,22 +284,16 @@ describe("Session.create", () => {
         expect(unborn.id).toBe(created.projectID)
         expect(duringUnborn.projectID).toBe(unborn.id)
         expect(unbornRoot).toMatchObject({ projectID: unborn.id, subpath: undefined })
-        expect(unbornNested).toMatchObject({ projectID: unborn.id, subpath: "packages/app" })
-        expect(unbornAlias).toMatchObject({ projectID: unborn.id, subpath: "packages/app" })
-        expect(
-          yield* db
-            .select({ data: EventTable.data })
-            .from(EventTable)
-            .where(eq(EventTable.aggregate_id, unborn.id))
-            .get()
-            .pipe(Effect.orDie),
-        ).toMatchObject({ data: { adopted: [child.projectID] } })
-        expect(project.id).toBe(Project.ID.make(Hash.fast("git-remote:github.com/owner/adopted")))
+        expect(unbornNested).toMatchObject({ projectID: child.projectID, subpath: undefined })
+        expect(unbornAlias).toMatchObject({ projectID: child.projectID, subpath: undefined })
+        expect(project.id).toBe(created.projectID)
+        expect(project.vcs?.git?.checkout).toBe(ref.directory)
         expect(repeat.id).toBe(project.id)
         expect(unbornAdopted).toMatchObject({ projectID: project.id, location: ref, subpath: undefined })
         expect(page.data.map((item) => item.id)).toEqual(
-          expect.arrayContaining([created.id, duringUnborn.id, child.id]),
+          expect.arrayContaining([created.id, duringUnborn.id]),
         )
+        expect(page.data.some((item) => item.id === child.id)).toBe(false)
         expect(adopted).toMatchObject({
           projectID: project.id,
           location: ref,
@@ -309,14 +301,14 @@ describe("Session.create", () => {
           time: { updated: DateTime.makeUnsafe(before.time_updated) },
         })
         expect(nestedAdopted).toMatchObject({
-          projectID: project.id,
+          projectID: child.projectID,
           location: nested,
-          subpath: RelativePath.make("packages/app"),
+          subpath: undefined,
         })
         expect(aliasAdopted).toMatchObject({
-          projectID: project.id,
+          projectID: child.projectID,
           location: nested,
-          subpath: RelativePath.make("packages/app"),
+          subpath: undefined,
         })
         // Adoption is a project-domain fact; the session log records nothing new.
         expect(log.map((event) => event.type)).toEqual([
@@ -381,7 +373,8 @@ describe("Session.create", () => {
         expect((yield* session.get(remote.id)).projectID).toBe(remote.projectID)
 
         const repository = yield* projects.resolve(AbsolutePath.make(nested))
-        expect((yield* session.get(inside.id)).projectID).toBe(repository.id)
+        expect((yield* session.get(inside.id)).projectID).toBe(inside.projectID)
+        expect(repository.vcs?.git?.checkout).toBe(AbsolutePath.make(nested))
         expect((yield* session.get(remote.id)).projectID).toBe(remote.projectID)
       }),
     ),
@@ -503,7 +496,7 @@ describe("Session.create", () => {
       const created = yield* session.create({ location, permissions })
       expect(created.permissions).toEqual(permissions)
       expect((yield* session.create({ parentID: created.id })).permissions).toEqual(permissions)
-      expect((yield* session.create({ parentID: created.id, permissions: [] })).permissions).toEqual([])
+      expect((yield* session.create({ parentID: created.id, permissions: [] })).permissions).toEqual(permissions)
 
       yield* session.prompt({ sessionID: created.id, text: "Fork context", resume: false })
       yield* SessionInbox.promote(db, bus, created.id, "steer")
@@ -1199,8 +1192,15 @@ describe("Session.create", () => {
         const session = yield* Session.Service
         const created = yield* session.create({
           location: Location.Ref.make({ directory: AbsolutePath.make(directory) }),
+          concorde: { access: "full" },
         })
-        yield* session.environment({ sessionID: created.id, variables: { OPENCODE_SESSION_ENV_TEST: "attached" } })
+        const host = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] =>
+          entry[1] !== undefined,
+        ))
+        yield* session.environment({
+          sessionID: created.id,
+          variables: { ...host, OPENCODE_SESSION_ENV_TEST: "attached" },
+        })
 
         const command =
           process.platform === "win32"

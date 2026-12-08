@@ -21,10 +21,12 @@ export const machineOptions = { local: false, available: true, path: posix, shel
 export const elsewhere = (
   directory: string,
   environment = Environment.make(Environment.ID.make("elsewhere"), Environment.makeMemoryDriver(), machineOptions),
+  additional: readonly LayerNode.Replacement[] = [],
 ) => {
   const assertions: Permission.AssertInput[] = []
   const checked: Permission.AssertInput[] = []
   const replacements = [
+    ...additional,
     Environment.node.replace(hostEnvironmentLayer),
     Permission.node.replace(
       permissionLayer({

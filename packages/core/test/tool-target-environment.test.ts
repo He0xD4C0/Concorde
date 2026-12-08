@@ -30,7 +30,7 @@ import { WriteTool } from "@opencode/core/tool/plugin/write"
 import { elsewhere } from "./fixture/target-environment"
 import { withTempDir } from "./fixture/tmpdir"
 import { testEffect } from "./lib/effect"
-import { executeTool, noToolCalls, registerToolPlugin, toolIdentity } from "./lib/tool"
+import { executeTool, fileToolSessions, noToolCalls, registerToolPlugin, toolIdentity } from "./lib/tool"
 
 const fileToolsNode = makeLocationNode({
   name: "test/file-tool-plugins",
@@ -71,7 +71,7 @@ describe("file tools", () => {
   it.live("read and write the resolved target's environment, not the session's", () =>
     withTempDir((tmp) => {
       const file = path.join(tmp.path, "notes.txt")
-      const other = elsewhere(tmp.path)
+      const other = elsewhere(tmp.path, undefined, [fileToolSessions(sessionID, tmp.path, "executor", "full")])
       const execute = (registry: Tool.Interface, name: string, input: unknown) =>
         executeTool(registry, {
           sessionID,
@@ -130,7 +130,7 @@ describe("Code Mode Bun", () => {
   it.live("reads, writes and deletes in the resolved target's environment, not the session's", () =>
     withTempDir((tmp) => {
       const file = path.join(tmp.path, "notes.txt")
-      const other = elsewhere(tmp.path)
+      const other = elsewhere(tmp.path, undefined, [fileToolSessions(sessionID, tmp.path, "executor", "full")])
 
       return Effect.gen(function* () {
         yield* Effect.promise(() => fs.writeFile(file, "session\n"))

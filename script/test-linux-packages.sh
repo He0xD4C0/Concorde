@@ -1,7 +1,19 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-trap 'printf "Linux installer check failed on line %s (callers: %s)\n" "$LINENO" "${BASH_LINENO[*]}" >&2
-    journalctl -u concorde.service --no-pager -n 40 >&2 || true' ERR
+diagnose() {
+    trap - ERR
+    printf 'Linux installer check failed on line %s (callers: %s)\n' "$1" "$2" >&2
+    sleep 2
+    journalctl -u concorde.service --no-pager -n 100 >&2 || true
+    journalctl -k --since '5 minutes ago' --no-pager | grep -Ei 'avc:|segfault|general protection|trap|concorde' >&2 || true
+    systemctl show concorde.service -p Result -p ExecMainCode -p ExecMainStatus -p NRestarts >&2 || true
+    if [[ $format == rpm ]] && command -v bwrap >/dev/null; then
+        ls -lZ /usr/bin/bwrap /usr/lib/concorde/sandbox/lxc-exec >&2 || true
+        runuser -u concorde -- /usr/bin/bwrap --version >&2 || true
+        systemd-run --quiet --wait --collect --pipe -p User=concorde -p PrivateTmp=yes /usr/bin/bwrap --version >&2 || true
+    fi
+}
+trap 'diagnose "$LINENO" "${BASH_LINENO[*]}"' ERR
 
 format=$1
 version=$2

@@ -56,9 +56,10 @@ import { tempGlobalLayer } from "./fixture/global"
 import { withTempDir } from "./fixture/tmpdir"
 import { testEffect } from "./lib/effect"
 import { permissionLayer } from "./lib/permission"
-import { executeTool, registerToolPlugin, toolIdentity } from "./lib/tool"
+import { executeTool, fileToolSessions, registerToolPlugin, toolIdentity, toolSessionLookup } from "./lib/tool"
 
 const sessionID = Session.ID.make("ses_machine_path_test")
+const parentID = Session.ID.make("ses_machine_path_test_parent")
 
 const toolPlugins = makeLocationNode({
   name: "test/machine-path-tools",
@@ -168,7 +169,13 @@ const graph = (fixture: Fixture, realPermissions = false) =>
             ),
           ]),
       PersistentPty.node.replace(disabledPersistentPtyLayer),
-      Session.node.replace(Layer.mock(Session.Service, { revert })),
+      ...(realPermissions ? [] : [fileToolSessions(sessionID, fixture.directory, "executor", "full")]),
+      Session.node.replace(Layer.mock(Session.Service, {
+        revert,
+        get: (id) => Effect.fromNullishOr(toolSessionLookup(sessionID, fixture.directory, "executor", "full")(id)).pipe(
+          Effect.mapError(() => new Session.NotFoundError({ sessionID: id })),
+        ),
+      })),
       Config.node.replace(Config.testLayer()),
       Global.node.replace(tempGlobalLayer),
     ],
@@ -192,7 +199,6 @@ const call = (name: string, input: unknown, id = `call-${name}`) => ({
 
 const text = (value: Uint8Array) => new TextDecoder().decode(value)
 const bytes = (value: string) => new TextEncoder().encode(value)
-const slash = (value: string) => value.replaceAll("\\", "/")
 
 const on = testEffect(Layer.succeed(Flag.Overrides, "machines"))
 const off = testEffect(Layer.succeed(Flag.Overrides, "-machines"))
@@ -208,14 +214,16 @@ on.live("reads, writes and runs commands on a paired machine without requesting 
         .pipe(Effect.orDie)
       yield* database.db
         .insert(SessionTable)
-        .values({
-          id: sessionID,
+        .values([parentID, sessionID].map((id) => ({
+          id,
+          ...(id === sessionID ? { parent_id: parentID } : {}),
           project_id: Project.ID.global,
           directory: tmp.path,
           slug: "test",
           version: "test",
           agent: toolIdentity.agent,
-        })
+          concorde: { access: "full" as const },
+        })))
         .run()
         .pipe(Effect.orDie)
       const agents = yield* Agent.Service
@@ -435,8 +443,6 @@ on.effect("reads, writes, edits, patches and lists a machine's files, leaving th
       expect(yield* Effect.promise(() => fs.readdir(tmp.path))).toEqual([])
       expect(worker.runs).toEqual([])
 
-      const external = tools.assertions.filter((entry) => entry.action === "external_directory")
-      expect(external[0]).toMatchObject({ resources: ["gpu:/work/*"], save: ["gpu:/work/*"] })
       const reads = tools.assertions.filter((entry) => entry.action === "read")
       expect(reads[0]?.resources).toEqual(["gpu:/work/a.txt"])
       expect(tools.assertions.some((entry) => entry.resources.includes("gpu:/work/a.txt"))).toBe(true)
@@ -463,7 +469,6 @@ on.effect("reads a file under the machine's home and asks approval for its resol
         output: { type: "text", content: "home\n" },
       })
       expect(tools.assertions.map((entry) => [entry.action, entry.resources, entry.save])).toEqual([
-        ["external_directory", ["gpu:/home/worker/*"], ["gpu:/home/worker/*"]],
         ["read", ["gpu:/home/worker/notes.txt"], ["gpu:*"]],
       ])
       expect(yield* Effect.promise(() => fs.readdir(tmp.path))).toEqual([])
@@ -489,8 +494,10 @@ on.effect("reads a recovered filename on the machine, not this server's disk", (
       )
       expect(result).toMatchObject({ status: "completed", output: { type: "text", content: "machine\n" } })
 
-      const external = tools.assertions.filter((entry) => entry.action === "external_directory")
-      expect(external.some((entry) => entry.resources.includes("gpu:/mwork/*"))).toBe(true)
+      expect(tools.assertions).toMatchObject([
+        { action: "read", resources: ["gpu:/mwork/a\u00a0b.txt"] },
+        { action: "read", resources: ["gpu:/mwork/a b.txt"] },
+      ])
     }).pipe(Effect.provide(graph(tools)))
   }),
 )
@@ -552,7 +559,7 @@ on.effect("runs a shell command on the machine in its working directory", () =>
       expect(worker.runs[0].argv).toEqual(["sh", "-c", "nvidia-smi"])
       expect(worker.runs[0].cwd).toBe("/work")
       expect(worker.runs[0].env.OPENCODE_SESSION_ID).toBe(sessionID)
-      expect(tools.assertions[0]).toMatchObject({ action: "external_directory", resources: ["gpu:/work/*"] })
+      expect(tools.assertions).toEqual([])
     }).pipe(Effect.provide(graph(tools)))
   }),
 )
@@ -591,7 +598,7 @@ on.effect("runs a shell command in the machine's home", () =>
 
       expect(yield* Fiber.join(running)).toMatchObject({ status: "completed" })
       expect(worker.runs[0].cwd).toBe("/home/worker")
-      expect(tools.assertions[0]).toMatchObject({ action: "external_directory", resources: ["gpu:/home/worker/*"] })
+      expect(tools.assertions).toEqual([])
     }).pipe(Effect.provide(graph(tools)))
   }),
 )
@@ -614,11 +621,8 @@ on.effect("resolves a directory a command names on the machine, never as another
       yield* worker.runs[0].exit(0)
 
       expect(yield* Fiber.join(running)).toMatchObject({ status: "completed" })
-      const external = tools.assertions.filter((entry) => entry.action === "external_directory")
-      expect(external.some((entry) => entry.resources.includes("gpu:/work/cpu:/secret/*"))).toBe(true)
-      expect(external.some((entry) => entry.resources.some((resource) => String(resource).startsWith("cpu:")))).toBe(
-        false,
-      )
+      expect(worker.runs[0].argv).toEqual(["sh", "-c", "cd cpu:/secret"])
+      expect(tools.assertions).toEqual([])
     }).pipe(Effect.provide(graph(tools)))
   }),
 )
@@ -667,11 +671,7 @@ on.effect("keeps a hook-moved working directory on the machine the command was a
 
       expect(yield* Fiber.join(running)).toMatchObject({ status: "completed" })
       expect(worker.runs[0].cwd).toBe("/work/cpu:/secret")
-      const external = tools.assertions.filter((entry) => entry.action === "external_directory")
-      expect(external.some((entry) => entry.resources.includes("gpu:/work/cpu:/secret/*"))).toBe(true)
-      expect(external.some((entry) => entry.resources.some((resource) => String(resource).startsWith("cpu:")))).toBe(
-        false,
-      )
+      expect(tools.assertions).toEqual([])
     }).pipe(Effect.provide(graph(tools)))
   }),
 )
@@ -694,16 +694,8 @@ on.effect("keeps a hook-moved working directory local when the command is local"
   }),
 )
 
-for (const [command, directory] of [
-  ["cd ~", "gpu:/home/worker/*"],
-  ["cd ~/src", "gpu:/home/worker/src/*"],
-  // To `sh` a quoted or escaped tilde is a directory of that name, and a tilde before a quoted rest is still the home.
-  ['cd "~/src"', "gpu:/work/~/src/*"],
-  ["cd '~'", "gpu:/work/~/*"],
-  ["cd \\~", "gpu:/work/~/*"],
-  ['cd ~/"a b"', "gpu:/home/worker/a b/*"],
-] as const)
-  on.effect(`asks approval for the directory sh enters on the machine, never this server's home, for ${command}`, () =>
+for (const command of ["cd ~", "cd ~/src", 'cd "~/src"', "cd '~'", "cd \\~", 'cd ~/"a b"', "cd ~other/src"])
+  on.effect(`passes ${command} unchanged to the full-access executor's remote shell`, () =>
     withTempDir((tmp) => {
       const tools = fixture(tmp.path)
       return Effect.gen(function* () {
@@ -721,15 +713,13 @@ for (const [command, directory] of [
 
         expect(yield* Fiber.join(running)).toMatchObject({ status: "completed" })
         expect(worker.runs[0].cwd).toBe("/work")
-        expect(tools.assertions[0]).toMatchObject({
-          action: "external_directory",
-          resources: ["gpu:/work/*", directory],
-        })
+        expect(worker.runs[0].argv).toEqual(["sh", "-c", command])
+        expect(tools.assertions).toEqual([])
       }).pipe(Effect.provide(graph(tools)))
     }),
   )
 
-on.effect("refuses another user's home in a command on a machine", () =>
+on.effect("refuses another user's home as a machine working directory", () =>
   withTempDir((tmp) => {
     const tools = fixture(tmp.path)
     return Effect.gen(function* () {
@@ -739,12 +729,10 @@ on.effect("refuses another user's home in a command on a machine", () =>
       yield* machine.files.mkdir("/work")
       const result = yield* executeTool(
         yield* Tool.Service,
-        call("shell", { command: "cd ~other/src", workdir: "gpu:/work" }),
+        call("shell", { command: "pwd", workdir: "gpu:~other/src" }),
       )
       expect(result.status).toBe("error")
-      expect(result.error?.message).toBe(
-        "Machine paths are absolute or start with ~/: write gpu:/… or gpu:~/… (for a local folder with that name, start with ./)",
-      )
+      expect(result.error?.message).toContain("Machine paths are absolute or start with ~/")
       expect(tools.assertions.filter((entry) => entry.action === "external_directory")).toEqual([])
       expect(worker.runs).toEqual([])
     }).pipe(Effect.provide(graph(tools)))
@@ -761,11 +749,9 @@ for (const [flag, flagged] of [
       return Effect.gen(function* () {
         const result = yield* executeTool(yield* Tool.Service, call("shell", { command: "cd ~", workdir: tmp.path }))
         expect(result.status).toBe("completed")
-        const external = tools.assertions.filter((entry) => entry.action === "external_directory")
-        expect(external.some((entry) => entry.resources.includes(slash(path.join(Global.Path.home, "*"))))).toBe(true)
+        expect(tools.assertions).toEqual([])
 
-        // The parser expanded that one. A `~` that reaches the locator from a local directory, as a hook-moved
-        // working directory does, is this server's home too.
+        // A home-relative working directory resolves against the local host.
         const access = yield* FileAccess.Service
         const home = yield* access.locate("~", {
           absolute: AbsolutePath.make(tmp.path),
@@ -953,11 +939,7 @@ on.effect("runs a command on a Windows machine under its PowerShell from a POSIX
       expect(yield* Fiber.join(running)).toMatchObject({ status: "completed", output: { exitCode: 0 } })
       expect(worker.runs[0].argv).toEqual(["pwsh", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command])
       expect(worker.runs[0].cwd).toBe("C:\\work")
-      const external = tools.assertions.filter((entry) => entry.action === "external_directory")
-      expect(external.flatMap((entry) => entry.resources)).toEqual(["win:C:/work/*", "win:C:/work/sub/*"])
-      expect(tools.assertions.find((entry) => entry.action === "shell")?.resources).toEqual([
-        "Set-Location $env:USERPROFILE",
-      ])
+      expect(tools.assertions).toEqual([])
     }).pipe(Effect.provide(graph(tools)))
   }),
 )

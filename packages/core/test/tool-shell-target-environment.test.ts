@@ -30,7 +30,7 @@ import { elsewhere, machineOptions } from "./fixture/target-environment"
 import { location } from "./fixture/location"
 import { withTempDir } from "./fixture/tmpdir"
 import { testEffect } from "./lib/effect"
-import { executeTool, registerToolPlugin, toolIdentity } from "./lib/tool"
+import { executeTool, fileToolSessions, registerToolPlugin, toolIdentity, toolSessionLookup } from "./lib/tool"
 
 const shellToolNode = makeLocationNode({
   name: "test/shell-tool-plugin",
@@ -68,6 +68,7 @@ const run = (id: Environment.ID, workspaceID?: Workspace.ID) =>
   withTempDir((tmp) =>
     Effect.gen(function* () {
       const targetSpawns: ChildProcess.Command[] = []
+      const lookup = toolSessionLookup(sessionID, tmp.path, "executor", "full")
       const sessionSpawns: ChildProcess.Command[] = []
       const daemonCommands: string[] = []
       // The host's files, so the working directory exists there, and a spawner that starts no process: a command
@@ -99,7 +100,7 @@ const run = (id: Environment.ID, workspaceID?: Workspace.ID) =>
             })
           }),
         ),
-      })
+      }, [fileToolSessions(sessionID, tmp.path, "executor", "full")])
       // A process daemon that is available, so a local command would go to it before any spawner.
       const daemon = Shell.Daemon.of({
         at: () =>
@@ -151,7 +152,12 @@ const run = (id: Environment.ID, workspaceID?: Workspace.ID) =>
             Environment.node.replace(recordingEnvironmentLayer(sessionSpawns)),
             Shell.daemonNode.replace(Layer.succeed(Shell.Daemon, daemon)),
             PersistentPty.node.replace(disabledPersistentPtyLayer),
-            Session.node.replace(Layer.mock(Session.Service, { revert })),
+            Session.node.replace(Layer.mock(Session.Service, {
+              revert,
+              get: (id) => Effect.fromNullishOr(lookup(id)).pipe(
+                Effect.mapError(() => new Session.NotFoundError({ sessionID: id })),
+              ),
+            })),
             Config.node.replace(Config.testLayer()),
             Global.node.replace(tempGlobalLayer),
           ]),

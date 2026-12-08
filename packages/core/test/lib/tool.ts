@@ -4,6 +4,7 @@ import { Config } from "@opencode/core/config"
 import { Image } from "@opencode/core/image"
 import { Permission } from "@opencode/core/permission"
 import { PermissionPolicy } from "@opencode/core/permission/policy"
+import { Project } from "@opencode/core/project"
 import { SessionMessage } from "@opencode/core/session/message"
 import { SessionStore } from "@opencode/core/session/store"
 import { toSessionError } from "@opencode/core/session/to-session-error"
@@ -26,19 +27,22 @@ export const toolIdentity = {
   messageID: SessionMessage.ID.make("msg_tool_test"),
 }
 
-export function fileToolSessions(id: Session.ID, directory: string, role: "primary" | "executor", access: "workspace" | "full") {
+export function toolSessionLookup(id: Session.ID, directory: string, role: "primary" | "executor", access: "workspace" | "full") {
   const parentID = `${id}_parent` as Session.ID
-  const session = {
-    id,
+  const defaults = {
+    projectID: Project.ID.global,
     location: { directory: AbsolutePath.make(directory) },
     concorde: { access },
   }
+  const session = { ...defaults, id, ...(role === "executor" ? { parentID } : {}) } as Session.Info
+  const parent = role === "executor" ? { ...defaults, id: parentID } as Session.Info : undefined
+  return (requested: Session.ID) => requested === id ? session : requested === parentID ? parent : undefined
+}
+
+export function fileToolSessions(id: Session.ID, directory: string, role: "primary" | "executor", access: "workspace" | "full") {
+  const lookup = toolSessionLookup(id, directory, role, access)
   return SessionStore.node.replace(Layer.mock(SessionStore.Service, {
-    get: (requested) => Effect.succeed(
-      requested === id ? { ...session, ...(role === "executor" ? { parentID } : {}) } as Session.Info
-        : requested === parentID && role === "executor" ? { ...session, id: parentID } as Session.Info
-        : undefined,
-    ),
+    get: (requested) => Effect.succeed(lookup(requested)),
   }))
 }
 

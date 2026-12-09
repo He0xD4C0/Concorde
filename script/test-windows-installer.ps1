@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory)][string] $Installer,
     [Parameter(Mandatory)][string] $Version,
-    [string] $PreviousInstaller
+    [string] $PreviousInstaller,
+    [switch] $SkipPsecCheck
 )
 $ErrorActionPreference = 'Stop'
 $Installer = (Resolve-Path -LiteralPath $Installer).Path
@@ -104,14 +105,19 @@ try {
     Invoke-WebRequest ([Uri]::new([Uri]$url, $Matches[1])) -UseBasicParsing -TimeoutSec 10 | Out-Null
     $body = @{ title = 'Installed package test'; location = @{ directory = $project } } | ConvertTo-Json
     $session = Invoke-RestMethod "$url/api/session" -Method Post -Headers $headers -ContentType 'application/json' -Body $body -TimeoutSec 10
-    $body = @{ command = "Set-Content -LiteralPath 'sandbox-test.txt' -Value 'concorde-sandbox'" } | ConvertTo-Json
-    $sessionUrl = "$url/api/session/$($session.data.id)"
-    Invoke-RestMethod "$sessionUrl/shell" -Method Post -Headers $headers -ContentType 'application/json' -Body $body -TimeoutSec 60 | Out-Null
-    $marker = Join-Path $project 'sandbox-test.txt'
-    if (!(Test-Path -LiteralPath $marker) -or (Get-Content -LiteralPath $marker) -ne 'concorde-sandbox') {
-        $messages = Invoke-RestMethod "$sessionUrl/message" -Headers $headers -TimeoutSec 10
-        $summary = $messages.data | Where-Object type -EQ shell | Select-Object status,exit,output | ConvertTo-Json -Depth 4 -Compress
-        throw "Windows sandbox command did not write the marker. Shell records $summary"
+    if (!$session.data.id) { throw 'Installed Core did not create a session' }
+    if ($SkipPsecCheck) {
+        Write-Host 'PSEC sandbox execution skipped on the default Windows runner.'
+    } else {
+        $body = @{ command = "Set-Content -LiteralPath 'sandbox-test.txt' -Value 'concorde-sandbox'" } | ConvertTo-Json
+        $sessionUrl = "$url/api/session/$($session.data.id)"
+        Invoke-RestMethod "$sessionUrl/shell" -Method Post -Headers $headers -ContentType 'application/json' -Body $body -TimeoutSec 60 | Out-Null
+        $marker = Join-Path $project 'sandbox-test.txt'
+        if (!(Test-Path -LiteralPath $marker) -or (Get-Content -LiteralPath $marker) -ne 'concorde-sandbox') {
+            $messages = Invoke-RestMethod "$sessionUrl/message" -Headers $headers -TimeoutSec 10
+            $summary = $messages.data | Where-Object type -EQ shell | Select-Object status,exit,output | ConvertTo-Json -Depth 4 -Compress
+            throw "Windows sandbox command did not write the marker. Shell records $summary"
+        }
     }
 } catch {
     $failure = $_

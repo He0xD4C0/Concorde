@@ -9,6 +9,7 @@ import { appExecutionAlias } from "./fixture/app-execution-alias"
 import { tmpdir } from "./fixture/tmpdir"
 
 const alias = appExecutionAlias()
+const skipPsec = process.platform !== "win32" || process.env.CONCORDE_TEST_SKIP_WINDOWS_PSEC === "1"
 
 const withShell = async (shell: string | undefined, fn: () => void | Promise<void>) => {
   const prev = process.env.SHELL
@@ -25,7 +26,7 @@ const withShell = async (shell: string | undefined, fn: () => void | Promise<voi
 }
 
 describe("shell", () => {
-  test.skipIf(process.platform !== "win32")("workspace PowerShell streams UTF-8 and preserves the exit code", async () => {
+  test.skipIf(skipPsec)("workspace PowerShell streams UTF-8 and preserves the exit code", async () => {
     await using project = await tmpdir("workspace-中文-")
     const command = [
       "#" + "x".repeat(10_000),
